@@ -5,7 +5,7 @@ export type Point=[number,number];
 export type Sprite={src:string;sourceWidth:number;sourceHeight:number;crop:number[];clip?:string};
 export type SceneNode={id:string;label:string;sprite:string;x:number;y:number;width:number;height?:number;scale:number;z:number;participant?:ScenePart;kind?:'shadow'|'bubble'};
 export type Seat={seatAnchor:Point;tableContactAnchor:Point;motionPivot:Point;speechAnchor:Point};
-export const SCENE={width:900,height:640,reference:{src:'/static/assets/assembled-v1/reference.png',width:1536,height:1024,crop:[320,280,850,604.444]}};
+export const SCENE={width:900,height:640};
 const source=inventory as Record<string,{file:string;width:number;height:number;components?:{box:number[];clip:string}[]}>;
 // Non-destructive contour corrections; original sheets and their crop coordinates stay available.
 const correctedSheets:Record<string,string>={friends:'friends-soft-v2.png',user:'user-soft-v2.png'};
@@ -49,16 +49,13 @@ export const INITIAL_LAYOUT:SceneNode[]=[
  {id:'bubble-pink',label:'핑크 말풍선',sprite:'bubblePink',x:679,y:72,width:213,scale:1,z:90,kind:'bubble',participant:'pink'},
  {id:'bubble-user',label:'사용자 말풍선',sprite:'bubbleUser',x:565,y:426,width:235,scale:1,z:90,kind:'bubble',participant:'user'},
 ];
-// Normalized anchors follow the entire sprite when moved/scaled in the lab.
+// Normalized anchors (0..1 of each sprite) drive the seated motion.
 export const ANCHORS:Record<ScenePart,Seat>={
  mint:{seatAnchor:[.5,.86],tableContactAnchor:[.54,.96],motionPivot:[.5,.92],speechAnchor:[.2,.16]},
  purple:{seatAnchor:[.33,.96],tableContactAnchor:[.54,.85],motionPivot:[.4,.91],speechAnchor:[.28,.17]},
  pink:{seatAnchor:[.72,.96],tableContactAnchor:[.48,.86],motionPivot:[.7,.91],speechAnchor:[.7,.17]},
  user:{seatAnchor:[.47,.83],tableContactAnchor:[.83,.56],motionPivot:[.48,.9],speechAnchor:[.85,.4]},
 };
-export const PARTICIPANTS:ScenePart[]=['mint','purple','pink','user'];
-export const NAMES:Record<ScenePart,string>={mint:'민트',purple:'보라',pink:'핑크',user:'나'};
-export const SCENE_WORDS:Record<ScenePart,string>={mint:'해운대 근처에 머물면 어때? 바다가 보이는 카페도 많아.',purple:'알록달록한 감천문화마을에도 함께 가 보자!',pink:'꼭 가 보고 싶은 맛집을 찾았어. 돼지국밥은 어때?',user:'좋아! 저녁에는 편안하게 쉴 곳도 찾아보자.'};
 export const MOTION={
  duration:{speaking:820,listening:760,reacting:720,thinking:900,idle:420},
  strength:{mint:.65,purple:.6,pink:.8,user:.3},
@@ -70,18 +67,3 @@ export const MOTION={
  contactBudget:.8,
 };
 export const nodeSize=(n:SceneNode)=>({width:n.width*n.scale,height:(n.height??n.width*SPRITES[n.sprite].crop[3]/SPRITES[n.sprite].crop[2])*n.scale});
-export const anchorPoint=(n:SceneNode,key:keyof Seat):Point=>{const a=ANCHORS[n.participant!][key],s=nodeSize(n);return [n.x+s.width*a[0],n.y+s.height*a[1]];};
-/** Keep the chair and caption attached to their explicit anchors when tuning a character. */
-export function updateLayout(nodes:SceneNode[],id:string,patch:Partial<SceneNode>){
- const before=nodes.find(n=>n.id===id)!;const after={...before,...patch};
- return nodes.map(n=>{
-  if(n.id===id)return after;
-  if(before.id!==before.participant)return n;
-  const key=n.id===`chair-${id}`?'seatAnchor':n.id===`bubble-${id}`?'speechAnchor':null;
-  if(!key)return n;
-  const a=anchorPoint(before,key),b=anchorPoint(after,key);
-  return {...n,x:n.x+b[0]-a[0],y:n.y+b[1]-a[1]};
- });
-}
-export function exportLayout(nodes:SceneNode[]){return `// Copy into scene-layout.ts; originals remain unchanged.\nexport const INITIAL_LAYOUT: SceneNode[] = ${JSON.stringify(nodes,null,2)};\n`;}
-

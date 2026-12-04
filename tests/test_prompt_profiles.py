@@ -26,7 +26,9 @@ def test_goal_survives_long_conversation_and_reaches_both_model_contexts(tmp_pat
     data = json.loads(prompts.speech_messages(session.agents[2], view, Decision(
         desire=.8, relevance=.8, novelty=.8, thought='의견', interest='관심'))[1]['content'])
     assert data['topic'] == session.topic and data['goal'] == session.goal
-    assert data['early'][0]['text'] == '첫 의도'
+    first = prompts.speech_aliases(view)[session.messages[0].id]
+    assert data['early'][0] == first
+    assert next(m for m in data['dialogue']['sources'] if m['id'] == first)['text'] == '첫 의도'
     assert session.snapshot()['conversation_style'] == 'focused'
     assert session.snapshot()['goal'] == session.goal
 

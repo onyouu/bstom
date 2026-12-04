@@ -107,7 +107,9 @@ def report_usage(session, agent_id, call, usage):
     if not isinstance(usage, dict) or not hasattr(session, "emit"):
         return
     details = usage.get("completion_tokens_details") or {}
+    prompt_details = usage.get("prompt_tokens_details") or {}
     fields = {"prompt_tokens": usage.get("prompt_tokens", usage.get("input_tokens")),
+              "cached_tokens": prompt_details.get("cached_tokens"),
               "completion_tokens": usage.get("completion_tokens", usage.get("output_tokens")),
               "reasoning_tokens": details.get("reasoning_tokens"), "cost": usage.get("cost")}
     session.emit("usage", agent_id, call=call, **{k: v for k, v in fields.items() if isinstance(v, (int, float))})

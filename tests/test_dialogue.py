@@ -9,7 +9,7 @@ from bstom.engine import Session
 from bstom.jev import JevSelector
 from bstom.llm import CallGate, make_provider
 from bstom.models import Decision, Message, Request
-from bstom.prompts import speech_messages
+from bstom.prompts import speech_aliases, speech_messages
 
 
 def table(tmp_path, style='focused'):
@@ -46,7 +46,7 @@ def test_old_own_turn_user_condition_and_reply_antecedent_survive(tmp_path):
     plan = Decision(desire=.9, relevance=.9, novelty=.8, thought='응답', interest='', reply_to=objection.id)
     context = json.loads(speech_messages(s.agents[0], view, plan)[1]['content'])
     assert context['response_target']['text'] == objection.text
-    assert original.id in context['your_previous_message_ids']
+    assert speech_aliases(view)[original.id] in context['your_previous_message_ids']
     assert source[objection.id]['reply_to'] == original.id
     assert len(source) <= 29
 
@@ -158,9 +158,9 @@ async def test_live_pipeline_passes_anchor_to_speech_and_persists_visible_reply(
     def speech(request):
         p = json.loads(request.content)
         context = json.loads(p['contents'][0]['parts'][0]['text'])
-        assert context['response_target']['id'] == s.messages[0].id
+        assert context['response_target']['id'] == speech_aliases(s.view())[s.messages[0].id]
         assert context['response_target']['text'] == '첫 사용자 조건'
-        assert context['turn_context']['latest_message_id'] == s.messages[0].id
+        assert context['turn_context']['latest_message_id'] == speech_aliases(s.view())[s.messages[0].id]
         seen.append('speech')
         return httpx.Response(200, text='data: {"candidates":[{"content":{"parts":[{"text":"조건에 이어서 말한다."}]},"finishReason":"STOP"}]}\n\n')
     await provider.selector.client.aclose()

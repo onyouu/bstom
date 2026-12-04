@@ -5,7 +5,7 @@ from bstom.config import Settings
 from bstom.dialogue import speech_turn_context
 from bstom.engine import Session
 from bstom.models import Decision, Message
-from bstom.prompts import speech_messages
+from bstom.prompts import speech_aliases, speech_messages
 
 
 def table(tmp_path, style='focused'):
@@ -93,9 +93,11 @@ def test_speech_context_addition_is_isolated_from_the_legacy_free_mode(tmp_path)
         say(s, 'user', '장난으로 한 말이야ㅋㅋ', 'u1')
         context = json.loads(speech_messages(s.agents[0], s.view(), plan)[1]['content'])
         if style == 'focused':
-            assert context['turn_context']['latest_message_id'] == 'u1'
+            assert context['turn_context']['latest_message_id'] == speech_aliases(s.view())['u1']
             assert context['speaking_as'] == {'id':s.agents[0].id, 'name':s.agents[0].name}
-            assert context['dialogue']['sources'][0]['text'] == '장난으로 한 말이야ㅋㅋ'
+            # Text already shown as a chat turn is not repeated in the JSON ledger.
+            assert context['dialogue']['sources'][0]['text'] == '(아래 채팅에 있음)'
+            assert '장난으로 한 말이야ㅋㅋ' in speech_messages(s.agents[0], s.view(), plan)[2]['content']
         else:
             assert 'turn_context' not in context
             assert 'speaking_as' not in context
@@ -110,7 +112,8 @@ def test_only_published_own_words_become_assistant_history(tmp_path):
     plan = Decision(desire=.8, relevance=.9, novelty=.6, thought='말하지 않은 계획', interest='')
     messages = speech_messages(s.agents[0], s.view(), plan)
     metadata = json.loads(messages[1]['content'])
-    assert metadata['recent_message_ids'] == ['a1', 'u1', 'a2']
+    alias = speech_aliases(s.view())
+    assert metadata['recent_message_ids'] == [alias['a1'], alias['u1'], alias['a2']]
     assert 'recent' not in metadata
     own = [m['content'] for m in messages if m['role'] == 'assistant']
     assert own == ['내가 실제로 한 말']
@@ -126,5 +129,6 @@ def test_legacy_free_speech_remains_a_single_context_not_replayed_chat(tmp_path)
     say(s, 'naru', '기존 자유 수다', 'a1')
     plan = Decision(desire=.8, relevance=.9, novelty=.6, thought='참고', interest='')
     messages = speech_messages(s.agents[0], s.view(), plan)
-    assert len(messages) == 2
+    # One context plus the per-turn instruction at the end; no replayed chat turns.
+    assert len(messages) == 3 and all(m['role'] != 'assistant' for m in messages)
     assert json.loads(messages[1]['content'])['recent'][0]['text'] == '기존 자유 수다'

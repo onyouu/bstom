@@ -4,7 +4,7 @@ import {resolve,dirname,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export async function frontendAssets(root){
- const assembled=['shadow.png','tabletop.png','rim.png','chairs.png','mugs.png','papers.png','plant.png','bubbles.png','reference.png','friends-soft-v2.png','user-soft-v2.png','friends-seated-body-v6.png'];
+ const assembled=['shadow.png','tabletop.png','rim.png','chairs.png','mugs.png','papers.png','plant.png','bubbles.png','friends-soft-v2.png','user-soft-v2.png','friends-seated-body-v6.png'];
  const paths=assembled.map(name=>`static/assets/assembled-v1/${name}`);
  for(const folder of ['branding','characters','themes'])for(const name of await readdir(resolve(root,'static/assets/pastel',folder)))if(/\.(png|webp|woff2?)$/.test(name))paths.push(`static/assets/pastel/${folder}/${name}`);
  paths.push('static/assets/pastel/decorations/books.png');

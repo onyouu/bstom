@@ -2,7 +2,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Literal
 
-APP_REVISION = "minimal-openrouter-v14"
+APP_REVISION = "minimal-openrouter-v15"
 
 
 class Settings(BaseSettings):

@@ -65,17 +65,6 @@ async def test_retry_after_date_honored_and_fallback_grows(tmp_path):
     await provider.close()
 
 
-def test_gltf_assets_have_matching_geometry_and_eye_nodes():
-    assets=Path(__file__).resolve().parents[1]/'static'/'assets'
-    for name in ['naru','sol','mio','user']:
-        data=(assets/f'{name}.glb').read_bytes()
-        magic,version,length=struct.unpack_from('<4sII',data)
-        assert magic==b'glTF' and version==2 and length==len(data)
-        n,kind=struct.unpack_from('<I4s',data,12);assert kind==b'JSON'
-        model=json.loads(data[20:20+n])
-        body=model['accessors'][0]
-        assert body['min'][1] == 0 and abs(body['max'][1]-1.52)<1e-8
-        assert {'Body','FacePatch','Eye_L','Eye_R','Mouth','Hand_L','Hand_R'} <= {n['name'] for n in model['nodes']}
 
 
 def test_recent_sessions_are_sorted_by_activity_without_rewriting_archives(tmp_path, monkeypatch):

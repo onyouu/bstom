@@ -115,17 +115,31 @@ kind(question/association/recall/reaction), interrupt(boolean)를 담는다. 점
     return [{"role": "system", "content": system}, {"role": "user", "content": "\n".join(lines)}]
 
 
-def speech_messages(agent, view, decision):
-    delivery = "\n지금 짧게 한 번 말해. 한 아이디어만 1~2개의 짧은 문장, 한국어 40~90자 정도로. 긴 설명과 나열은 다음 발언에 맡겨. 이름표와 사고 과정은 출력하지 마."
-    focus = {}
-    if view.get("conversation_style") == "focused":
-        focus = {"response_target": response_target(view, decision.reply_to),
-                 "turn_context": speech_turn_context(view, agent.id, decision.reply_to),
-                 "speaking_as": {"id": agent.id, "name": agent.name},
-                 "generation_hint": decision.thought,
-                 "contribution": decision.contribution,
-                 "target_note": "참조 원문과 이유·조건에 응답한다. null이면 현재 흐름에서 필요한 연결을 고른다. 참고 방식보다 최신 사용자 의도가 우선이다."}
-        delivery = "\n\n" + profile_text('focused_examples')
+def _aliased(value, alias):
+    if isinstance(value, str):
+        return alias.get(value, value)
+    if isinstance(value, list):
+        return [_aliased(v, alias) for v in value]
+    if isinstance(value, dict):
+        return {k: _aliased(v, alias) for k, v in value.items()}
+    return value
+
+
+def speech_aliases(view):
+    """Short prompt-local IDs (m1, m2, ...) for the UUIDs a focused speech prompt shows."""
+    alias = {}
+    recent = [m for m in view.get("recent", []) if m.get("text")][-7:]
+    for mid in [m["id"] for m in view.get("dialogue", {}).get("sources", [])] + [m["id"] for m in recent]:
+        alias.setdefault(mid, f"m{len(alias) + 1}")
+    return alias
+
+
+def turn_instructions(agent, view, focused):
+    """Everything that changes per friend or per turn; sent last so the prefix stays cacheable."""
+    parts = []
+    if focused:
+        parts.append(f"지금 말하는 사람은 {agent.name}(ID: {agent.id})다. 너는 이 친구의 말 한 번만 쓴다. "
+                     "다른 참여자나 사용자의 말은 대신 쓰지 않고 이름표도 붙이지 않는다.")
     shape = view.get("turn_shape")
     if shape:
         recent = [m for m in view.get("recent", []) if m.get("text")]
@@ -134,29 +148,62 @@ def speech_messages(agent, view, decision):
         if not replying_to_user:  # a user's question gets answered, not twisted
             lines.append(f"방식: {shape['move_hint']}")
         lines += [*shape["avoid"], "이름표와 사고 과정은 출력하지 마."]
-        block = "\n\n이번 한 번의 말:\n" + "\n".join(f"- {line}" for line in lines)
-        delivery = delivery + block if view.get("conversation_style") == "focused" else block
-    identity = (f"지금 말하는 사람은 {agent.name}(ID: {agent.id})다. 너는 이 친구의 말 한 번만 쓴다. "
-                "다른 참여자나 사용자의 말은 대신 쓰지 않고 이름표도 붙이지 않는다.\n\n"
-                if view.get("conversation_style") == "focused" else "")
+        parts.append("이번 한 번의 말:\n" + "\n".join(f"- {line}" for line in lines))
+    elif not focused:
+        parts.append("지금 짧게 한 번 말해. 한 아이디어만 1~2개의 짧은 문장, 한국어 40~90자 정도로. "
+                     "긴 설명과 나열은 다음 발언에 맡겨. 이름표와 사고 과정은 출력하지 마.")
+    parts.append(f"이제 {agent.name}(ID: {agent.id})의 말만 한 번 이어줘. 이름표·인용·해설 없이 실제로 할 말만.")
+    return "\n\n".join(parts)
+
+
+def speech_messages(agent, view, decision):
+    focused = view.get("conversation_style") == "focused"
+    # Fixed text first: identical for every friend and turn, so the provider can cache it.
+    system = conversation_style(view) + ("\n\n" + profile_text('focused_examples') if focused else "")
+    focus = {}
+    if focused:
+        focus = {"response_target": response_target(view, decision.reply_to),
+                 "turn_context": speech_turn_context(view, agent.id, decision.reply_to),
+                 "speaking_as": {"id": agent.id, "name": agent.name},
+                 "generation_hint": decision.thought,
+                 "contribution": decision.contribution,
+                 "target_note": "참조 원문과 이유·조건에 응답한다. null이면 현재 흐름에서 필요한 연결을 고른다. 참고 방식보다 최신 사용자 의도가 우선이다."}
     data = context(agent, {**{k: v for k, v in view.items() if k != "turn_shape"}, "your_unspoken_thought": decision.thought,
                           "connection": decision.kind, **focus})
-    messages = [{"role": "system", "content": identity + conversation_style(view) + delivery},
-                {"role": "user", "content": data}]
-    if view.get("conversation_style") == "focused":
-        # Actual chat turns make speaker ownership explicit. Keep the deduplicated
-        # source ledger for older references, but do not repeat the recent text in JSON.
-        metadata = json.loads(data)
-        recent = [m for m in view.get("recent", []) if m.get("text")][-7:]
-        metadata.pop("recent", None)
-        metadata["recent_message_ids"] = [m["id"] for m in recent]
-        metadata["context_note"] = "참고 문맥이다. 이어지는 채팅은 실제 공개된 최근 발언이며, assistant는 네가 했던 말이다."
-        messages[1]["content"] = json.dumps(metadata, ensure_ascii=False)
-        for turn in recent:
-            own = turn["speaker"] == agent.id
-            speaker = "사용자" if turn["speaker"] == "user" else turn["name"]
-            limit = 2000 if turn["speaker"] == "user" else 360
-            messages.append({"role": "assistant" if own else "user",
-                             "content": turn["text"][:limit] if own else f"{speaker} ({turn['speaker']}): {turn['text'][:limit]}"})
-        messages.append({"role": "user", "content": f"이제 {agent.name}(ID: {agent.id})의 말만 한 번 이어줘. 이름표·인용·해설 없이 실제로 할 말만."})
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": data}]
+    if not focused:
+        messages.append({"role": "user", "content": turn_instructions(agent, view, focused)})
+        return messages
+    # Actual chat turns make speaker ownership explicit. The JSON keeps the source ledger,
+    # but without repeating text already shown as chat and with short IDs instead of UUIDs.
+    metadata = json.loads(data)
+    recent = [m for m in view.get("recent", []) if m.get("text")][-7:]
+    metadata.pop("recent", None)
+    sources = metadata.get("dialogue", {}).get("sources", [])
+    alias = speech_aliases(view)
+    in_chat = {m["id"] for m in recent if m["speaker"] != agent.id}
+    for source in sources:
+        if source["id"] in in_chat:
+            source["text"] = "(아래 채팅에 있음)"
+        for key, default in (("finished", True), ("interrupted", False), ("reply_to", None)):
+            if source.get(key) == default:
+                source.pop(key, None)
+    known = {m["id"] for m in sources}
+    metadata["early"] = [m["id"] if m.get("id") in known else m for m in metadata.get("early", [])]
+    for key in ("conversation_style", "message_count", "reflection", "active_speaker"):
+        metadata.pop(key, None)
+    if not metadata.get("goal"):
+        metadata.pop("goal", None)
+    metadata["recent_message_ids"] = [m["id"] for m in recent]
+    metadata["context_note"] = ("참고 문맥이다. ID는 m1처럼 짧게 줄였다. 이어지는 채팅은 실제 공개된 최근 발언이고 "
+                                "앞에 [m3]처럼 ID가 붙어 있다. assistant는 네가 했던 말이다.")
+    messages[1]["content"] = json.dumps(_aliased(metadata, alias), ensure_ascii=False, separators=(",", ":"))
+    for turn in recent:
+        own = turn["speaker"] == agent.id
+        speaker = "사용자" if turn["speaker"] == "user" else turn["name"]
+        limit = 2000 if turn["speaker"] == "user" else 360
+        messages.append({"role": "assistant" if own else "user",
+                         "content": turn["text"][:limit] if own
+                         else f"[{alias[turn['id']]}] {speaker} ({turn['speaker']}): {turn['text'][:limit]}"})
+    messages.append({"role": "user", "content": turn_instructions(agent, view, focused)})
     return messages

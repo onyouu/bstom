@@ -1,7 +1,0 @@
-/* SceneLab recording view, loaded only by the local motion QA capture script. */
-.assembly-lab-grid{display:block}
-.assembly-tools{display:contents}
-.assembly-tools>*:not(.motion-state-test){display:none}
-.motion-state-test{position:fixed;right:12px;top:140px;width:190px;z-index:200;background:white}
-.assembly-preview{width:900px}
-.assembly-preview>.lab-controls{display:none}

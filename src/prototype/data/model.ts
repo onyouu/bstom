@@ -1,7 +1,6 @@
 export type AgentId = 'mint' | 'purple' | 'pink';
 /** Seats drawn in the approved table art. New friends sit in a free seat until their own art exists. */
 export type SeatId = 'mint' | 'purple' | 'pink';
-export const SEATS: SeatId[] = ['mint','purple','pink'];
 export const MAX_FRIENDS = 3;
 export type Message = {id:string; speaker:AgentId|'user'; text:string; time:string};
 export type EngineState = {id:string; status:string; mode:'mock'|'compatible'; seq:number; awaitingUser:boolean; waitingForStart:boolean; agents:{id:AgentId;state:string;typing:boolean}[]};
@@ -12,25 +11,18 @@ export type Store = {version:1; projects:{id:string;name:string}[]; project:stri
 export const asset = (path:string) => `/static/assets/pastel/${path}`;
 export type Friend = {
  id:AgentId; name:string; role:string; description:string;
- traits:string[]; voice:string; sample:string; color:string; ink:string; hasArt:boolean;
+ traits:string[]; voice:string; sample:string; color:string; ink:string;
 };
 export const agents:Friend[] = [
  {id:'mint',name:'민트',role:'가능성을 여는 탐험가',description:'익숙한 생각에 작은 물음표를 붙여요. 평범한 장면에서 이상한 점을 찾아 새 방향으로 살짝 틀어요.',
-  traits:['호기심','의외의 연결','방향 전환'],voice:'잘 들뜨고 빠른 말투',sample:'근데 그거 말고, 반대로 해 보면 어때?',color:'#9fe6c3',ink:'#1f6b47',hasArt:true},
+  traits:['호기심','의외의 연결','방향 전환'],voice:'잘 들뜨고 빠른 말투',sample:'근데 그거 말고, 반대로 해 보면 어때?',color:'#9fe6c3',ink:'#1f6b47'},
  {id:'purple',name:'보라',role:'생각을 잇는 설계자',description:'흩어진 아이디어를 오늘 바로 해볼 수 있는 작은 실험으로 바꿔요.',
-  traits:['차분함','손이 먼저','구체적인 방법'],voice:'짧고 또박또박한 말투',sample:'일단 종이컵 세 개로 먼저 해 보자.',color:'#d7c6f7',ink:'#5a3f8c',hasArt:true},
+  traits:['차분함','손이 먼저','구체적인 방법'],voice:'짧고 또박또박한 말투',sample:'일단 종이컵 세 개로 먼저 해 보자.',color:'#d7c6f7',ink:'#5a3f8c'},
  {id:'pink',name:'핑크',role:'마음을 읽는 공감가',description:'그 순간 사람이 어떤 기분일지 상상하고, 엉뚱하지만 와닿는 비유로 말해요.',
-  traits:['다정함','감정 상상','엉뚱한 비유'],voice:'따뜻하고 표현이 풍부한 말투',sample:'그거 비 오는 날 우산 빌려준 기분일 것 같아.',color:'#ffbfcb',ink:'#9b2f48',hasArt:true},
+  traits:['다정함','감정 상상','엉뚱한 비유'],voice:'따뜻하고 표현이 풍부한 말투',sample:'그거 비 오는 날 우산 빌려준 기분일 것 같아.',color:'#ffbfcb',ink:'#9b2f48'},
 ];
 export const friendOf=(id:string)=>agents.find(a=>a.id===id);
 /** Original friends keep their own seat; new friends fill the remaining seats left → right → back. */
-export function seatPlan(selected:AgentId[]):Partial<Record<SeatId,AgentId>>{
- const plan:Partial<Record<SeatId,AgentId>>={};
- for(const id of selected)if((SEATS as string[]).includes(id))plan[id as SeatId]=id;
- const free=(['purple','pink','mint'] as SeatId[]).filter(s=>!plan[s]);
- for(const id of selected)if(!(SEATS as string[]).includes(id)&&free.length)plan[free.shift()!]=id;
- return plan;
-}
 export const themes=[{id:'default',name:'기본 공간',caption:'가볍게 생각을 펼치는 곳'},{id:'forest',name:'숲',caption:'싱그러운 영감의 산책'},{id:'lab',name:'연구실',caption:'호기심이 실험이 되는 곳'},{id:'space',name:'우주',caption:'상상의 경계 너머로'},{id:'cafe',name:'카페',caption:'커피 한 잔, 새로운 생각'},{id:'library',name:'도서관',caption:'차분하게 깊어지는 생각'}];
 export const uid=()=>crypto.randomUUID();
 export const time=()=>new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false});

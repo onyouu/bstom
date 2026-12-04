@@ -4,21 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "npm run build:characters && npm run build:prototype",
+    "build": "npm run build:prototype",
     "check": "node scripts/check_frontend.mjs && npm run check:prototype",
-    "test:ui": "node --test tests/frontend/state.test.mjs tests/frontend/engine.test.mjs",
+    "test:ui": "node --test tests/frontend/engine.test.mjs",
     "build:prototype": "node scripts/build-prototype.mjs",
-    "assets:rive": "node scripts/prepare-rive-assets.mjs",
-    "build:rive": "node scripts/build-rive-scene.mjs",
-    "check:prototype": "tsc -p tsconfig.prototype.json",
-    "build:characters": "esbuild src/character-lab.js --bundle --format=esm --minify --outfile=static/character-lab.bundle.js"
+    "check:prototype": "tsc -p tsconfig.prototype.json"
   },
   "dependencies": {
-    "@rive-app/canvas": "^2.44.2",
     "lucide-react": "^1.56.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "three": "0.186.1"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@types/react": "^18.3.31",

@@ -92,10 +92,8 @@ test('an older history list cannot rename a conversation already hydrated from i
 
 test('an empty table shows no placeholder speech bubbles',()=>{
   const props={selected:['mint','purple','pink'],messages:[],stateFor:()=>({mode:'idle',facing:'front',isActive:false,expression:'neutral'}),paused:false,motionOff:true};
-  for(const preview of [false,true]){
-    const html=renderToStaticMarkup(React.createElement(BrainstormScene,{...props,preview}));
-    for(const filler of ['이야기를 기다리고 있어요.','떠오르는 생각을 편하게 남겨 주세요.','해운대 근처에 머물면 어때?'])assert.ok(!html.includes(filler));
-  }
+  const html=renderToStaticMarkup(React.createElement(BrainstormScene,props));
+  for(const filler of ['이야기를 기다리고 있어요.','떠오르는 생각을 편하게 남겨 주세요.','해운대 근처에 머물면 어때?'])assert.ok(!html.includes(filler));
   const spoken=renderToStaticMarkup(React.createElement(BrainstormScene,{...props,messages:[{id:'m1',speaker:'mint',text:'실제 발언',time:''}]}));
   assert.ok(spoken.includes('실제 발언'));
 });

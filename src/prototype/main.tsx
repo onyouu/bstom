@@ -29,7 +29,6 @@ import { Header, Sidebar, RightPanel, useRemembered } from "./components/Layout"
 import { BrainstormScene } from "./components/BrainstormScene";
 import { MessageComposer } from "./components/MessageComposer";
 import { FriendsOverlay } from "./components/FriendsOverlay";
-import {SceneLab} from './components/SceneLab';
 import { Button, Modal } from "./components/ui";
 import {
   TopicPage,
@@ -299,7 +298,6 @@ function App() {
                 </a>
               </div>
               <BrainstormScene
-                preview={!session.engine}
                 messages={session.messages}
                 selected={session.agents}
                 activeMessage={stage.bubbleMessage}
@@ -465,14 +463,9 @@ function App() {
     </div>
   );
 }
-function Root(){
- const [hash,setHash]=useState(location.hash);
- useEffect(()=>{const fn=()=>setHash(location.hash);window.addEventListener('hashchange',fn);return()=>window.removeEventListener('hashchange',fn)},[]);
- return hash==='#scene-lab'?<SceneLab/>:<App/>;
-}
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <Root />
+    <App />
   </React.StrictMode>,
 );
 

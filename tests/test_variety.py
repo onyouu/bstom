@@ -48,9 +48,14 @@ def test_speech_prompt_uses_the_turn_shape():
     agent = make_agents(["mio"])[0]
     view = {"topic": "가장 뛰어난 음식", "recent": [{**m, "name": "x", "interrupted": False} for m in RELAY], "early": []}
     view["turn_shape"] = turn_shape(RELAY, [], [], 10, random.Random(0))
-    system = speech_messages(agent, view, Decision(desire=0.9, relevance=0.8, novelty=0.7, thought="", interest="음식"))[0]["content"]
-    assert view["turn_shape"]["move_hint"] in system and "40~90자" not in system
-    assert "turn_shape" not in speech_messages(agent, view, Decision(desire=0.9, relevance=0.8, novelty=0.7, thought="", interest="음식"))[1]["content"]
+    messages = speech_messages(agent, view, Decision(desire=0.9, relevance=0.8, novelty=0.7, thought="", interest="음식"))
+    last = messages[-1]["content"]
+    assert view["turn_shape"]["move_hint"] in last and "40~90자" not in last
+    assert "turn_shape" not in messages[1]["content"]
+    # The fixed part stays identical across turns and friends so it can be cached.
+    other = speech_messages(make_agents(["naru"])[0], {**view, "turn_shape": turn_shape(RELAY, [], [], 10, random.Random(5))},
+                            Decision(desire=0.9, relevance=0.8, novelty=0.7, thought="", interest="음식"))
+    assert other[0]["content"] == messages[0]["content"]
 
 
 def test_focused_tables_get_the_turn_shape_but_user_questions_are_not_twisted():
@@ -58,8 +63,8 @@ def test_focused_tables_get_the_turn_shape_but_user_questions_are_not_twisted():
     recent = [{**m, "id": f"m{i}", "name": "x", "interrupted": False} for i, m in enumerate(RELAY)]
     base = {"topic": "t", "conversation_style": "focused", "goal": "", "early": [], "dialogue": {}}
     shape = turn_shape(RELAY, [], [], 10, random.Random(0))
-    friends = speech_messages(agent, {**base, "recent": recent, "turn_shape": shape}, Decision(desire=0.9, relevance=0.8, novelty=0.7, thought="", interest="음식"))[0]["content"]
+    friends = speech_messages(agent, {**base, "recent": recent, "turn_shape": shape}, Decision(desire=0.9, relevance=0.8, novelty=0.7, thought="", interest="음식"))[-1]["content"]
     assert shape["length"] in friends and shape["move_hint"] in friends
     user_last = recent + [{"id": "u", "speaker": "user", "name": "나", "text": "그럼 뭐가 제일 좋아?", "interrupted": False}]
-    to_user = speech_messages(agent, {**base, "recent": user_last, "turn_shape": shape}, Decision(desire=0.9, relevance=0.8, novelty=0.7, thought="", interest="음식"))[0]["content"]
+    to_user = speech_messages(agent, {**base, "recent": user_last, "turn_shape": shape}, Decision(desire=0.9, relevance=0.8, novelty=0.7, thought="", interest="음식"))[-1]["content"]
     assert shape["length"] in to_user and shape["move_hint"] not in to_user
