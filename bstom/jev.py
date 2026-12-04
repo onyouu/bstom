@@ -42,7 +42,7 @@ class JevSelector(CompatibleLLM):
             "early": [{"speaker": m["speaker"], "text": m["text"][:120]}
                       for m in view["early"] if m["text"]],
             "active_speaker": view["active_speaker"],
-            "participants": [{"id": a.id, "name": a.name, "curiosity": a.seed_interest,
+            "participants": [{"id": a.id, "name": a.name, "curiosity": a.seed_interest, "personality": a.persona,
                               "memory": a.memory[-2:],
                               "recent_turns": sum(m.speaker == a.id for m in session.messages[-6:])}
                              for a in session.agents],

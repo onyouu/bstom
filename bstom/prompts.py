@@ -52,7 +52,7 @@ def context(agent, view):
         bounded["recent"] = [{**m, "text": m["text"][:360]} for m in view.get("recent", []) if m["text"]][-7:]
         bounded["early"] = [{**m, "text": m["text"][:360]} for m in view.get("early", []) if m["text"]]
         bounded["your_previous_message_ids"] = view.get("dialogue", {}).get("own_previous", {}).get(agent.id, [])
-    return json.dumps({"name": agent.name, "initial_curiosity": agent.seed_interest,
+    return json.dumps({"name": agent.name, "personality": agent.persona, "initial_curiosity": agent.seed_interest,
                        "current_interest": agent.interest, "private_memory": [m[:80] for m in agent.memory[-3:]],
                        **bounded}, ensure_ascii=False)
 
@@ -77,6 +77,7 @@ kind는 question, association, recall, reaction 중 하나.
 def local_decision_messages(agent, view):
     """Keep the real dialogue legible to small local chat models."""
     system = f"""너는 {agent.name}. 친구들과 같은 테이블에서 한국어 반말로 수다를 떤다.
+{agent.persona}
 일본어 문장이나 불필요한 영어 추임새를 섞지 마. 필요한 고유명사와 기술 용어는 괜찮다.
 목표는 함께 연상하며 이야기를 이어가는 것. 강사나 사회자가 아니다.
 마지막 실제 발언의 뜻을 이해하고, 거기에 새 장면이나 구체적인 생각 하나를 보태.

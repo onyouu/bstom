@@ -86,7 +86,7 @@ async def config():
 class NewSession(BaseModel):
     topic: str = Field(min_length=1, max_length=500)
     mode: Literal["mock", "compatible"] = "mock"
-    agent_ids: list[Literal["naru", "sol", "mio"]] = Field(default_factory=lambda: ["naru", "sol", "mio"], min_length=1, max_length=3)
+    agent_ids: list[Literal["naru", "sol", "mio", "lemon", "sky", "cocoa"]] = Field(default_factory=lambda: ["naru", "sol", "mio"], min_length=1, max_length=3)
     theme: Literal["mint", "purple", "peach"] = "mint"
     replace_active: bool = False
     conversation_style: Literal["free", "focused"] = "focused"

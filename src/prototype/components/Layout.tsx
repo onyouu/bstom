@@ -19,7 +19,9 @@ import {
   StickyNote,
   Quote,
   Star,
+  UsersRound,
 } from "lucide-react";
+import { FriendAvatar } from "./FriendAvatar";
 import { IdeaItem, IdeaQuickAdd, NotesTab, sortIdeas, type IdeaActions } from "./IdeaKit";
 import {
   asset,
@@ -28,6 +30,7 @@ import {
   type Session,
   type Message,
   type Idea,
+  type AgentId,
 } from "../data/model";
 import { Button, Tabs } from "./ui";
 import { useEffect, useState } from "react";
@@ -44,12 +47,14 @@ export function Header({
   name,
   sidebarOpen,
   onToggleSidebar,
+  onFriends,
 }: {
   route: string;
   onNewBrainstorm: () => void;
   name: string;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
+  onFriends: () => void;
 }) {
   const label = sidebarOpen ? "사이드바 닫기" : "사이드바 열기";
   return (
@@ -72,6 +77,7 @@ export function Header({
             <Icon size={20}/>
           </a>
         ))}
+        <button type="button" className="nav-button" aria-label="친구 소개" title="친구 소개" onClick={onFriends}><UsersRound size={20}/></button>
       </nav>
       <div className="header-right">
         <Button className="mobile-new" variant="ghost" aria-label="새 브레인스토밍" title="새 브레인스토밍" onClick={onNewBrainstorm}><SquarePen size={21}/></Button>
@@ -202,6 +208,7 @@ export function RightPanel({
   notify,
   activeMessageId,
   jump,
+  onFriend,
 }: {
   tab: string;
   onTab: (v: string) => void;
@@ -215,6 +222,7 @@ export function RightPanel({
   notify: (v: string) => void;
   activeMessageId?: string;
   jump?: { id: string; nonce: number };
+  onFriend?: (id: AgentId) => void;
 }) {
   useEffect(() => {
     if (!jump || tab !== "Flow") return;
@@ -251,7 +259,11 @@ export function RightPanel({
               const saved = savedIds.has(m.id) || savedTexts.has(m.text);
               return (
                 <article className={`flow-message ${m.speaker} ${m.id === activeMessageId ? "is-speaking" : ""}`} key={m.id} data-message-id={m.id}>
-                  <img src={asset(`characters/${m.speaker === "user" ? "user-front" : m.speaker}.png`)} alt="" />
+                  {m.speaker === "user" ? <FriendAvatar id="user" className="flow-avatar" /> : (
+                    <button type="button" className="flow-avatar-button" onClick={() => onFriend?.(m.speaker as AgentId)} aria-label={`${agents.find((a) => a.id === m.speaker)?.name} 소개`} title="소개">
+                      <FriendAvatar id={m.speaker} className="flow-avatar" />
+                    </button>
+                  )}
                   <div>
                     <div className="row between">
                       <strong>{m.speaker === "user" ? name : agents.find((a) => a.id === m.speaker)?.name}</strong>

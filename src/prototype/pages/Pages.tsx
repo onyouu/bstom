@@ -11,6 +11,7 @@ import {
   Palette,
   ChevronRight,
   Star,
+  Info,
 } from "lucide-react";
 import {
   agents,
@@ -20,6 +21,7 @@ import {
   type Store,
   type Idea,
   type Session,
+  MAX_FRIENDS,
 } from "../data/model";
 import { Agent } from "../components/BrainstormScene";
 import { Button, Card, Modal } from "../components/ui";
@@ -47,6 +49,7 @@ export function TopicPage({
   selected,
   onSelected,
   busy=false,
+  onFriends,
 }: {
   topic: string;
   setTopic: (s: string) => void;
@@ -54,7 +57,9 @@ export function TopicPage({
   selected:AgentId[];
   onSelected:(ids:AgentId[])=>void;
   busy?:boolean;
+  onFriends?:(id?:AgentId)=>void;
 }) {
+  const full=selected.length>=MAX_FRIENDS;
   return (
     <div className="page topic-page">
       <h1>무엇을 생각해 볼까요?</h1>
@@ -62,11 +67,12 @@ export function TopicPage({
         label="브레인스토밍 주제" placeholder="주제를 입력하세요" maxLength={500} submitLabel="브레인스토밍 시작"
         disabled={!selected.length||busy} sending={busy}>
         <div className="participant-picker" role="group" aria-label="참여자 선택">
-          {agents.map(agent=><button type="button" key={agent.id} className={`participant-icon ${agent.id}`}
-            aria-label={`${agent.name} 참여`} aria-pressed={selected.includes(agent.id)} title={agent.name} disabled={busy}
-            onClick={()=>onSelected(selected.includes(agent.id)?selected.filter(id=>id!==agent.id):[...selected,agent.id])}>
-            <Agent id={agent.id}/>{selected.includes(agent.id)&&<span className="participant-check"><Check size={9}/></span>}
-          </button>)}
+          {agents.map(agent=>{const on=selected.includes(agent.id);return <button type="button" key={agent.id} className={`participant-icon ${agent.id}`}
+            aria-label={`${agent.name} 참여`} aria-pressed={on} title={on||!full?agent.name:`${agent.name} · 최대 ${MAX_FRIENDS}명`} disabled={busy||(!on&&full)}
+            onClick={()=>onSelected(on?selected.filter(id=>id!==agent.id):[...selected,agent.id])}>
+            <Agent id={agent.id}/>{on&&<span className="participant-check"><Check size={9}/></span>}
+          </button>;})}
+          {onFriends&&<button type="button" className="participant-info icon-action" onClick={()=>onFriends(selected[0])} aria-label="친구 소개" title="친구 소개"><Info size={17}/></button>}
         </div>
       </InputField>
     </div>

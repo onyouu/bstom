@@ -1,8 +1,8 @@
 import {useId} from 'react';
 import poses from '../data/whole-artwork.json';
-import {asset, type AgentId} from '../data/model';
+import {asset, type SeatId} from '../data/model';
 
-export function WholeArtwork({id,x,y,width,height}:{id:AgentId|'user';x:number;y:number;width:number;height:number}) {
+export function WholeArtwork({id,x,y,width,height}:{id:SeatId|'user';x:number;y:number;width:number;height:number}) {
   const clip=useId().replace(/:/g,'');
   if(id==='mint'||id==='user')return <image href={asset(`characters/${id==='user'?'user-back':id}.png`)} x={x} y={y} width={width} height={height}/>;
   const pose=poses[id];

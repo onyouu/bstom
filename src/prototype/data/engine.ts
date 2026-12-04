@@ -1,7 +1,7 @@
 import type {AgentId, Message, Session, Store} from './model';
 
-export const SERVER_AGENT: Record<AgentId,string> = {mint:'naru',purple:'sol',pink:'mio'};
-const UI_AGENT: Record<string,AgentId> = {naru:'mint',sol:'purple',mio:'pink'};
+export const SERVER_AGENT: Record<AgentId,string> = {mint:'naru',purple:'sol',pink:'mio',lemon:'lemon',sky:'sky',cocoa:'cocoa'};
+const UI_AGENT: Record<string,AgentId> = Object.fromEntries(Object.entries(SERVER_AGENT).map(([ui,server])=>[server,ui as AgentId]));
 export type ServerMessage = {id:string;speaker:string;text:string;timestamp:number;finished?:boolean};
 export type Snapshot = {id:string;topic:string;status:string;mode:'mock'|'compatible';seq:number;agents:{id:string;state:string;typing?:boolean}[];messages:ServerMessage[];awaiting_user?:boolean;waiting_for_start?:boolean};
 export type EngineEvent = {type:string;seq:number;session_id:string;agent_id?:string;data:any};

@@ -11,6 +11,7 @@ from .models import Agent, Decision, Message, Request, State
 from .pacing import paced_stream
 from .dialogue import dialogue_context, response_target
 from .prompts import participation_kinds
+from .characters import make_agents
 
 
 class Session:
@@ -19,11 +20,7 @@ class Session:
             raise ValueError("unknown_conversation_style")
         self.id = str(uuid4())
         self.topic, self.provider, self.settings, self.mode = topic, provider, settings, mode
-        self.agents = [Agent("naru", "초록", "일상 속 이상한 장면"),
-                       Agent("sol", "보라", "직접 만지고 해보는 작은 실험"),
-                       Agent("mio", "살구", "사람들이 느끼는 감정과 엉뚱한 비유")]
-        if agent_ids is not None:
-            self.agents = [agent for agent in self.agents if agent.id in agent_ids]
+        self.agents = make_agents(agent_ids)
         self.theme = theme
         self.conversation_style = conversation_style
         self.goal = goal.strip()

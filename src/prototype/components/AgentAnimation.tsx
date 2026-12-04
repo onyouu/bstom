@@ -1,7 +1,8 @@
 import {useEffect,useRef,type ReactNode} from 'react';
-import {REST,type AgentState,type Participant} from '../hooks/useDialogueStage';
+import {REST,type AgentState} from '../hooks/useDialogueStage';
+import type {ScenePart} from '../data/scene-layout';
 import {MOTION,type Seat} from '../data/scene-layout';
-type Props={id:Participant;state?:AgentState;paused:boolean;motionOff:boolean;children:ReactNode;anchors:Seat;width:number;height:number;performanceKey?:string;unitScale?:number};
+type Props={id:ScenePart;state?:AgentState;paused:boolean;motionOff:boolean;children:ReactNode;anchors:Seat;width:number;height:number;performanceKey?:string;unitScale?:number};
 /** One transform for the intact artwork. Compensate rotation at the contact midpoint. */
 export function AgentAnimation({id,state=REST,paused,motionOff,children,anchors,width,height,performanceKey,unitScale=1}:Props){
  const ref=useRef<HTMLDivElement>(null),animation=useRef<Animation>();

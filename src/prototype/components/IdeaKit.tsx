@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, ClipboardCopy, CornerUpLeft, Download, ListPlus, PencilLine, Plus, Star, Trash2, X } from "lucide-react";
-import { agents, asset, type Idea, type Message, type Session } from "../data/model";
+import { agents, type Idea, type Message, type Session } from "../data/model";
+import { FriendAvatar } from "./FriendAvatar";
 
 // Research-informed idea/notes tools (see design/research/IDEAS-NOTES-2026-12-04.md):
 // capture without leaving the conversation, converge by picking, keep speaker attribution.
@@ -16,8 +17,6 @@ export type IdeaActions = {
 export const speakerName = (speaker: Idea["speaker"] | Message["speaker"], me: string) =>
   speaker === "user" ? me : agents.find((a) => a.id === speaker)?.name || "";
 
-const avatar = (speaker: NonNullable<Idea["speaker"]>) =>
-  asset(`characters/${speaker === "user" ? "user-front" : speaker}.png`);
 
 /** Picked ideas first, otherwise keep newest-first storage order. */
 export const sortIdeas = (ideas: Idea[]) =>
@@ -53,7 +52,7 @@ export function IdeaItem({ idea, me, actions, context }: { idea: Idea; me: strin
   };
   return (
     <article className={`idea-item ${idea.picked ? "is-picked" : ""}`}>
-      {idea.speaker ? <img src={avatar(idea.speaker)} alt={who} title={who} /> : <span className="idea-dot" aria-hidden="true" />}
+      {idea.speaker ? <span className="idea-avatar" title={who}><FriendAvatar id={idea.speaker} /></span> : <span className="idea-dot" aria-hidden="true" />}
       <div className="idea-body">
         {context && <small className="idea-context">{context}</small>}
         {editing ? (

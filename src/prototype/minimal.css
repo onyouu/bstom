@@ -148,3 +148,50 @@ body,.app {background:#fff;}
 .idea-group {margin-top:18px;}
 .idea-group h2 {display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:14px;font-weight:600;color:#55555e;}
 @media(prefers-reduced-motion:reduce){.flow-message.is-flash {animation:none;outline:2px solid #f1dc9f;}}
+/* Friends: avatars, seat stand-ins, overlay */
+.capsule-friend {display:block;width:100%;height:100%;}
+.header nav .nav-button {display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;border:0;border-radius:12px;background:transparent;color:var(--body,#55555e);cursor:pointer;}
+.header nav .nav-button:hover {background:#f5f5f7;}
+.participant-picker {flex-wrap:wrap;}
+.participant-icon:disabled {cursor:not-allowed;}
+.participant-icon .capsule-friend.agent-art {width:26px;height:26px;}
+.participant-info {width:34px;height:34px;min-width:34px;min-height:34px;border-radius:50%;}
+.flow-avatar-button {display:block;width:32px;height:38px;padding:0;border:0;background:none;cursor:pointer;border-radius:50%;}
+.flow-avatar-button:focus-visible {outline:2px solid #8c77ad;outline-offset:2px;}
+.flow-avatar {display:block;width:32px;height:38px;object-fit:contain;padding:3px;border-radius:50%;background:#f6f4f9;box-sizing:border-box;}
+.idea-avatar {display:block;width:28px;height:28px;}
+.idea-avatar img,.idea-avatar svg {width:28px;height:28px;border-radius:50%;object-fit:cover;background:#f5f3f8;}
+.seat-stand-in {position:absolute;left:14%;right:14%;bottom:2%;top:12%;display:block;filter:drop-shadow(0 4px 4px #4a3a5a22);}
+.friends-overlay {width:min(640px,calc(100vw - 32px));max-width:none;padding:0;border:0;border-radius:24px;background:transparent;overflow:visible;}
+.friends-overlay::backdrop {background:#2a243440;backdrop-filter:blur(2px);}
+.friends-overlay[open] {animation:friends-in 180ms ease-out;}
+@keyframes friends-in {from {opacity:0;transform:translateY(10px) scale(.98);} to {opacity:1;transform:none;}}
+.friends-sheet {position:relative;display:grid;grid-template-columns:150px minmax(0,1fr);gap:0;min-height:360px;border-radius:24px;background:#fff;box-shadow:0 20px 60px #2a243433;overflow:hidden;}
+.friends-close {position:absolute;top:10px;right:10px;z-index:2;}
+.friends-roster {display:flex;flex-direction:column;gap:2px;padding:14px 10px;background:#faf9fb;border-right:1px solid #f0eef3;overflow-y:auto;}
+.friends-pick {position:relative;display:flex;align-items:center;gap:10px;padding:7px 8px;border:0;border-radius:12px;background:transparent;font:inherit;font-size:14px;color:#3a3a42;text-align:left;cursor:pointer;}
+.friends-pick:hover {background:#f1eff4;}
+.friends-pick[aria-current=true] {background:#fff;box-shadow:0 1px 4px #2a243414;font-weight:600;}
+.friends-pick img,.friends-pick svg {width:34px;height:34px;object-fit:contain;flex:none;}
+.friends-seated {position:absolute;left:4px;top:3px;display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#2f8a5e;color:#fff;}
+.friends-detail {display:flex;flex-direction:column;gap:12px;padding:26px 26px 22px;background:linear-gradient(180deg,color-mix(in srgb,var(--friend) 26%,#fff) 0,#fff 120px);}
+.friends-hero {display:flex;align-items:center;gap:16px;}
+.friends-portrait {width:84px;height:92px;object-fit:contain;flex:none;}
+.friends-hero h2 {margin:0;font-size:24px;font-weight:700;color:var(--friend-ink);}
+.friends-role {margin:2px 0 0;font-size:14px;color:#55555e;}
+.friends-desc {margin:0;font-size:15px;line-height:1.7;color:#3a3a42;}
+.friends-traits {display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none;}
+.friends-traits li {padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--friend) 40%,#fff);color:var(--friend-ink);font-size:13px;}
+.friends-sample {margin:0;padding:12px 14px;border-radius:14px 14px 14px 4px;background:#f7f6f9;font-size:14px;line-height:1.6;color:#3a3a42;}
+.friends-voice {margin:-6px 0 0;font-size:12px;color:#8a8a94;}
+.friends-seat {display:inline-flex;align-items:center;justify-content:center;gap:6px;align-self:flex-start;min-height:40px;margin-top:auto;padding:0 16px;border:0;border-radius:12px;background:#29292f;color:#fff;font:inherit;font-size:14px;cursor:pointer;}
+.friends-seat.is-seated {background:#eef6ef;color:#2f6b49;}
+.friends-seat:disabled {background:#f0f0f3;color:#9a9aa3;cursor:default;}
+@media(max-width:560px){
+ .friends-sheet {grid-template-columns:1fr;}
+ .friends-roster {flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid #f0eef3;padding:10px 44px 10px 10px;}
+ .friends-pick {flex-direction:column;gap:3px;padding:6px;font-size:12px;min-width:56px;}
+ .friends-seated {left:auto;right:6px;}
+ .friends-detail {padding:18px;}
+}
+@media(prefers-reduced-motion:reduce){.friends-overlay[open] {animation:none;}}

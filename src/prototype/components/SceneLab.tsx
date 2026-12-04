@@ -15,7 +15,7 @@ export function SceneLab(){
  let speaker:Participant|undefined,reactor:Participant|undefined;
  if(sequence){if(elapsed>=2000&&elapsed<5000)speaker='mint';if(elapsed>=7000&&elapsed<10000)speaker='purple';if(elapsed>=10300&&elapsed<11100)reactor='pink';}else if(test?.mode==='speaking')speaker=test.id;
  const since=speaker==='mint'?elapsed-2000:elapsed-7000;
- const message:Message|undefined=speaker&&(!sequence||since>=180)?{id:`lab-${run}-${speaker}`,speaker,text:SCENE_WORDS[speaker],time:''}:undefined;
+ const message:Message|undefined=speaker&&(!sequence||since>=180)?{id:`lab-${run}-${speaker}`,speaker,text:SCENE_WORDS[speaker as 'mint'],time:''}:undefined;
  function stateFor(id:Participant):AgentState{
   if(!sequence&&test)return id===test.id?{...REST,mode:test.mode,isActive:test.mode==='speaking'}:test.mode==='speaking'?{...REST,mode:'listening'}:REST;
   if(id===speaker)return {...REST,mode:'speaking',isActive:true};if(id===reactor)return {...REST,mode:'reacting'};

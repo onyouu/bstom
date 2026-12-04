@@ -28,6 +28,7 @@ import type { IdeaActions } from "./components/IdeaKit";
 import { Header, Sidebar, RightPanel, useRemembered } from "./components/Layout";
 import { BrainstormScene } from "./components/BrainstormScene";
 import { MessageComposer } from "./components/MessageComposer";
+import { FriendsOverlay } from "./components/FriendsOverlay";
 import {SceneLab} from './components/SceneLab';
 import { Button, Modal } from "./components/ui";
 import {
@@ -73,7 +74,8 @@ function App() {
     [modal, setModal] = useState<"project" | "topic" | null>(null),
     [topicDraft, setTopicDraft] = useState(''),
     [projectName, setProjectName] = useState(""),
-    [jump, setJump] = useState<{id:string;nonce:number}>();
+    [jump, setJump] = useState<{id:string;nonce:number}>(),
+    [friends, setFriends] = useState<{initial?:AgentId}|null>(null);
   const session =
     store.sessions.find((s) => s.id === store.active) || store.sessions[0];
   const hasTable=route==='brainstorm'&&!!session.engine;
@@ -247,7 +249,7 @@ function App() {
       <a className="skip-link" href="#main">
         본문으로 이동
       </a>
-      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} />
+      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} onFriends={()=>setFriends({})} />
       <div
         className={`workspace ${hasTable ? 'brainstorm-workspace panel-open' : ''} ${sidebarOpen ? '' : 'sidebar-collapsed'}`}
       >
@@ -337,6 +339,7 @@ function App() {
                   onSelected={setSelected}
                   busy={busy}
                   onNext={()=>void start()}
+                  onFriends={(id)=>setFriends({initial:id})}
                 />
               )}
               {route === "agents" && (
@@ -399,6 +402,7 @@ function App() {
             notify={notify}
             activeMessageId={stage.activeMessage?.id}
             jump={jump}
+            onFriend={(id)=>setFriends({initial:id})}
           />
         )}
       </div>
@@ -407,6 +411,10 @@ function App() {
           브라우저 저장 공간을 사용할 수 없어 변경 내용이 이번 화면에만
           유지됩니다.
         </div>
+      )}
+      {friends && (
+        <FriendsOverlay initial={friends.initial} onClose={()=>setFriends(null)}
+          {...(!hasTable&&showTopic?{selected,onSelected:setSelected}:{})} />
       )}
       {toast && (
         <div className="toast" role="status">

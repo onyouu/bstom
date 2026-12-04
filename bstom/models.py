@@ -34,6 +34,7 @@ class Agent:
     name: str
     seed_interest: str
     state: State = State.LISTENING
+    persona: str = ""
     typing: bool = False
     memory: list[str] = field(default_factory=list)
     interest: str = ""
