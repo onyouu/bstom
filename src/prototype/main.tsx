@@ -23,7 +23,7 @@ import {
   type Message,
   type Idea,
 } from "./data/model";
-import { Header, Sidebar, RightPanel } from "./components/Layout";
+import { Header, Sidebar, RightPanel, useRemembered } from "./components/Layout";
 import { BrainstormScene } from "./components/BrainstormScene";
 import { MessageComposer } from "./components/MessageComposer";
 import {SceneLab} from './components/SceneLab';
@@ -77,6 +77,7 @@ function App() {
   const session =
     store.sessions.find((s) => s.id === store.active) || store.sessions[0];
   const hasTable=route==='brainstorm'&&!!session.engine;
+  const [sidebarOpen,setSidebarOpen]=useRemembered('bstom.sidebarOpen',true);
   const showTopic=route==='topic'||route==='brainstorm'&&!session.engine;
   const paused=session.engine ? session.engine.status!=='running' : previewPaused;
   const {visible, motionOff} = useMotionPreference(store.reduceMotion);
@@ -237,9 +238,9 @@ function App() {
       <a className="skip-link" href="#main">
         본문으로 이동
       </a>
-      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} />
+      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} />
       <div
-        className={`workspace ${hasTable ? 'brainstorm-workspace panel-open' : ''}`}
+        className={`workspace ${hasTable ? 'brainstorm-workspace panel-open' : ''} ${sidebarOpen ? '' : 'sidebar-collapsed'}`}
       >
         <Sidebar
           store={store}

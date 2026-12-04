@@ -5,6 +5,9 @@ import {
   Plus,
   Folder,
   ChevronRight,
+  ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
   Menu,
   X,
   Palette,
@@ -24,19 +27,34 @@ import {
   type Idea,
 } from "../data/model";
 import { Button, Tabs } from "./ui";
+import { useEffect, useState } from "react";
+function remembered(key:string,fallback:boolean){try{const v=localStorage.getItem(key);return v===null?fallback:v==="1";}catch{return fallback;}}
+export function useRemembered(key:string,fallback:boolean){
+  const [value,setValue]=useState(()=>remembered(key,fallback));
+  useEffect(()=>{try{localStorage.setItem(key,value?"1":"0");}catch{}},[key,value]);
+  return [value,setValue] as const;
+}
 import { BrandMark } from './BrandMark';
 export function Header({
   route,
   onNewBrainstorm,
   name,
+  sidebarOpen,
+  onToggleSidebar,
 }: {
   route: string;
   onNewBrainstorm: () => void;
   name: string;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
 }) {
+  const label = sidebarOpen ? "사이드바 닫기" : "사이드바 열기";
   return (
     <header className="header">
       <div className="brand-side">
+        <Button className="sidebar-toggle" variant="ghost" aria-label={label} title={label} aria-expanded={sidebarOpen} aria-controls="app-sidebar" onClick={onToggleSidebar}>
+          {sidebarOpen ? <PanelLeftClose size={20}/> : <PanelLeftOpen size={20}/>}
+        </Button>
         <a href="#topic" className="brand" aria-label="BSTOM 홈">
           <BrandMark />
         </a>
@@ -77,9 +95,10 @@ export function Sidebar({
   const sessions = store.sessions.filter((s) => s.project === store.project);
   const visibleSessions = sessions.slice(0,5);
   const recent = store.sessions.filter(s => !visibleSessions.some(v => v.id === s.id)).slice(0,3);
+  const [projectsOpen, setProjectsOpen] = useRemembered("bstom.projectsOpen", true);
   return (
     <>
-      <aside className="sidebar" aria-label="프로젝트와 기록">
+      <aside id="app-sidebar" className="sidebar" aria-label="프로젝트와 기록">
         <div className="mobile-project-picker">
           <select value={store.project} onChange={event=>onProject(event.target.value)} aria-label="프로젝트">
             {store.projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}
@@ -94,7 +113,12 @@ export function Sidebar({
           <Plus size={18} />새 브레인스토밍
         </button>
         <div className="sidebar-label row between">
-          <h2>프로젝트</h2>
+          <h2>
+            <button type="button" className="section-toggle" aria-expanded={projectsOpen} aria-controls="project-list" onClick={() => setProjectsOpen(open => !open)}>
+              프로젝트
+              <ChevronDown size={15} className={projectsOpen ? "" : "is-collapsed"} />
+            </button>
+          </h2>
           <Button
             variant="ghost"
             aria-label="새 프로젝트"
@@ -103,7 +127,7 @@ export function Sidebar({
             <Plus size={17} />
           </Button>
         </div>
-        <div className="project-list">
+        <div id="project-list" className="project-list" hidden={!projectsOpen}>
           {store.projects.map((p, i) => (
             <button
               key={p.id}
