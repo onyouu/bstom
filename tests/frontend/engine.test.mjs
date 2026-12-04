@@ -90,14 +90,14 @@ test('an older history list cannot rename a conversation already hydrated from i
   assert.equal(result.sessions[0].topic,'방금 수정한 주제');
 });
 
-test('a live empty table shows waiting text while the design preview retains its sample',()=>{
+test('an empty table shows no placeholder speech bubbles',()=>{
   const props={selected:['mint','purple','pink'],messages:[],stateFor:()=>({mode:'idle',facing:'front',isActive:false,expression:'neutral'}),paused:false,motionOff:true};
-  const live=renderToStaticMarkup(React.createElement(BrainstormScene,{...props,preview:false}));
-  assert.ok(!live.includes('해운대 근처에 머물면 어때?'));
-  assert.ok(!live.includes('저녁에는 편안하게 쉴 곳도 찾아보자.'));
-  assert.ok(live.includes('이야기를 기다리고 있어요.'));
-  const preview=renderToStaticMarkup(React.createElement(BrainstormScene,{...props,preview:true}));
-  assert.ok(preview.includes('해운대 근처에 머물면 어때?'));
+  for(const preview of [false,true]){
+    const html=renderToStaticMarkup(React.createElement(BrainstormScene,{...props,preview}));
+    for(const filler of ['이야기를 기다리고 있어요.','떠오르는 생각을 편하게 남겨 주세요.','해운대 근처에 머물면 어때?'])assert.ok(!html.includes(filler));
+  }
+  const spoken=renderToStaticMarkup(React.createElement(BrainstormScene,{...props,messages:[{id:'m1',speaker:'mint',text:'실제 발언',time:''}]}));
+  assert.ok(spoken.includes('실제 발언'));
 });
 
 test('the start screen has one accessible input and participant controls without the old wizard copy',()=>{

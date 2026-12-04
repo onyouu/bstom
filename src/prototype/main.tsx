@@ -22,7 +22,9 @@ import {
   type AgentId,
   type Message,
   type Idea,
+  ideaTitle,
 } from "./data/model";
+import type { IdeaActions } from "./components/IdeaKit";
 import { Header, Sidebar, RightPanel, useRemembered } from "./components/Layout";
 import { BrainstormScene } from "./components/BrainstormScene";
 import { MessageComposer } from "./components/MessageComposer";
@@ -68,12 +70,10 @@ function App() {
     [busy, setBusy] = useState(false),
     [toast, setToast] = useState(""),
     [storageError, setStorageError] = useState(false),
-    [modal, setModal] = useState<"project" | "idea" | "topic" | null>(null),
+    [modal, setModal] = useState<"project" | "topic" | null>(null),
     [topicDraft, setTopicDraft] = useState(''),
     [projectName, setProjectName] = useState(""),
-    [ideaTitle, setIdeaTitle] = useState(""),
-    [ideaText, setIdeaText] = useState(""),
-    [ideaTags, setIdeaTags] = useState("");
+    [jump, setJump] = useState<{id:string;nonce:number}>();
   const session =
     store.sessions.find((s) => s.id === store.active) || store.sessions[0];
   const hasTable=route==='brainstorm'&&!!session.engine;
@@ -150,30 +150,39 @@ function App() {
     location.hash = "brainstorm";
     setPreviewPaused(false);
   }
+  function addIdea(text:string,sessionId=session.id,speaker:Idea['speaker']='user',messageId?:string){
+    setStore(old=>({...old,ideas:[{id:uid(),title:ideaTitle(text),text,tags:[],sessionId,speaker,messageId,createdAt:new Date().toISOString()},...old.ideas]}));
+  }
   function save(m: Message) {
-    if (
-      store.ideas.some((i) => i.text === m.text && i.sessionId === session.id)
-    ) {
-      notify("이미 보관한 생각이에요.");
+    const existing=store.ideas.find(i=>i.sessionId===session.id&&(i.messageId===m.id||i.text===m.text));
+    if(existing){
+      setStore(old=>({...old,ideas:old.ideas.filter(i=>i.id!==existing.id)}));
+      notify("아이디어에서 뺐어요.");
       return;
     }
-    setStore((old) => ({
-      ...old,
-      ideas: [
-        {
-          id: uid(),
-          title: m.text.length > 30 ? m.text.slice(0, 30) + "…" : m.text,
-          text: m.text,
-          tags: ["대화에서 발견"],
-          sessionId: session.id,
-          speaker: m.speaker,
-          messageId: m.id,
-        },
-        ...old.ideas,
-      ],
-    }));
-    notify("아이디어 보관함에 담았어요.");
+    addIdea(m.text,session.id,m.speaker,m.id);
+    notify("아이디어로 담았어요.");
   }
+  function quote(m: Message){
+    const who=m.speaker==='user'?store.name:agents.find(a=>a.id===m.speaker)?.name||'';
+    updateSession(s=>({...s,notes:(s.notes.trim()?s.notes.replace(/\s*$/,'\n\n'):'')+`> ${m.text.replace(/\s+/g,' ')} — ${who}\n`}));
+    notify("메모에 인용했어요.");
+  }
+  const changeIdea=(id:string,change:(i:Idea)=>Idea)=>setStore(old=>({...old,ideas:old.ideas.map(i=>i.id===id?change(i):i)}));
+  function jumpToIdea(idea:Idea){
+    if(!idea.messageId)return;
+    if(idea.sessionId!==session.id)void chooseSession(idea.sessionId);
+    else location.hash='brainstorm';
+    setTab('Flow');
+    setJump({id:idea.messageId,nonce:Date.now()});
+  }
+  const ideaActions=(sessionId:string):IdeaActions=>({
+    onAdd:text=>{addIdea(text,sessionId);notify("아이디어를 추가했어요.");},
+    onPick:id=>changeIdea(id,i=>({...i,picked:!i.picked})),
+    onEdit:(id,text)=>changeIdea(id,i=>({...i,text,title:ideaTitle(text)})),
+    onDelete:id=>{setStore(old=>({...old,ideas:old.ideas.filter(i=>i.id!==id)}));notify("아이디어를 삭제했어요.");},
+    onJump:jumpToIdea,
+  });
   async function createTable(title:string,project:string,ids:AgentId[],space:string){
     const available=config||await request<EngineConfig>('/api/config');
     if(available.default_mode==='compatible'&&!available.live_available)throw new EngineError('api_key_not_configured');
@@ -353,14 +362,9 @@ function App() {
               {route === "ideas" && (
                 <IdeasPage
                   ideas={store.ideas}
-                  onDelete={(id) => {
-                    setStore((old) => ({
-                      ...old,
-                      ideas: old.ideas.filter((i) => i.id !== id),
-                    }));
-                    notify("아이디어를 삭제했어요.");
-                  }}
-                  onNew={() => setModal("idea")}
+                  sessions={store.sessions}
+                  me={store.name}
+                  actions={ideaActions(session.id)}
                 />
               )}
               {route === "history" && (
@@ -389,8 +393,12 @@ function App() {
             ideas={sessionIdeas}
             name={store.name}
             onSave={save}
+            onQuote={quote}
             onNote={(notes) => updateSession((s) => ({ ...s, notes }))}
+            ideaActions={ideaActions(session.id)}
+            notify={notify}
             activeMessageId={stage.activeMessage?.id}
+            jump={jump}
           />
         )}
       </div>
@@ -441,60 +449,6 @@ function App() {
               placeholder="예: 다음 여행의 작은 발견"
             />
             <Button variant="primary">프로젝트 만들기</Button>
-          </form>
-        </Modal>
-      )}
-      {modal === "idea" && (
-        <Modal title="새로운 생각 담기" onClose={() => setModal(null)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!ideaTitle.trim() || !ideaText.trim()) return;
-              const idea: Idea = {
-                id: uid(),
-                title: ideaTitle.trim(),
-                text: ideaText.trim(),
-                tags: ideaTags
-                  .split(",")
-                  .map((t) => t.trim())
-                  .filter(Boolean)
-                  .slice(0, 5),
-                sessionId: session.id,
-              };
-              setStore((old) => ({ ...old, ideas: [idea, ...old.ideas] }));
-              setIdeaTitle("");
-              setIdeaText("");
-              setIdeaTags("");
-              setModal(null);
-              notify("새 아이디어를 담았어요.");
-            }}
-          >
-            <label htmlFor="idea-title">제목</label>
-            <input
-              id="idea-title"
-              required
-              maxLength={80}
-              value={ideaTitle}
-              onChange={(e) => setIdeaTitle(e.target.value)}
-            />
-            <label htmlFor="idea-text">아이디어</label>
-            <textarea
-              id="idea-text"
-              required
-              rows={5}
-              maxLength={2000}
-              value={ideaText}
-              onChange={(e) => setIdeaText(e.target.value)}
-            />
-            <label htmlFor="idea-tags">태그 · 쉼표로 구분</label>
-            <input
-              id="idea-tags"
-              maxLength={100}
-              value={ideaTags}
-              onChange={(e) => setIdeaTags(e.target.value)}
-              placeholder="여행, 영감"
-            />
-            <Button variant="primary">아이디어 저장</Button>
           </form>
         </Modal>
       )}

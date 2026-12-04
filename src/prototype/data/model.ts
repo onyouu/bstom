@@ -2,7 +2,8 @@ export type AgentId = 'mint' | 'purple' | 'pink';
 export type Message = {id:string; speaker:AgentId|'user'; text:string; time:string};
 export type EngineState = {id:string; status:string; mode:'mock'|'compatible'; seq:number; awaitingUser:boolean; waitingForStart:boolean; agents:{id:AgentId;state:string;typing:boolean}[]};
 export type Session = {id:string; topic:string; project:string; created:string; agents:AgentId[]; theme:string; messages:Message[]; notes:string; step:number; engine?:EngineState};
-export type Idea = {id:string; title:string; text:string; tags:string[]; sessionId:string; speaker?:AgentId|'user'; messageId?:string};
+export type Idea = {id:string; title:string; text:string; tags:string[]; sessionId:string; speaker?:AgentId|'user'; messageId?:string; picked?:boolean; createdAt?:string};
+export const ideaTitle=(text:string)=>text.length>30?text.slice(0,30)+'…':text;
 export type Store = {version:1; projects:{id:string;name:string}[]; project:string; sessions:Session[]; active:string; ideas:Idea[]; name:string; reduceMotion:boolean;legacyImported?:boolean};
 export const asset = (path:string) => `/static/assets/pastel/${path}`;
 export const agents:{id:AgentId;name:string;role:string;description:string}[] = [

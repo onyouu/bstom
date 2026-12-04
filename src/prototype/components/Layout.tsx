@@ -17,7 +17,10 @@ import {
   SquarePen,
   FolderPlus,
   StickyNote,
+  Quote,
+  Star,
 } from "lucide-react";
+import { IdeaItem, IdeaQuickAdd, NotesTab, sortIdeas, type IdeaActions } from "./IdeaKit";
 import {
   asset,
   agents,
@@ -193,8 +196,12 @@ export function RightPanel({
   ideas,
   name,
   onSave,
+  onQuote,
   onNote,
+  ideaActions,
+  notify,
   activeMessageId,
+  jump,
 }: {
   tab: string;
   onTab: (v: string) => void;
@@ -202,102 +209,82 @@ export function RightPanel({
   ideas: Idea[];
   name: string;
   onSave: (m: Message) => void;
+  onQuote: (m: Message) => void;
   onNote: (v: string) => void;
+  ideaActions: IdeaActions;
+  notify: (v: string) => void;
   activeMessageId?: string;
+  jump?: { id: string; nonce: number };
 }) {
+  useEffect(() => {
+    if (!jump || tab !== "Flow") return;
+    const frame = requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(jump.id)}"]`);
+      if (!el) { notify("원래 메시지를 찾지 못했어요."); return; }
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.classList.remove("is-flash"); void el.offsetWidth; el.classList.add("is-flash");
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump?.nonce, tab]);
+  const savedIds = new Set(ideas.map((i) => i.messageId).filter(Boolean));
+  const savedTexts = new Set(ideas.map((i) => i.text));
+  const pickedCount = ideas.filter((i) => i.picked).length;
   return (
-    <>
-      <aside
-        id="right-panel"
-        className="right-panel open"
-        aria-label="대화와 아이디어"
-      >
-        <div className="right-inner">
-          <div className="panel-heading">
-            <Tabs
-              items={["Flow", "Ideas", "Notes"]}
-              value={tab}
-              onChange={onTab}
-              labels={{Flow:'대화',Ideas:'아이디어',Notes:'메모'}}
-              icons={{Flow:<MessageCircle size={19}/>,Ideas:<Lightbulb size={19}/>,Notes:<StickyNote size={19}/>}}
-            />
-          </div>
-          <section
-            className="panel-content"
-            role="tabpanel"
-            aria-labelledby={`tab-${tab}`}
-          >
-            {tab === "Flow" && (
-              <>
-                {session.messages.filter(m=>m.text.trim()).map((m) => (
-                  <article className={`flow-message ${m.speaker} ${m.id === activeMessageId ? 'is-speaking' : ''}`} key={m.id} data-message-id={m.id}>
-                    <img
-                      src={asset(
-                        `characters/${m.speaker === "user" ? "user-front" : m.speaker}.png`,
-                      )}
-                      alt=""
-                    />
-                    <div>
-                      <div className="row between">
-                        <strong>
-                          {m.speaker === "user"
-                            ? name
-                            : agents.find((a) => a.id === m.speaker)?.name}
-                        </strong>
-                        <time>{m.time}</time>
-                      </div>
-                      <p>{m.text}</p>
-                      <button
-                        className="save-message"
-                        aria-label={ideas.some(i=>i.messageId===m.id || i.text===m.text) ? '저장된 생각' : '이 생각 저장'}
-                        aria-pressed={ideas.some(i=>i.messageId===m.id || i.text===m.text)}
-                        onClick={() => onSave(m)}
-                      >
-                        <Bookmark size={15} />
+    <aside id="right-panel" className="right-panel open" aria-label="대화와 아이디어">
+      <div className="right-inner">
+        <div className="panel-heading">
+          <Tabs
+            items={["Flow", "Ideas", "Notes"]}
+            value={tab}
+            onChange={onTab}
+            labels={{ Flow: "대화", Ideas: `아이디어 ${ideas.length || ""}`.trim(), Notes: "메모" }}
+            icons={{
+              Flow: <MessageCircle size={19} />,
+              Ideas: <span className="tab-icon-count"><Lightbulb size={19} />{ideas.length > 0 && <b aria-hidden="true">{ideas.length}</b>}</span>,
+              Notes: <StickyNote size={19} />,
+            }}
+          />
+        </div>
+        <section className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+          {tab === "Flow" &&
+            session.messages.filter((m) => m.text.trim()).map((m) => {
+              const saved = savedIds.has(m.id) || savedTexts.has(m.text);
+              return (
+                <article className={`flow-message ${m.speaker} ${m.id === activeMessageId ? "is-speaking" : ""}`} key={m.id} data-message-id={m.id}>
+                  <img src={asset(`characters/${m.speaker === "user" ? "user-front" : m.speaker}.png`)} alt="" />
+                  <div>
+                    <div className="row between">
+                      <strong>{m.speaker === "user" ? name : agents.find((a) => a.id === m.speaker)?.name}</strong>
+                      <time>{m.time}</time>
+                    </div>
+                    <p>{m.text}</p>
+                    <div className="message-actions">
+                      <button className="save-message" aria-label={saved ? "아이디어에 담김" : "아이디어로 담기"} title={saved ? "담김" : "아이디어로 담기"} aria-pressed={saved} onClick={() => onSave(m)}>
+                        <Lightbulb size={15} />
+                      </button>
+                      <button className="save-message" aria-label="메모에 인용" title="메모에 인용" onClick={() => onQuote(m)}>
+                        <Quote size={15} />
                       </button>
                     </div>
-                  </article>
-                ))}
-              </>
-            )}
-            {tab === "Ideas" && (
-              <>
-                {ideas.length ? (
-                  ideas.map((i) => (
-                    <article className="panel-idea" key={i.id}>
-                      <Lightbulb size={18} />
-                      <h3>{i.title}</h3>
-                      <p>{i.text}</p>
-                    </article>
-                  ))
-                ) : (
-                  <div className="empty-small">
-                    <Lightbulb size={32} />
                   </div>
-                )}
-                <a className="text-link" href="#ideas" aria-label="아이디어 보관함" title="아이디어 보관함">
-                  <BookOpen size={19}/>
-                </a>
-              </>
-            )}
-            {tab === "Notes" && (
-              <>
-                <label htmlFor="session-notes" className="sr-only">
-                  메모
-                </label>
-                <textarea
-                  id="session-notes"
-                  className="notes-input"
-                  value={session.notes}
-                  maxLength={10000}
-                  onChange={(e) => onNote(e.target.value)}
-                  placeholder="메모"
-                />
-              </>
-            )}
-          </section>
-        </div>
-      </aside>
-    </>
+                </article>
+              );
+            })}
+          {tab === "Ideas" && (
+            <>
+              <IdeaQuickAdd id="panel-idea-add" onAdd={ideaActions.onAdd} />
+              {pickedCount > 0 && <p className="idea-count" aria-live="polite"><Star size={13} /> {pickedCount}</p>}
+              {ideas.length ? (
+                sortIdeas(ideas).map((i) => <IdeaItem key={i.id} idea={i} me={name} actions={ideaActions} />)
+              ) : (
+                <div className="empty-small"><Lightbulb size={32} /></div>
+              )}
+              <a className="text-link" href="#ideas" aria-label="아이디어 보관함" title="아이디어 보관함"><BookOpen size={19} /></a>
+            </>
+          )}
+          {tab === "Notes" && <NotesTab session={session} ideas={ideas} me={name} onNote={onNote} notify={notify} />}
+        </section>
+      </div>
+    </aside>
   );
 }

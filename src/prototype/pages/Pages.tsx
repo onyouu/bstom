@@ -10,6 +10,7 @@ import {
   CalendarDays,
   Palette,
   ChevronRight,
+  Star,
 } from "lucide-react";
 import {
   agents,
@@ -18,10 +19,12 @@ import {
   type AgentId,
   type Store,
   type Idea,
+  type Session,
 } from "../data/model";
 import { Agent } from "../components/BrainstormScene";
 import { Button, Card, Modal } from "../components/ui";
 import {InputField} from '../components/InputField';
+import { IdeaItem, IdeaQuickAdd, sortIdeas, type IdeaActions } from "../components/IdeaKit";
 export function PageHeading({
   eyebrow,
   title,
@@ -169,84 +172,48 @@ export function ThemesPage({
 }
 export function IdeasPage({
   ideas,
-  onDelete,
-  onNew,
+  sessions,
+  me,
+  actions,
 }: {
   ideas: Idea[];
-  onDelete: (id: string) => void;
-  onNew: () => void;
+  sessions: Session[];
+  me: string;
+  actions: IdeaActions;
 }) {
   const [search, setSearch] = useState(""),
-    [detail, setDetail] = useState<Idea | null>(null);
-  const found = ideas.filter((i) =>
-    (i.title + i.text + i.tags.join()).includes(search),
+    [pickedOnly, setPickedOnly] = useState(false);
+  const topicOf = (id: string) => sessions.find((s) => s.id === id)?.topic || "";
+  const q = search.trim().toLowerCase();
+  const found = sortIdeas(ideas).filter(
+    (i) => (!pickedOnly || i.picked) && (!q || (i.text + " " + i.tags.join(" ") + " " + topicOf(i.sessionId)).toLowerCase().includes(q)),
   );
+  const groups = found.reduce<Map<string, Idea[]>>((map, i) => map.set(i.sessionId, [...(map.get(i.sessionId) || []), i]), new Map());
   return (
-    <div className="page">
-      <div className="row between wrap">
-        <PageHeading
-          eyebrow="놓치고 싶지 않은 생각"
-          title="아이디어 보관함"
-          description="대화 속 작은 반짝임을 모아 두었어요."
-        />
-        <Button variant="primary" onClick={onNew}>
-          <Plus size={17} />
-          아이디어 작성
-        </Button>
+    <div className="page ideas-page">
+      <PageHeading eyebrow="" title="아이디어 보관함" description="" />
+      <div className="ideas-controls">
+        <div className="search-box">
+          <Search size={19} />
+          <input aria-label="아이디어 검색" placeholder="검색" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <span>{found.length}</span>
+        </div>
+        <button type="button" className="icon-action star filter" aria-pressed={pickedOnly} onClick={() => setPickedOnly((v) => !v)}
+          aria-label="고른 아이디어만 보기" title="고른 것만">
+          <Star size={18} />
+        </button>
       </div>
-      <div className="search-box">
-        <Search size={19} />
-        <input
-          aria-label="아이디어 검색"
-          placeholder="제목, 내용, 태그로 찾아보세요"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <span>{found.length}</span>
-      </div>
-      <div className="ideas-grid">
-        {found.map((i, n) => (
-          <Card key={i.id} className={`idea-card shade-${n % 3}`}>
-            <div className="row between">
-              <Bookmark size={20} />
-              <Button
-                variant="ghost"
-                aria-label={`${i.title} 삭제`}
-                onClick={() => onDelete(i.id)}
-              >
-                <Trash2 size={16} />
-              </Button>
-            </div>
-            <button className="idea-detail" onClick={() => setDetail(i)}>
-              <h2>{i.title}</h2>
-              <p>{i.text}</p>
-            </button>
-            <div className="tags">
-              {i.tags.map((t) => (
-                <span key={t}>#{t}</span>
-              ))}
-            </div>
-            <button className="text-link" aria-label={`${i.title} 자세히 보기`} title="자세히 보기" onClick={() => setDetail(i)}>
-              <Search size={17} />
-            </button>
-          </Card>
-        ))}
-      </div>
+      <IdeaQuickAdd id="page-idea-add" onAdd={actions.onAdd} />
+      {[...groups].map(([sessionId, items]) => (
+        <section className="idea-group" key={sessionId} aria-label={topicOf(sessionId) || "아이디어"}>
+          <h2><MessageCircle size={15} /> {topicOf(sessionId) || "직접 쓴 아이디어"}</h2>
+          {items.map((i) => <IdeaItem key={i.id} idea={i} me={me} actions={actions} />)}
+        </section>
+      ))}
       {!found.length && (
         <div className="empty">
           <img src={asset("decorations/books.png")} alt="" />
-          <h2>보관한 아이디어가 없어요.</h2>
         </div>
-      )}
-      {detail && (
-        <Modal title={detail.title} onClose={() => setDetail(null)}>
-          <p className="detail-text">{detail.text}</p>
-          <div className="tags">
-            {detail.tags.map((t) => (
-              <span key={t}>#{t}</span>
-            ))}
-          </div>
-        </Modal>
       )}
     </div>
   );
