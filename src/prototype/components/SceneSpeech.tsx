@@ -7,7 +7,7 @@ export function SceneSpeech({node,name,message,active,paused,onRead,original=fal
  return <div className={`assembled-caption ${active?'is-speaking':''} ${original?'original-caption':''}`} data-speaker={node.participant} style={{animationPlayState:paused?'paused':'running'}}>
   <SpriteImage name={node.sprite} silhouette={!original}/>
   {!original&&<button className="caption-text" onClick={onRead} disabled={!onRead} title={message.text} aria-label={`${name}: ${message.text}${onRead?' · 이야기 읽기':''}`}>
-   <strong>{name}</strong><span className="caption-excerpt">{message.text}</span><span className="caption-mobile-cue">이야기 보기</span>
+   <strong>{name}</strong><span className="caption-excerpt">{message.text}</span><span className="caption-mobile-cue" aria-hidden="true">…</span>
   </button>}
   {active&&<span className="sr-only" role="status">{name}: {message.text}</span>}
  </div>;

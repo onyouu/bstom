@@ -165,7 +165,7 @@ export function Sidebar({
                 }}
               >
                 <MessageCircle size={16} />
-                <span>{s.topic}</span>
+                <span title={s.topic}>{s.topic}</span>
               </button>
             ))
           ) : (
@@ -184,7 +184,7 @@ export function Sidebar({
               }}
             >
               <BookOpen size={16} />
-              <span>{s.topic}</span>
+              <span title={s.topic}>{s.topic}</span>
             </button>
           ))}
         </div>

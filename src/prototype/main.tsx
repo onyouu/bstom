@@ -210,7 +210,7 @@ function App() {
     pending.current=true;setBusy(true);
     try{
       let current=session;
-      if(!current.engine||['archived','ended'].includes(current.engine.status))current=await createTable(session.topic,session.project,session.agents,session.theme);
+      if(!current.engine||['archived','ended'].includes(current.engine.status)){current=await createTable(session.topic,session.project,session.agents,session.theme);if(session.engine)notify('지난 대화는 기록에 두고, 같은 주제로 새 테이블을 열었어요.');}
       await sendUserMessage(current.engine!.id,text,
         snapshot=>onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot}),
         ()=>notify('메시지는 전달됐어요. 대화 기록을 다시 연결하고 있어요.'));
@@ -243,6 +243,8 @@ function App() {
   }
   const thinking=session.engine?.agents.filter(a=>a.typing||a.state==='THINKING').map(a=>agents.find(v=>v.id===a.id)?.name).join(', ');
   const statusText=connection==='connecting'?'연결 중':session.engine?.status==='archived'?'보관됨':session.engine?.status==='ended'?'종료됨':paused?'일시정지':session.engine?.waitingForStart?'준비됨':thinking?`${thinking} 입력 중`:'대화 중';
+  const closed=!!session.engine&&['archived','ended'].includes(session.engine.status);
+  const statusKind=connection==='connecting'?'connecting':closed?'closed':paused?'paused':thinking?'thinking':'live';
   const sessionIdeas = store.ideas.filter((i) => i.sessionId === session.id);
   return (
     <div className={motionOff ? "app reduce-motion" : "app"}>
@@ -280,9 +282,9 @@ function App() {
               </section>
               <div className="scene-toolbar">
                 <div className="row">
-                  <span className="live-label" title={statusText} aria-label={statusText}>
-                    <span className="status-dot" />
-                    <span className="sr-only">{statusText}</span>
+                  <span className="live-label" data-state={statusKind} title={statusText} role="status">
+                    <span className="status-dot" aria-hidden="true" />
+                    <span className={statusKind==='thinking'||statusKind==='closed'||statusKind==='paused'?'live-text':'sr-only'}>{statusText}</span>
                   </span>
                 </div>
                 <a
@@ -324,7 +326,7 @@ function App() {
                 </Button>
                 <Button variant="ghost" disabled={busy} onClick={()=>void control('end')} aria-label="대화 마치기" title="대화 마치기"><Square size={14}/></Button>
               </div>}
-              <MessageComposer onSend={send} disabled={busy} />
+              <MessageComposer onSend={send} disabled={busy} placeholder={closed?'메시지를 보내면 같은 주제로 새 테이블을 열어요':undefined} />
             </>
           ) : (
             <>

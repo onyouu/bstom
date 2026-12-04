@@ -5,6 +5,7 @@ import {SCENE,INITIAL_LAYOUT,ANCHORS,nodeSize,anchorPoint,type SceneNode,type Se
 import {SpriteImage} from './AgentSprite';
 import {AgentAnimation} from './AgentAnimation';
 import {SceneSpeech} from './SceneSpeech';
+import {MessagesSquare} from 'lucide-react';
 import {SeatedOcclusion} from './SeatedOcclusion';
 import type {AgentState,Participant} from '../hooks/useDialogueStage';
 export function Agent({id,className=''}:{id:AgentId|'user-back'|'user-front';className?:string}){return id.startsWith('user')?<FriendAvatar id='user' className={`agent-art ${className}`}/>:<FriendAvatar id={id as AgentId} className={`agent-art ${className}`}/>;}
@@ -42,7 +43,7 @@ export function BrainstormScene({selected,activeMessage,messages=[],stateFor,pau
    {anchors&&<svg className="anchor-overlay" viewBox={`0 0 ${SCENE.width} ${SCENE.height}`} aria-hidden="true">{nodes.filter(n=>n.id===n.participant).flatMap(n=>(Object.keys(ANCHORS[n.participant!]) as (keyof Seat)[]).map((k,i)=>{const [x,y]=anchorPoint(n,k);return <g key={`${n.id}-${k}`}><circle cx={x} cy={y} r={5} fill={['#14795c','#c85b3d','#75549f','#2769af'][i]}/><text x={x+8} y={y-7}>{n.id} · {k}</text></g>;}))}</svg>}
   </div>
   <div className="scene-reading-card" data-friend={readId}>
-   <div className="scene-reading-heading"><strong>{nameOf(readId)}<span>{activeMessage?.speaker===readId?'지금 이야기 중':'이야기'}</span></strong>{onRead&&<button onClick={onRead}>전체 대화 <span aria-hidden="true">↗</span></button>}</div>
+   <div className="scene-reading-heading"><strong>{nameOf(readId)}{activeMessage?.speaker===readId&&<span className='reading-live' role='img' aria-label='지금 이야기 중' title='지금 이야기 중'/>}</strong>{onRead&&<button onClick={onRead} aria-label='전체 대화 보기' title='전체 대화'><MessagesSquare size={16} aria-hidden='true'/></button>}</div>
    <p>{readMessage?.text||''}</p>
   </div>
  </section>;

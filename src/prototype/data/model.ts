@@ -1,4 +1,4 @@
-export type AgentId = 'mint' | 'purple' | 'pink' | 'lemon' | 'sky' | 'cocoa';
+export type AgentId = 'mint' | 'purple' | 'pink';
 /** Seats drawn in the approved table art. New friends sit in a free seat until their own art exists. */
 export type SeatId = 'mint' | 'purple' | 'pink';
 export const SEATS: SeatId[] = ['mint','purple','pink'];
@@ -21,12 +21,6 @@ export const agents:Friend[] = [
   traits:['차분함','손이 먼저','구체적인 방법'],voice:'짧고 또박또박한 말투',sample:'일단 종이컵 세 개로 먼저 해 보자.',color:'#d7c6f7',ink:'#5a3f8c',hasArt:true},
  {id:'pink',name:'핑크',role:'마음을 읽는 공감가',description:'그 순간 사람이 어떤 기분일지 상상하고, 엉뚱하지만 와닿는 비유로 말해요.',
   traits:['다정함','감정 상상','엉뚱한 비유'],voice:'따뜻하고 표현이 풍부한 말투',sample:'그거 비 오는 날 우산 빌려준 기분일 것 같아.',color:'#ffbfcb',ink:'#9b2f48',hasArt:true},
- {id:'lemon',name:'레몬',role:'현실을 챙기는 점검러',description:'시간·돈·귀찮음 같은 걸림돌을 짚되, 막지 않고 "그럼 이렇게 하면 되지"로 살려 내요.',
-  traits:['솔직함','현실 조건','해결 방법'],voice:'씩씩하고 시원한 말투',sample:'좋은데 만 원 넘으면 아무도 안 해. 반값으로 줄여 보자.',color:'#fddc8a',ink:'#8a5a00',hasArt:false},
- {id:'sky',name:'하늘',role:'만약을 던지는 몽상가',description:'"만약에 ~라면?"으로 조건 하나를 끝까지 밀어 보고, 엉뚱한 상상에서 쓸 만한 조각을 건져요.',
-  traits:['느긋함','큰 상상','만약에'],voice:'느릿하고 몽글몽글한 말투',sample:'만약에 중력이 반만 있으면, 이 의자는 어떻게 생겼을까?',color:'#a9d6fb',ink:'#1d5a93',hasArt:false},
- {id:'cocoa',name:'코코',role:'이야기를 모으는 수집가',description:'책·영화·다른 나라 풍습 속 비슷한 이야기를 끌어와 생각에 살을 붙여요.',
-  traits:['포근함','비슷한 사례','이야기'],voice:'포근하고 수다스러운 말투',sample:'어디서 봤는데, 북유럽엔 이런 걸 같이 하는 날이 있대.',color:'#e3c3a4',ink:'#6b4325',hasArt:false},
 ];
 export const friendOf=(id:string)=>agents.find(a=>a.id===id);
 /** Original friends keep their own seat; new friends fill the remaining seats left → right → back. */
@@ -69,9 +63,21 @@ export function migrateLegacy(store:Store,raw:any,preferLegacy=false):Store {
  }
  return result;
 }
+const known=(id:unknown)=>id==='user'||agents.some(a=>a.id===id);
+/** Friends removed from the roster disappear from saved tables instead of invalidating the whole store. */
+function prune(value:any){
+ if(!value||!Array.isArray(value.sessions))return value;
+ for(const s of value.sessions){
+  if(Array.isArray(s.agents)){s.agents=s.agents.filter(known);if(!s.agents.length)s.agents=agents.map(a=>a.id);}
+  if(Array.isArray(s.messages))s.messages=s.messages.filter((m:Message)=>known(m.speaker));
+  if(Array.isArray(s.engine?.agents))s.engine.agents=s.engine.agents.filter((a:{id:unknown})=>known(a.id));
+ }
+ if(Array.isArray(value.ideas))for(const i of value.ideas)if(i.speaker&&!known(i.speaker))delete i.speaker;
+ return value;
+}
 export function load():Store {
  let saved:Store|undefined,legacy:any;
- try{const value=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(value?.version===1&&Array.isArray(value.sessions)&&value.sessions.length&&Array.isArray(value.projects)&&value.projects.length&&Array.isArray(value.ideas)&&value.sessions.every((s:Session)=>Array.isArray(s.messages)&&Array.isArray(s.agents)&&s.agents.length&&s.agents.every(a=>agents.some(b=>b.id===a))))saved=value;}catch{}
+ try{const value=prune(JSON.parse(localStorage.getItem(STORAGE_KEY)||'null'));if(value?.version===1&&Array.isArray(value.sessions)&&value.sessions.length&&Array.isArray(value.projects)&&value.projects.length&&Array.isArray(value.ideas)&&value.sessions.every((s:Session)=>Array.isArray(s.messages)&&Array.isArray(s.agents)&&s.agents.length&&s.agents.every(a=>agents.some(b=>b.id===a))))saved=value;}catch{}
  try{legacy=JSON.parse(localStorage.getItem('bstom.ui.v1')||'null');}catch{}
  return migrateLegacy(saved||seed(),legacy,!saved);
 }
