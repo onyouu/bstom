@@ -102,6 +102,17 @@ class CallGate:
             yield reservation
 
 
+def report_usage(session, agent_id, call, usage):
+    """Log what the provider says a call cost, for per-table cost measurement."""
+    if not isinstance(usage, dict) or not hasattr(session, "emit"):
+        return
+    details = usage.get("completion_tokens_details") or {}
+    fields = {"prompt_tokens": usage.get("prompt_tokens", usage.get("input_tokens")),
+              "completion_tokens": usage.get("completion_tokens", usage.get("output_tokens")),
+              "reasoning_tokens": details.get("reasoning_tokens"), "cost": usage.get("cost")}
+    session.emit("usage", agent_id, call=call, **{k: v for k, v in fields.items() if isinstance(v, (int, float))})
+
+
 class CompatibleLLM:
     def __init__(self, settings, gate):
         self.settings, self.gate = settings, gate
@@ -178,6 +189,7 @@ class CompatibleLLM:
                 usage = result.get("usage", {}).get("total_tokens")
                 if isinstance(usage, int) and usage >= 0:
                     reservation[1] = usage
+                report_usage(session, agent.id, "decision", result.get("usage"))
                 content = result["choices"][0]["message"]["content"]
                 return Decision.model_validate_json(content)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
@@ -191,6 +203,7 @@ class CompatibleLLM:
                                               headers=self.headers(),
                                               json=self.payload(messages, stream=True)) as response:
                     self.check(response)
+                    reported = None
                     async for line in response.aiter_lines():
                         if not line.startswith("data:"):
                             continue
@@ -198,7 +211,9 @@ class CompatibleLLM:
                         if data == "[DONE]":
                             break
                         item = json.loads(data)
-                        usage = (item.get("usage") or item.get("x_groq", {}).get("usage") or {}).get("total_tokens")
+                        raw = item.get("usage") or item.get("x_groq", {}).get("usage")
+                        reported = raw or reported
+                        usage = (raw or {}).get("total_tokens")
                         if isinstance(usage, int) and usage >= 0:
                             reservation[1] = usage
                         choices = item.get("choices", [])
@@ -206,6 +221,7 @@ class CompatibleLLM:
                             chunk = choices[0].get("delta", {}).get("content")
                             if chunk:
                                 yield chunk
+                    report_usage(session, agent.id, "speech", reported)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             raise ProviderError("stream_error") from None
 
@@ -223,6 +239,7 @@ class OpenRouterLLM(CompatibleLLM):
         body = super().payload(messages, stream=stream, decision=decision)
         body["max_tokens"] = body.pop("max_completion_tokens")
         body["reasoning"] = {"effort": "minimal", "exclude": True}
+        body["usage"] = {"include": True}  # OpenRouter reports the real per-call cost
         return body
 
     def check(self, response):

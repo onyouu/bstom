@@ -2,7 +2,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Literal
 
-APP_REVISION = "minimal-openrouter-v12"
+APP_REVISION = "minimal-openrouter-v14"
 
 
 class Settings(BaseSettings):
@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     session_max_calls: int = Field(0, ge=0, le=1000)
     session_max_messages: int = Field(40, ge=0, le=500)
     session_max_seconds: float = Field(900, ge=0, le=3600)
-    max_speech_chars: int = Field(160, ge=30, le=2000)
+    max_speech_chars: int = Field(120, ge=30, le=2000)
     max_output_tokens: int = Field(256, ge=64, le=2048)
     reevaluate_seconds: float = Field(12, ge=0.05, le=120)
     speech_cooldown: float = Field(0, ge=0, le=60)

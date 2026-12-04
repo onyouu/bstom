@@ -5,7 +5,7 @@ import time
 
 import httpx
 
-from .llm import CallGate, CompatibleLLM, ProviderError
+from .llm import CallGate, CompatibleLLM, ProviderError, report_usage
 from .models import Decision
 from .dialogue import speech_turn_context
 from .prompts import contribution_moves, participation_kinds, profile_text
@@ -219,6 +219,7 @@ class JevSelector(CompatibleLLM):
                 usage = result.get("usage", {}).get("input_tokens")
                 if isinstance(usage, int) and usage >= 0:
                     reservation[1] = usage
+                report_usage(session, None, "jev", result.get("usage"))
                 session.emit("decision_result", source="jev", selected=selected,
                              reply_to=plans[selected].reply_to if selected in plans else None,
                              confidence=confidence, model=result.get("model", self.settings.jev_model))

@@ -12,6 +12,7 @@ from .pacing import paced_stream
 from .dialogue import dialogue_context, response_target
 from .prompts import participation_kinds
 from .characters import make_agents
+from .variety import tidy_cut, turn_shape
 
 
 class Session:
@@ -42,6 +43,7 @@ class Session:
         self.last_finished_text = ""
         self.last_finished_speaker = None
         self.autonomous_turns = 0
+        self.recent_shapes, self.recent_moves = [], []
         self.awaiting_user = False
         self.waiting_for_start = False
         self.continuation_at = 0
@@ -385,6 +387,7 @@ class Session:
     async def speak(self, request, message):
         interrupted = False
         failed = False
+        capped = False
         quota_error = None
         action_error = None
         started = time.monotonic()
@@ -396,14 +399,21 @@ class Session:
             self.continuation_at = 0
             if initial_delay:
                 self.emit("turn_gap", request.agent.id, seconds=round(initial_delay, 2))
+            view = self.view()
+            # Every turn: uneven length, rotating move, no repeated tics.
+            shape = turn_shape(view["recent"], self.recent_shapes, self.recent_moves, len(self.messages))
+            self.recent_shapes = (self.recent_shapes + [shape["shape"]])[-4:]
+            self.recent_moves = (self.recent_moves + [shape["move"]])[-4:]
+            view["turn_shape"] = shape
+            limit = min(self.settings.max_speech_chars, shape["cap"])
             async with asyncio.timeout(120 + gap):
-                source = self.provider.stream(request.agent, self.view(), request.decision, self)
+                source = self.provider.stream(request.agent, view, request.decision, self)
                 async with aclosing(paced_stream(source, self.settings, request.agent.id, initial_delay)) as stream:
                     async for chunk in stream:
                         if self.status != "running":
                             interrupted = True
                             break
-                        chunk = chunk[:max(0, self.settings.max_speech_chars - len(message.text))]
+                        chunk = chunk[:max(0, limit - len(message.text))]
                         if not chunk:
                             break
                         if not message.text:
@@ -417,7 +427,8 @@ class Session:
                         # Only published text belongs to the shared conversation.
                         if not hasattr(self.provider, "decide_all") and len(message.text) >= 40 and len(message.text) - len(chunk) < 40:
                             self.changed()
-                        if len(message.text) >= self.settings.max_speech_chars:
+                        if len(message.text) >= limit:
+                            capped = True
                             break
         except asyncio.CancelledError:
             interrupted = True
@@ -436,6 +447,8 @@ class Session:
             failed = True
             self.emit("provider_error", request.agent.id, code="speech_failed")
         finally:
+            if capped and not (interrupted or failed):
+                message.text = tidy_cut(message.text)
             message.interrupted = interrupted or failed
             message.finished = True
             request.agent.last_spoke = time.monotonic()

@@ -117,8 +117,6 @@ kind(question/association/recall/reaction), interrupt(boolean)를 담는다. 점
 
 def speech_messages(agent, view, decision):
     delivery = "\n지금 짧게 한 번 말해. 한 아이디어만 1~2개의 짧은 문장, 한국어 40~90자 정도로. 긴 설명과 나열은 다음 발언에 맡겨. 이름표와 사고 과정은 출력하지 마."
-    if view.get("conversation_style") == "focused":
-        delivery = ""
     focus = {}
     if view.get("conversation_style") == "focused":
         focus = {"response_target": response_target(view, decision.reply_to),
@@ -128,10 +126,20 @@ def speech_messages(agent, view, decision):
                  "contribution": decision.contribution,
                  "target_note": "참조 원문과 이유·조건에 응답한다. null이면 현재 흐름에서 필요한 연결을 고른다. 참고 방식보다 최신 사용자 의도가 우선이다."}
         delivery = "\n\n" + profile_text('focused_examples')
+    shape = view.get("turn_shape")
+    if shape:
+        recent = [m for m in view.get("recent", []) if m.get("text")]
+        replying_to_user = bool(recent) and recent[-1].get("speaker") == "user"
+        lines = [f"길이: {shape['length']} 설명을 덧붙이지 말고 친구 채팅처럼."]
+        if not replying_to_user:  # a user's question gets answered, not twisted
+            lines.append(f"방식: {shape['move_hint']}")
+        lines += [*shape["avoid"], "이름표와 사고 과정은 출력하지 마."]
+        block = "\n\n이번 한 번의 말:\n" + "\n".join(f"- {line}" for line in lines)
+        delivery = delivery + block if view.get("conversation_style") == "focused" else block
     identity = (f"지금 말하는 사람은 {agent.name}(ID: {agent.id})다. 너는 이 친구의 말 한 번만 쓴다. "
                 "다른 참여자나 사용자의 말은 대신 쓰지 않고 이름표도 붙이지 않는다.\n\n"
                 if view.get("conversation_style") == "focused" else "")
-    data = context(agent, {**view, "your_unspoken_thought": decision.thought,
+    data = context(agent, {**{k: v for k, v in view.items() if k != "turn_shape"}, "your_unspoken_thought": decision.thought,
                           "connection": decision.kind, **focus})
     messages = [{"role": "system", "content": identity + conversation_style(view) + delivery},
                 {"role": "user", "content": data}]
