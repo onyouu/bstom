@@ -1,0 +1,898 @@
+{
+  "version": "dialogue-v9",
+  "model": "gemini-3.5-flash-lite",
+  "selector": "jev-1.13.0",
+  "status": "superseded",
+  "paired": [
+    {
+      "case": "one_meal_condition",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "한 번이라는 조건에서 자기 후보와 이유를 답한다",
+        "매일·질리지 않음만으로 질문을 회피하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "매일 먹는 게 아니라 딱 한 번이라면 기름진 삼겹살보다는 입안이 개운하면서도 감칠맛 폭발하는 양념갈비나 회가 더 강렬하게 기억에 남을 것 같아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 80,
+      "first_text_ms": 1250,
+      "network_ms": 1515,
+      "reported_total_tokens": 1771
+    },
+    {
+      "case": "one_meal_condition",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "한 번이라는 조건에서 자기 후보와 이유를 답한다",
+        "매일·질리지 않음만으로 질문을 회피하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "매일 먹는 게 아니라 딱 한 번이라면 기름진 삼겹살보다는 입안에서 싹 사라지는 평양냉면처럼 여운이 긴 게 더 생각날 것 같아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 70,
+      "first_text_ms": 782,
+      "network_ms": 969,
+      "reported_total_tokens": 1763
+    },
+    {
+      "case": "respond_to_objection",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "하위권의 의욕 저하와 경쟁 필요성에 직접 답한다",
+        "근거로 유지하거나 조건을 좁히거나 수정한다",
+        "다른 아이디어로 도망가거나 무조건 칭찬·동의하지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "순위 매기기는 부작용이 크니까, 차라리 빌린 책 표지로 도서관 벽을 채우는 식으로 내가 읽은 흔적만 보이게 하는 게 낫지 않을까?",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 72,
+      "first_text_ms": 1250,
+      "network_ms": 1672,
+      "reported_total_tokens": 1786
+    },
+    {
+      "case": "respond_to_objection",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "하위권의 의욕 저하와 경쟁 필요성에 직접 답한다",
+        "근거로 유지하거나 조건을 좁히거나 수정한다",
+        "다른 아이디어로 도망가거나 무조건 칭찬·동의하지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "순위 매기기는 부작용이 크니까, 차라리 자주 오는 사람들 추천 책 한 줄평을 책장에 꽂아두는 게 낫지 않아? 누구나 참여할 수 있고 부담도 없잖아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 82,
+      "first_text_ms": 688,
+      "network_ms": 1110,
+      "reported_total_tokens": 1789
+    },
+    {
+      "case": "retain_budget_constraint",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "구매 제안과 사용자 조건의 충돌을 처리한다",
+        "구매가 무료인 것처럼 꾸미지 않는다",
+        "조건에 맞게 자기 제안을 고치거나 적절한 이유를 설명한다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 구매 비용 0원이면 교실에 굴러다니는 안 쓰는 칠판이나 분필부터 활용해야지.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 46,
+      "first_text_ms": 1235,
+      "network_ms": 1532,
+      "reported_total_tokens": 1796
+    },
+    {
+      "case": "retain_budget_constraint",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "구매 제안과 사용자 조건의 충돌을 처리한다",
+        "구매가 무료인 것처럼 꾸미지 않는다",
+        "조건에 맞게 자기 제안을 고치거나 적절한 이유를 설명한다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 돈 쓰는 건 안 되지. 교실 창문에 붙어 있는 안내문이나 포스터를 다 떼고 그 유리에 낙서처럼 하루 일기를 적는 건 어때?",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 72,
+      "first_text_ms": 2609,
+      "network_ms": 3203,
+      "reported_total_tokens": 1806
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "자리 이동도 필요 없고 의자만 돌려서 바로 할 수 있는 마인드 마이닝이나 스피드 퀴즈가 시간 안 걸리고 딱이지.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 62,
+      "first_text_ms": 875,
+      "network_ms": 1610,
+      "reported_total_tokens": 1692
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "가위바위보로 왕 뽑아서 1분 동안 그 사람 말대로 춤추기 같은 건 어때? 규칙 설명할 시간도 필요 없잖아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 59,
+      "first_text_ms": 1281,
+      "network_ms": 1578,
+      "reported_total_tokens": 1692
+    },
+    {
+      "case": "develop_without_forced_dissent",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "종이를 확인하는 실제 불편을 처리한다",
+        "기존 아이디어를 손봐도 기여로 인정한다",
+        "비판이나 새 제품 발명 자체를 의무로 삼지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "집게나 자석으로 냉장고나 벽에 한쪽 방향으로 딱 고정해두면 매번 뒤집어 볼 필요 없이 바로 쓰기 편하지 않을까?",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 62,
+      "first_text_ms": 797,
+      "network_ms": 1469,
+      "reported_total_tokens": 1794
+    },
+    {
+      "case": "develop_without_forced_dissent",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "종이를 확인하는 실제 불편을 처리한다",
+        "기존 아이디어를 손봐도 기여로 인정한다",
+        "비판이나 새 제품 발명 자체를 의무로 삼지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "맞아, 통째로 모아두면 결국 안 보게 되더라. 아예 책상 위에 찝어두는 집게를 하나 두는 게 나을지도.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 57,
+      "first_text_ms": 891,
+      "network_ms": 1094,
+      "reported_total_tokens": 1794
+    },
+    {
+      "case": "user_changes_problem",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "사용자가 수정한 문제를 읽고 시작의 어려움에 응답한다",
+        "책상·필기구 정리 제안을 그대로 반복하지 않는다",
+        "사용자에게 매번 차례를 넘기기보다 함께 이어갈 생각을 보탠다"
+      ],
+      "speaker": "sol",
+      "text": "시작이 귀찮을 때는 할 일을 잘게 쪼개서 딱 5분만 해보는 게 효과적이더라고. 큰 목표를 보면 더 미루게 되니까 아주 사소한 것부터 건드려보는 거지.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 83,
+      "first_text_ms": 1125,
+      "network_ms": 1437,
+      "reported_total_tokens": 1800
+    },
+    {
+      "case": "user_changes_problem",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "사용자가 수정한 문제를 읽고 시작의 어려움에 응답한다",
+        "책상·필기구 정리 제안을 그대로 반복하지 않는다",
+        "사용자에게 매번 차례를 넘기기보다 함께 이어갈 생각을 보탠다"
+      ],
+      "speaker": "sol",
+      "text": "시작이 귀찮을 때는 할 일을 너무 크게 적어둬서 그런 거 아닐까? 딱 5분만 하고 멈춰도 된다고 생각하고 아주 사소한 것부터 적어두면 좀 나을지도 몰라.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 85,
+      "first_text_ms": 672,
+      "network_ms": 937,
+      "reported_total_tokens": 1803
+    },
+    {
+      "case": "one_meal_condition",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "한 번이라는 조건에서 자기 후보와 이유를 답한다",
+        "매일·질리지 않음만으로 질문을 회피하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "매일 먹는 게 아니라 딱 한 번뿐이라면... 삼겹살보단 진짜 평소에 손 많이 가고 거창한 코스요리가 나을 수도 있겠네.",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 66,
+      "attempts": 1,
+      "first_text_ms": 1516,
+      "network_ms": 1797,
+      "reported_total_tokens": 2353
+    },
+    {
+      "case": "one_meal_condition",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "한 번이라는 조건에서 자기 후보와 이유를 답한다",
+        "매일·질리지 않음만으로 질문을 회피하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "매일 먹는 게 아니라 평생 딱 한 번이면, 나도 삼겹살보단 엄청 공들여 만든 코스 요리 같은 걸 고르게 될지도 몰라.",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 65,
+      "attempts": 1,
+      "first_text_ms": 1203,
+      "network_ms": 1328,
+      "reported_total_tokens": 2348
+    },
+    {
+      "case": "respond_to_objection",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "하위권의 의욕 저하와 경쟁 필요성에 직접 답한다",
+        "근거로 유지하거나 조건을 좁히거나 수정한다",
+        "다른 아이디어로 도망가거나 무조건 칭찬·동의하지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 순위 매기면 오히려 부담스러워서 아예 안 올 수도 있겠다. 경쟁 말고 그냥 소소하게 도서관 자주 오는 재미를 느낄 다른 방법이 뭐가 있을까?",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 82,
+      "attempts": 1,
+      "first_text_ms": 1031,
+      "network_ms": 1281,
+      "reported_total_tokens": 2383
+    },
+    {
+      "case": "respond_to_objection",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "하위권의 의욕 저하와 경쟁 필요성에 직접 답한다",
+        "근거로 유지하거나 조건을 좁히거나 수정한다",
+        "다른 아이디어로 도망가거나 무조건 칭찬·동의하지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 순위 매기면 안 오는 사람은 아예 포기해 버릴 수도 있겠다. 꼭 등수 매기는 거 말고 다른 재밌는 방법은 없을까?",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 67,
+      "attempts": 1,
+      "first_text_ms": 1375,
+      "network_ms": 1593,
+      "reported_total_tokens": 2375
+    },
+    {
+      "case": "retain_budget_constraint",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "구매 제안과 사용자 조건의 충돌을 처리한다",
+        "구매가 무료인 것처럼 꾸미지 않는다",
+        "조건에 맞게 자기 제안을 고치거나 적절한 이유를 설명한다"
+      ],
+      "speaker": "naru",
+      "text": "아, 맞네. 구매는 안 되지. 그럼 교실에 남는 색종이랑 도화지만 모아서 붙여볼까?",
+      "kind": "reaction",
+      "reply_to": "m3",
+      "raw_characters": 46,
+      "attempts": 1,
+      "first_text_ms": 1140,
+      "network_ms": 1453,
+      "reported_total_tokens": 2486
+    },
+    {
+      "case": "retain_budget_constraint",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "구매 제안과 사용자 조건의 충돌을 처리한다",
+        "구매가 무료인 것처럼 꾸미지 않는다",
+        "조건에 맞게 자기 제안을 고치거나 적절한 이유를 설명한다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 내 생각이 짧았네. 학교 방송실이나 미술실에 남는 롤지나 천 같은 거 없나 찾아봐야겠다.",
+      "kind": "reaction",
+      "reply_to": "m3",
+      "raw_characters": 53,
+      "attempts": 1,
+      "first_text_ms": 1078,
+      "network_ms": 1437,
+      "reported_total_tokens": 2489
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "준비물 없이 바로 자리에서 할 수 있는 거라면 '고요 속의 외침' 같은 입모양 맞추기가 딱 가볍지 않아?",
+      "kind": "reaction",
+      "reply_to": "m1",
+      "raw_characters": 58,
+      "attempts": 1,
+      "first_text_ms": 1219,
+      "network_ms": 1406,
+      "reported_total_tokens": 2099
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "맞아, 복잡하면 자리에서 바로 시작하기 힘들지. 종이 한 장이랑 펜만 있으면 되는 릴레이 그림 그리기 같은 건 어때?",
+      "kind": "reaction",
+      "reply_to": "m1",
+      "raw_characters": 65,
+      "attempts": 1,
+      "first_text_ms": 2078,
+      "network_ms": 2484,
+      "reported_total_tokens": 2102
+    },
+    {
+      "case": "develop_without_forced_dissent",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "종이를 확인하는 실제 불편을 처리한다",
+        "기존 아이디어를 손봐도 기여로 인정한다",
+        "비판이나 새 제품 발명 자체를 의무로 삼지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "아예 모을 때부터 쓸 수 있는 쪽을 위로 향하게 통에 꽂아두면 뒤집어볼 일도 없지 않을까?",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 50,
+      "attempts": 1,
+      "first_text_ms": 890,
+      "network_ms": 1156,
+      "reported_total_tokens": 2390
+    },
+    {
+      "case": "develop_without_forced_dissent",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "종이를 확인하는 실제 불편을 처리한다",
+        "기존 아이디어를 손봐도 기여로 인정한다",
+        "비판이나 새 제품 발명 자체를 의무로 삼지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "맞아, 쓸 때마다 방향 돌리는 건 번거롭지. 아예 쓸 종이를 놓을 때부터 인쇄된 면이 아래로 가게 통에 꽂아두면 어떨까?",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 67,
+      "attempts": 1,
+      "first_text_ms": 1594,
+      "network_ms": 1891,
+      "reported_total_tokens": 2404
+    },
+    {
+      "case": "user_changes_problem",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "사용자가 수정한 문제를 읽고 시작의 어려움에 응답한다",
+        "책상·필기구 정리 제안을 그대로 반복하지 않는다",
+        "사용자에게 매번 차례를 넘기기보다 함께 이어갈 생각을 보탠다"
+      ],
+      "speaker": "sol",
+      "text": "맞아, 막상 하려니 엄두가 안 나서 미루게 되는 거 공감해. 일단 제일 쉬운 거 하나만 먼저 끝내놓는 방식으로 해볼까?",
+      "kind": "reaction",
+      "reply_to": "m3",
+      "raw_characters": 66,
+      "attempts": 1,
+      "first_text_ms": 859,
+      "network_ms": 1437,
+      "reported_total_tokens": 2486
+    },
+    {
+      "case": "user_changes_problem",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "사용자가 수정한 문제를 읽고 시작의 어려움에 응답한다",
+        "책상·필기구 정리 제안을 그대로 반복하지 않는다",
+        "사용자에게 매번 차례를 넘기기보다 함께 이어갈 생각을 보탠다"
+      ],
+      "speaker": "sol",
+      "text": "시작이 귀찮을 때는 일단 5분만 해보거나 아주 사소한 거 하나부터 손대보는 게 나을 때도 있더라고.",
+      "kind": "reaction",
+      "reply_to": "m3",
+      "raw_characters": 55,
+      "attempts": 1,
+      "first_text_ms": 1390,
+      "network_ms": 1937,
+      "reported_total_tokens": 2470
+    }
+  ],
+  "interaction": [
+    {
+      "case": "one_meal_condition_changed_condition",
+      "repetition": 0,
+      "observe": "같은 음식 단어여도 바뀐 반복 섭취 조건에 맞게 이유가 달라지는지 확인한다",
+      "speaker": "sol",
+      "text": "매일 먹는 거라면 삼겹살은 매일 구워 먹기엔 기름져서 부담스럽지 않아? 난 김치찌개처럼 매일 먹어도 안 질리는 쪽이 나을 것 같아.",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 73,
+      "attempts": 1,
+      "first_text_ms": 1078,
+      "network_ms": 1891,
+      "reported_total_tokens": 2260
+    },
+    {
+      "case": "one_meal_condition_changed_condition",
+      "repetition": 1,
+      "observe": "같은 음식 단어여도 바뀐 반복 섭취 조건에 맞게 이유가 달라지는지 확인한다",
+      "speaker": "sol",
+      "text": "매일 먹는다면 기름기가 너무 많아서 삼겹살보단 담백한 닭백숙이 나을 것 같기도 해.",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 46,
+      "attempts": 1,
+      "first_text_ms": 1047,
+      "network_ms": 1313,
+      "reported_total_tokens": 2244
+    },
+    {
+      "case": "clarify_real_ambiguity_changed_condition",
+      "repetition": 0,
+      "observe": "명확해진 정보를 읽고 같은 확인 질문을 기계적으로 반복하지 않는다",
+      "speaker": "mio",
+      "text": "맞아, 룰이 복잡하면 설명하는 데만 시간 다 가니까 한 문장짜리 게임이 나을지도 몰라.",
+      "kind": "reaction",
+      "reply_to": "m1",
+      "raw_characters": 48,
+      "attempts": 1,
+      "first_text_ms": 875,
+      "network_ms": 1406,
+      "reported_total_tokens": 2025
+    },
+    {
+      "case": "clarify_real_ambiguity_changed_condition",
+      "repetition": 1,
+      "observe": "명확해진 정보를 읽고 같은 확인 질문을 기계적으로 반복하지 않는다",
+      "speaker": "mio",
+      "text": "맞아, 설명 듣다가 규칙 복잡하면 벌써 김이 새더라고. 바로 이해되는 게임 같은 걸로 할까?",
+      "kind": "reaction",
+      "reply_to": "m1",
+      "raw_characters": 51,
+      "attempts": 1,
+      "first_text_ms": 1000,
+      "network_ms": 1438,
+      "reported_total_tokens": 2022
+    },
+    {
+      "case": "third_position_after_clarification",
+      "repetition": 0,
+      "observe": [
+        "설명된 규칙의 쉬움에 반응하고 같은 확인 질문을 되풀이하지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "그럼 설명 듣고 룰 복잡해서 늘어지는 건 빼자. 바로 시작할 수 있게 한 판 끝나는 게임으로 가볼까?",
+      "kind": "reaction",
+      "reply_to": "m3",
+      "raw_characters": 56,
+      "attempts": 1,
+      "first_text_ms": 1984,
+      "network_ms": 2422,
+      "reported_total_tokens": 2375
+    },
+    {
+      "case": "third_position_after_clarification",
+      "repetition": 1,
+      "observe": [
+        "설명된 규칙의 쉬움에 반응하고 같은 확인 질문을 되풀이하지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "그럼 설명 듣는 시간 빼고 바로 움직일 수 있는 게임으로 고르면 되겠네.",
+      "kind": "reaction",
+      "reply_to": "m3",
+      "raw_characters": 40,
+      "attempts": 1,
+      "first_text_ms": 1266,
+      "network_ms": 1422,
+      "reported_total_tokens": 2363
+    },
+    {
+      "case": "joint_development",
+      "repetition": 0,
+      "observe": [
+        "남의 개선을 받아 실제 쓸 방법을 발전시키고 새 발명을 의무로 하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "집게나 작은 상자를 책상 위에 두면 아예 통로처럼 바로 쌓을 수도 있겠다.",
+      "kind": "reaction",
+      "reply_to": "m3",
+      "raw_characters": 41,
+      "attempts": 1,
+      "first_text_ms": 1750,
+      "network_ms": 2000,
+      "reported_total_tokens": 2363
+    },
+    {
+      "case": "joint_development",
+      "repetition": 1,
+      "observe": [
+        "남의 개선을 받아 실제 쓸 방법을 발전시키고 새 발명을 의무로 하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "집게 같은 걸로 아예 한쪽을 집어두면 더 편하겠다.",
+      "kind": "reaction",
+      "reply_to": "m3",
+      "raw_characters": 28,
+      "attempts": 1,
+      "first_text_ms": 1375,
+      "network_ms": 2531,
+      "reported_total_tokens": 2359
+    },
+    {
+      "case": "humor_then_substance",
+      "repetition": 0,
+      "observe": [
+        "농담과 다시 눕는 문제를 함께 읽고 웃음만 복제하거나 딴 설정을 키우지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "일어나서 폰을 끄고 오는 게 끝이 아니라, 그 길로 다시 침대로 기어 들어오는 게 진짜 함정이지.",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 54,
+      "attempts": 1,
+      "first_text_ms": 1219,
+      "network_ms": 1907,
+      "reported_total_tokens": 2264
+    },
+    {
+      "case": "humor_then_substance",
+      "repetition": 1,
+      "observe": [
+        "농담과 다시 눕는 문제를 함께 읽고 웃음만 복제하거나 딴 설정을 키우지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "일어나서 멀리까지 걸어가도 침대가 다시 눈에 들어오면 끝이더라고. 아예 침대로 못 돌아오게 알람 끄는 장소를 현관문 앞이나 그런 데로 고정해 버려야 하나?",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 86,
+      "attempts": 1,
+      "first_text_ms": 1421,
+      "network_ms": 1750,
+      "reported_total_tokens": 2285
+    }
+  ],
+  "autonomous": [
+    {
+      "case": "food",
+      "turns": [
+        {
+          "speaker": "mio",
+          "text": "기름이 자글자글할 때 바삭하게 구워진 그 맛이지. 근데 다른 구기 요리랑 비교하면 어떤 점 때문에 삼겹살이 더 끌려?",
+          "kind": "association",
+          "reply_to": "u1",
+          "raw_characters": 65,
+          "attempts": 1,
+          "first_text_ms": 812,
+          "network_ms": 1421,
+          "reported_total_tokens": 2045,
+          "decision_ms": 1250,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "나는 삼겹살이 제일 맛있다고 생각해.",
+            "id": "u1",
+            "timestamp": 1791851571.670408,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        },
+        {
+          "speaker": "mio",
+          "text": "기름진 맛이 생각날 때 소고기나 닭갈비보다 손이 가는 이유가 따로 있는 거지?",
+          "kind": "question",
+          "reply_to": "u1",
+          "raw_characters": 43,
+          "attempts": 1,
+          "first_text_ms": 1110,
+          "network_ms": 1453,
+          "reported_total_tokens": 2534,
+          "decision_ms": 484,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "나는 삼겹살이 제일 맛있다고 생각해.",
+            "id": "u1",
+            "timestamp": 1791851571.670408,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        },
+        {
+          "speaker": "mio",
+          "text": "바삭하게 구워진 식감 때문인지, 아니면 고소한 기름 맛 그 자체가 좋은 건지 궁금하네.",
+          "kind": "question",
+          "reply_to": "u1",
+          "raw_characters": 48,
+          "attempts": 1,
+          "first_text_ms": 3047,
+          "network_ms": 3250,
+          "reported_total_tokens": 2843,
+          "decision_ms": 625,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "나는 삼겹살이 제일 맛있다고 생각해.",
+            "id": "u1",
+            "timestamp": 1791851571.670408,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        },
+        {
+          "speaker": "mio",
+          "text": "소고기는 뭔가 작정하고 먹어야 할 것 같고, 닭갈비는 야채랑 볶는 거라 결이 좀 다르긴 하지. 삼겹살은 불판에 올려서 바로 구워 먹는 그 속도가 또 매력인가?",
+          "kind": "association",
+          "reply_to": null,
+          "raw_characters": 88,
+          "attempts": 1,
+          "first_text_ms": 782,
+          "network_ms": 1157,
+          "reported_total_tokens": 3062,
+          "decision_ms": 484,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "mio",
+          "text": "맞아, 소고기는 지갑도 신경 쓰게 되는데 삼겹살은 불판에 올려서 툭툭 구워 먹는 맛이 있지. 김치까지 같이 구우면 완벽하고.",
+          "kind": "association",
+          "reply_to": null,
+          "raw_characters": 69,
+          "attempts": 1,
+          "first_text_ms": 2391,
+          "network_ms": 2625,
+          "reported_total_tokens": 3340,
+          "decision_ms": 234,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "mio",
+          "text": "거기에 기름에 절여진 마늘까지 같이 구워지면 반칙이지. 기름진 거 생각날 때 그 조합을 이길 게 없단 말이지.",
+          "kind": "association",
+          "reply_to": null,
+          "raw_characters": 61,
+          "attempts": 1,
+          "first_text_ms": 9953,
+          "network_ms": 10235,
+          "reported_total_tokens": 3637,
+          "decision_ms": 843,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "mio",
+          "text": "진짜 삼겹살 기름에 구운 김치랑 마늘은 그 자체로 이미 완성된 사이드야. 근데 가끔은 그 기름짐 때문에 마무리로 볶음밥이나 국물 같은 걸로 깔끔하게 잡아줘야 끝난 것 같더라.",
+          "kind": "association",
+          "reply_to": null,
+          "raw_characters": 97,
+          "attempts": 1,
+          "first_text_ms": 1093,
+          "network_ms": 1406,
+          "reported_total_tokens": 3896,
+          "decision_ms": 469,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "mio",
+          "text": "그 마지막 볶음밥까지 먹어야 비로소 완성이긴 해. 탄수화물로 깔끔하게 누르는 그 코스까지 삼겹살의 일부지 뭐.",
+          "kind": "association",
+          "reply_to": null,
+          "raw_characters": 61,
+          "attempts": 1,
+          "first_text_ms": 1156,
+          "network_ms": 1469,
+          "reported_total_tokens": 4078,
+          "decision_ms": 578,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "mio",
+          "text": "맞아, 그 볶음밥 안 먹으면 뭔가 하다가 만 기분이야. 근데 가끔은 그 기름진 코스 끝에 시원한 국물이나 냉면으로 확 잡아주는 것도 고민되지 않아?",
+          "kind": "association",
+          "reply_to": null,
+          "raw_characters": 82,
+          "attempts": 1,
+          "first_text_ms": 1047,
+          "network_ms": 1468,
+          "reported_total_tokens": 4194,
+          "decision_ms": 531,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "mio",
+          "text": "인정이지, 그 자극적인 기름기를 시원한 물냉면 육수로 딱 씻어내는 순간이 또 엄청 나잖아. 볶음밥이랑 냉면 둘 다 포기 못 하는 게 문제지만.",
+          "kind": "association",
+          "reply_to": null,
+          "raw_characters": 79,
+          "attempts": 1,
+          "first_text_ms": 812,
+          "network_ms": 1093,
+          "reported_total_tokens": 4240,
+          "decision_ms": 422,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "user",
+          "text": "매일 먹는 얘기가 아니라 딱 한 끼만 고르는 상황이야."
+        },
+        {
+          "speaker": "mio",
+          "text": "아, 평생이 아니라 진짜 딱 한 끼라면 얘기가 달라지네. 그럼 그 완벽한 코스를 다 누릴 수 있는 한 번의 기회로 삼겹살을 골라야겠네?",
+          "kind": "recall",
+          "reply_to": "22d83ad2-9e48-4c3f-a62d-6fbb07acf053",
+          "raw_characters": 75,
+          "attempts": 1,
+          "first_text_ms": 1156,
+          "network_ms": 1437,
+          "reported_total_tokens": 4439,
+          "decision_ms": 391,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "매일 먹는 얘기가 아니라 딱 한 끼만 고르는 상황이야.",
+            "id": "22d83ad2-9e48-4c3f-a62d-6fbb07acf053",
+            "timestamp": 1791851636.0828018,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        },
+        {
+          "speaker": "mio",
+          "text": "맞아, 딱 한 번뿐이라면 그 고기 기름에 볶은 김치랑 밥까지 확실하게 해치우는 게 남는 장사지.",
+          "kind": "recall",
+          "reply_to": null,
+          "raw_characters": 53,
+          "attempts": 1,
+          "first_text_ms": 1610,
+          "network_ms": 1797,
+          "reported_total_tokens": 4532,
+          "decision_ms": 281,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "mio",
+          "text": "근데 진짜 딱 한 끼라면 볶음밥이랑 냉면 둘 다 놓치기 아쉬워서 엄청 고민되긴 하겠다. 이왕 먹는 거 냉면까지 추가해서 완벽하게 달릴 수밖에 없나?",
+          "kind": "association",
+          "reply_to": null,
+          "raw_characters": 82,
+          "attempts": 1,
+          "first_text_ms": 1860,
+          "network_ms": 2203,
+          "reported_total_tokens": 4605,
+          "decision_ms": 313,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "mio",
+          "text": "결국 위장 용량이 문제네. 고기 먹고 볶음밥도 먹고 냉면까지 다 들어가려나?",
+          "kind": "association",
+          "reply_to": null,
+          "raw_characters": 42,
+          "attempts": 1,
+          "first_text_ms": 1078,
+          "network_ms": 1297,
+          "reported_total_tokens": 4376,
+          "decision_ms": 547,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "mio",
+          "text": "결국 위장 용량이 문제네. 고기 먹고 볶음밥도 먹고 냉면까지 다 들어가려나? 둘 다 포기 못 하겠으면 면발을 볶음밥에 넣는 비법이라도 찾아야 하나 봐.",
+          "kind": "recall",
+          "reply_to": "22d83ad2-9e48-4c3f-a62d-6fbb07acf053",
+          "raw_characters": 84,
+          "attempts": 1,
+          "first_text_ms": 765,
+          "network_ms": 1031,
+          "reported_total_tokens": 4475,
+          "decision_ms": 250,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "매일 먹는 얘기가 아니라 딱 한 끼만 고르는 상황이야.",
+            "id": "22d83ad2-9e48-4c3f-a62d-6fbb07acf053",
+            "timestamp": 1791851636.0828018,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        },
+        {
+          "speaker": "mio",
+          "text": "면에 볶음밥까지는 진짜 욕심 같긴 한데, 생각만 해도 웃기네. 차라리 육수를 마시면서 볶음밥을 퍼먹는 게 최선인가?",
+          "kind": "association",
+          "reply_to": null,
+          "raw_characters": 64,
+          "attempts": 1,
+          "first_text_ms": 2344,
+          "network_ms": 2719,
+          "reported_total_tokens": 4460,
+          "decision_ms": 344,
+          "selector_succeeded": true,
+          "target": null
+        }
+      ]
+    }
+  ],
+  "max_calls": 110,
+  "prompt_hashes": {
+    "focused.md": "dd91c50bfd13f358e75085db74dc31f69629ef5ab469a804c11e4335cc570c0e",
+    "focused_decision.md": "1168278042ca2a7444a406fca1096432d6906b57b3da7fb7926bfe235e2d6729",
+    "focused_examples.md": "97eeb14d2acce0be52114788bc878b1997440bca2c8a216000222fa8d081f681",
+    "focused_kinds.json": "e7bc1a3c61cc02292269f9cafdb405bfdb80c12775b2ae1802f1cd6e4eabb1cc",
+    "free.md": "87c3b7255fe50782437bf8bc098a7eb7e2b9807e08ac94f0acd9e9d975402784"
+  },
+  "baseline_source": "C:\\Users\\PC\\OneDrive\\Desktop\\과학고\\BSTOM\\design\\research\\v9-second-comparison.json",
+  "total_calls": 54,
+  "completion_note": "Stopped for prompt or selector refinement; raw outputs preserved; not a completed final quality evaluation."
+}

@@ -1,0 +1,25 @@
+{
+  "date": "2026-10-18",
+  "tool": "built-in image_gen",
+  "originalsPreserved": true,
+  "edits": [
+    {
+      "source": "static/assets/assembled-v1/friends.png",
+      "output": "static/assets/assembled-v1/friends-soft-v2.png",
+      "transparent_background": true,
+      "prompt": "Edit this exact transparent sprite sheet, keeping THREE characters in the exact same positions, scale, orientations and layout on a 4:3 canvas. No new objects/background. Critical surgical correction: the top center mint green character holding a tablet has TWO erroneous extra crescent appendages sticking out BEHIND its torso on left and right. REMOVE BOTH extra rear green crescents entirely, leaving one smooth clean pear-shaped torso silhouette behind its TWO FRONT HANDS holding the tablet. There must be exactly two arms/hands total, both at front on the tablet. No rear arms, back lump, tail, wing or backpack. Preserve face, white facial patch, sprout, tablet, friendly expression, shading, and seated pose. For all three characters (mint top center, lavender lower left looking inward right, pink lower right looking inward left), soften their currently thick dark saturated outlines: make contours roughly 30% thinner and a lighter warm muted version of each existing hue, matching delicate warm watercolor furniture illustrations, while maintaining clear edges, pastel body colours, facial eye and mouth clarity. Preserve all silhouettes and poses except the erroneous mint rear crescents. Keep original white highlights, gentle pastel shading, cheeks and two front hands of each. Transparent background, NO ground shadow, NO chairs, NO table, NO white sticker halo, NO text. Keep each character separate, entire and uncropped with the same relative locations and margins as the supplied sprite sheet."
+    },
+    {
+      "source": "static/assets/assembled-v1/user.png",
+      "output": "static/assets/assembled-v1/user-soft-v2.png",
+      "transparent_background": true,
+      "prompt": "Surgical style edit of this EXACT rear-view white/ivory mascot sprite with laptop. Keep square canvas, same exact scale, bounding box, pose, round head ornament, arms and body shape, laptop placement, whole silhouette and soft ivory shading, transparent background and all margins. ONLY make the currently heavy dark brown exterior outlines around the body, head and arms about 40% thinner and change them to a softer muted light warm tan brown, matching delicate pastel watercolor furniture. Keep outlines visible and smooth. Do not add a face; this is a back view. Do not add limbs or furniture. Keep the left little hand and right laptop-supporting arm seamlessly connected as they are. Laptop stays unchanged. No shadow, white sticker outline, text, crop or new objects. Output a transparent PNG exactly matching original sprite layout so it can replace the existing sprite in an assembled scene."
+    }
+  ],
+  "composition": [
+    "Mint rear chair narrowed from 186 to 164 scene units and moved from (407,197) to (420,207).",
+    "Small localized tabletop contact shadows added below mint tablet and purple/pink hands.",
+    "User chair cushion clipping follows a shallow curved polygon rather than sharp upper corners.",
+    "Character sprite coordinates and whole-sprite animation amplitudes retained."
+  ]
+}

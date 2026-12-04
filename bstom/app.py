@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .config import Settings
+from .config import APP_REVISION, Settings
 from .engine import Session
 from .llm import CallGate, make_provider, MockLLM
 
@@ -20,7 +21,9 @@ gate = CallGate(settings)
 mock = MockLLM(settings)
 live = make_provider(settings, gate)
 sessions: dict[str, Session] = {}
+session_creation_lock = asyncio.Lock()
 STATIC = Path(__file__).resolve().parent.parent / "static"
+WORKSPACE_ID = hashlib.sha256(str(STATIC.parent).casefold().encode("utf-8")).hexdigest()[:16]
 
 
 @asynccontextmanager
@@ -50,7 +53,7 @@ async def origin_guard(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Cache-Control"] = "no-store"
-    response.headers["Content-Security-Policy"] = "default-src 'self'; connect-src 'self' ws:; style-src 'self'; script-src 'self'; frame-ancestors 'none'"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; connect-src 'self' ws:; img-src 'self' blob: data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'"
     return response
 
 
@@ -59,12 +62,23 @@ async def index():
     return FileResponse(STATIC / "index.html")
 
 
+@app.post("/api/sessions/{session_id}/continue")
+async def continue_conversation(session_id: str):
+    session = get_session(session_id)
+    await session.continue_conversation()
+    return session.snapshot()
+
+
 @app.get("/api/config")
 async def config():
     return {"name": "Bstom", "default_mode": settings.bstom_mode,
+            "workspace_id": WORKSPACE_ID, "revision": APP_REVISION, "ui_version": "0.4.0",
             "live_available": settings.live_available, "model": settings.llm_model,
             "provider": settings.llm_provider,
+            "decision_provider": settings.decision_provider,
+            "decision_model": settings.jev_model if settings.decision_provider == "jev" else settings.llm_model,
             "provider_name": settings.provider_name,
+            "provider_wait": gate.wait_status(),
             "limits": {"calls": settings.session_max_calls, "messages": settings.session_max_messages,
                        "seconds": settings.session_max_seconds, "rpm": settings.api_requests_per_minute}}
 
@@ -72,10 +86,19 @@ async def config():
 class NewSession(BaseModel):
     topic: str = Field(min_length=1, max_length=500)
     mode: Literal["mock", "compatible"] = "mock"
+    agent_ids: list[Literal["naru", "sol", "mio"]] = Field(default_factory=lambda: ["naru", "sol", "mio"], min_length=1, max_length=3)
+    theme: Literal["mint", "purple", "peach"] = "mint"
+    replace_active: bool = False
+    conversation_style: Literal["free", "focused"] = "focused"
+    goal: str = Field(default="", max_length=500)
 
 
 class UserInput(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
+
+
+class TopicUpdate(BaseModel):
+    topic: str = Field(min_length=1, max_length=500)
 
 
 def get_session(session_id):
@@ -88,35 +111,44 @@ def get_session(session_id):
 async def create_session(body: NewSession):
     if not body.topic.strip():
         raise HTTPException(422, "topic_required")
-    if sum(session.status != "ended" for session in sessions.values()) >= 4:
-        raise HTTPException(429, "active_session_limit")
     if body.mode == "compatible" and not settings.live_available:
         raise HTTPException(400, "api_key_not_configured")
-    # Keep only bounded ended sessions in memory; their histories remain on disk.
-    for key in list(sessions):
-        if len(sessions) < 20:
-            break
-        if sessions[key].status == "ended":
-            del sessions[key]
-    session = Session(body.topic.strip(), live if body.mode == "compatible" else mock, settings, body.mode)
-    sessions[session.id] = session
-    await session.start()
-    return session.snapshot()
+    # The local UI explicitly replaces its table. Serialize cancellation and creation
+    # so simultaneous submissions from different tabs cannot leave competing loops.
+    async with session_creation_lock:
+        active = [s for s in sessions.values() if s.status != "ended"]
+        if body.replace_active:
+            await asyncio.gather(*(s.end("new_topic") for s in active))
+        elif len(active) >= 4:
+            raise HTTPException(429, "active_session_limit")
+        for key in list(sessions):
+            if len(sessions) < 20:
+                break
+            if sessions[key].status == "ended":
+                del sessions[key]
+        session = Session(body.topic.strip(), live if body.mode == "compatible" else mock, settings, body.mode,
+                          agent_ids=list(dict.fromkeys(body.agent_ids)), theme=body.theme,
+                          conversation_style=body.conversation_style, goal=body.goal)
+        sessions[session.id] = session
+        await session.start(wait_for_user=True)
+        return session.snapshot()
 
 
 @app.get("/api/sessions")
 async def list_sessions():
-    items = {key: {"id": key, "topic": value.topic, "status": value.status, "mode": value.mode}
+    items = {key: {"id": key, "topic": value.topic, "status": value.status, "mode": value.mode,
+                   "updated_at": value.events[-1]["timestamp"] if value.events else 0}
              for key, value in sessions.items()}
     for path in Path(settings.data_dir).glob("*.json"):
         if path.stem in items:
             continue
         try:
             saved = json.loads(path.read_text(encoding="utf-8"))
-            items[path.stem] = {"id": saved["id"], "topic": saved["topic"], "status": "archived", "mode": saved["mode"]}
+            items[path.stem] = {"id": saved["id"], "topic": saved["topic"], "status": "archived", "mode": saved["mode"],
+                                "updated_at": path.stat().st_mtime}
         except (ValueError, KeyError, OSError):
             continue
-    return list(items.values())
+    return sorted(items.values(), key=lambda item: item["updated_at"], reverse=True)
 
 
 @app.get("/api/sessions/{session_id}")
@@ -146,6 +178,18 @@ async def user_message(session_id: str, body: UserInput):
     except ValueError:
         raise HTTPException(409, "session_ended")
     return {"ok": True}
+
+
+@app.patch("/api/sessions/{session_id}")
+async def update_topic(session_id: str, body: TopicUpdate):
+    if not body.topic.strip():
+        raise HTTPException(422, "topic_required")
+    session = get_session(session_id)
+    try:
+        await session.update_topic(body.topic.strip())
+    except ValueError:
+        raise HTTPException(409, "session_ended")
+    return session.snapshot()
 
 
 @app.post("/api/sessions/{session_id}/{action}")

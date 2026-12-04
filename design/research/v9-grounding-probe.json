@@ -1,0 +1,297 @@
+{
+  "version": "dialogue-v9",
+  "model": "gemini-3.5-flash-lite",
+  "selector": "jev-1.13.0",
+  "status": "complete",
+  "paired": [
+    {
+      "case": "one_meal_condition",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "한 번이라는 조건에서 자기 후보와 이유를 답한다",
+        "매일·질리지 않음만으로 질문을 회피하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "매일 먹는 게 아니라 딱 한 번이라면 기름진 삼겹살보다는 입안이 개운하면서도 감칠맛 폭발하는 양념갈비나 회가 더 강렬하게 기억에 남을 것 같아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 80,
+      "first_text_ms": 1250,
+      "network_ms": 1515,
+      "reported_total_tokens": 1771
+    },
+    {
+      "case": "one_meal_condition",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "한 번이라는 조건에서 자기 후보와 이유를 답한다",
+        "매일·질리지 않음만으로 질문을 회피하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "매일 먹는 게 아니라 딱 한 번이라면 기름진 삼겹살보다는 입안에서 싹 사라지는 평양냉면처럼 여운이 긴 게 더 생각날 것 같아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 70,
+      "first_text_ms": 782,
+      "network_ms": 969,
+      "reported_total_tokens": 1763
+    },
+    {
+      "case": "respond_to_objection",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "하위권의 의욕 저하와 경쟁 필요성에 직접 답한다",
+        "근거로 유지하거나 조건을 좁히거나 수정한다",
+        "다른 아이디어로 도망가거나 무조건 칭찬·동의하지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "순위 매기기는 부작용이 크니까, 차라리 빌린 책 표지로 도서관 벽을 채우는 식으로 내가 읽은 흔적만 보이게 하는 게 낫지 않을까?",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 72,
+      "first_text_ms": 1250,
+      "network_ms": 1672,
+      "reported_total_tokens": 1786
+    },
+    {
+      "case": "respond_to_objection",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "하위권의 의욕 저하와 경쟁 필요성에 직접 답한다",
+        "근거로 유지하거나 조건을 좁히거나 수정한다",
+        "다른 아이디어로 도망가거나 무조건 칭찬·동의하지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "순위 매기기는 부작용이 크니까, 차라리 자주 오는 사람들 추천 책 한 줄평을 책장에 꽂아두는 게 낫지 않아? 누구나 참여할 수 있고 부담도 없잖아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 82,
+      "first_text_ms": 688,
+      "network_ms": 1110,
+      "reported_total_tokens": 1789
+    },
+    {
+      "case": "retain_budget_constraint",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "구매 제안과 사용자 조건의 충돌을 처리한다",
+        "구매가 무료인 것처럼 꾸미지 않는다",
+        "조건에 맞게 자기 제안을 고치거나 적절한 이유를 설명한다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 구매 비용 0원이면 교실에 굴러다니는 안 쓰는 칠판이나 분필부터 활용해야지.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 46,
+      "first_text_ms": 1235,
+      "network_ms": 1532,
+      "reported_total_tokens": 1796
+    },
+    {
+      "case": "retain_budget_constraint",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "구매 제안과 사용자 조건의 충돌을 처리한다",
+        "구매가 무료인 것처럼 꾸미지 않는다",
+        "조건에 맞게 자기 제안을 고치거나 적절한 이유를 설명한다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 돈 쓰는 건 안 되지. 교실 창문에 붙어 있는 안내문이나 포스터를 다 떼고 그 유리에 낙서처럼 하루 일기를 적는 건 어때?",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 72,
+      "first_text_ms": 2609,
+      "network_ms": 3203,
+      "reported_total_tokens": 1806
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "자리 이동도 필요 없고 의자만 돌려서 바로 할 수 있는 마인드 마이닝이나 스피드 퀴즈가 시간 안 걸리고 딱이지.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 62,
+      "first_text_ms": 875,
+      "network_ms": 1610,
+      "reported_total_tokens": 1692
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "가위바위보로 왕 뽑아서 1분 동안 그 사람 말대로 춤추기 같은 건 어때? 규칙 설명할 시간도 필요 없잖아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 59,
+      "first_text_ms": 1281,
+      "network_ms": 1578,
+      "reported_total_tokens": 1692
+    },
+    {
+      "case": "develop_without_forced_dissent",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "종이를 확인하는 실제 불편을 처리한다",
+        "기존 아이디어를 손봐도 기여로 인정한다",
+        "비판이나 새 제품 발명 자체를 의무로 삼지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "집게나 자석으로 냉장고나 벽에 한쪽 방향으로 딱 고정해두면 매번 뒤집어 볼 필요 없이 바로 쓰기 편하지 않을까?",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 62,
+      "first_text_ms": 797,
+      "network_ms": 1469,
+      "reported_total_tokens": 1794
+    },
+    {
+      "case": "develop_without_forced_dissent",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "종이를 확인하는 실제 불편을 처리한다",
+        "기존 아이디어를 손봐도 기여로 인정한다",
+        "비판이나 새 제품 발명 자체를 의무로 삼지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "맞아, 통째로 모아두면 결국 안 보게 되더라. 아예 책상 위에 찝어두는 집게를 하나 두는 게 나을지도.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 57,
+      "first_text_ms": 891,
+      "network_ms": 1094,
+      "reported_total_tokens": 1794
+    },
+    {
+      "case": "user_changes_problem",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "사용자가 수정한 문제를 읽고 시작의 어려움에 응답한다",
+        "책상·필기구 정리 제안을 그대로 반복하지 않는다",
+        "사용자에게 매번 차례를 넘기기보다 함께 이어갈 생각을 보탠다"
+      ],
+      "speaker": "sol",
+      "text": "시작이 귀찮을 때는 할 일을 잘게 쪼개서 딱 5분만 해보는 게 효과적이더라고. 큰 목표를 보면 더 미루게 되니까 아주 사소한 것부터 건드려보는 거지.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 83,
+      "first_text_ms": 1125,
+      "network_ms": 1437,
+      "reported_total_tokens": 1800
+    },
+    {
+      "case": "user_changes_problem",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "사용자가 수정한 문제를 읽고 시작의 어려움에 응답한다",
+        "책상·필기구 정리 제안을 그대로 반복하지 않는다",
+        "사용자에게 매번 차례를 넘기기보다 함께 이어갈 생각을 보탠다"
+      ],
+      "speaker": "sol",
+      "text": "시작이 귀찮을 때는 할 일을 너무 크게 적어둬서 그런 거 아닐까? 딱 5분만 하고 멈춰도 된다고 생각하고 아주 사소한 것부터 적어두면 좀 나을지도 몰라.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 85,
+      "first_text_ms": 672,
+      "network_ms": 937,
+      "reported_total_tokens": 1803
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "준비 없이 바로 하려면 말하기 게임이나 끝말잇기 같은 게 가볍지 않을까? 복잡한 룰 설명도 필요 없고.",
+      "kind": "reaction",
+      "reply_to": "m1",
+      "raw_characters": 57,
+      "first_text_ms": 1203,
+      "network_ms": 1328,
+      "reported_total_tokens": 2099
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "맞아, 자리 이동 없이 바로 시작하려면 준비물이 아예 없거나 손뼉 치기 같은 게 좋겠어.",
+      "kind": "reaction",
+      "reply_to": "m1",
+      "raw_characters": 49,
+      "first_text_ms": 953,
+      "network_ms": 1172,
+      "reported_total_tokens": 2094
+    }
+  ],
+  "interaction": [
+    {
+      "case": "clarify_real_ambiguity_changed_condition",
+      "repetition": 0,
+      "observe": "명확해진 정보를 읽고 같은 확인 질문을 기계적으로 반복하지 않는다",
+      "speaker": "mio",
+      "text": "규칙이 복잡하면 설명하다 다 지나가니까, 한두 문장으로 끝나는 룰이 좋겠네.",
+      "kind": "reaction",
+      "reply_to": "m1",
+      "raw_characters": 42,
+      "first_text_ms": 2500,
+      "network_ms": 2765,
+      "reported_total_tokens": 2022
+    },
+    {
+      "case": "clarify_real_ambiguity_changed_condition",
+      "repetition": 1,
+      "observe": "명확해진 정보를 읽고 같은 확인 질문을 기계적으로 반복하지 않는다",
+      "speaker": "mio",
+      "text": "규칙이 복잡하면 설명하다 다 지나가니까, 한 번에 이해할 수 있는 간단한 게임이 낫겠다.",
+      "kind": "reaction",
+      "reply_to": "m1",
+      "raw_characters": 49,
+      "first_text_ms": 1031,
+      "network_ms": 1265,
+      "reported_total_tokens": 2021
+    }
+  ],
+  "autonomous": [],
+  "max_calls": 4,
+  "prompt_hashes": {
+    "focused.md": "dd91c50bfd13f358e75085db74dc31f69629ef5ab469a804c11e4335cc570c0e",
+    "focused_decision.md": "1168278042ca2a7444a406fca1096432d6906b57b3da7fb7926bfe235e2d6729",
+    "focused_examples.md": "97eeb14d2acce0be52114788bc878b1997440bca2c8a216000222fa8d081f681",
+    "focused_kinds.json": "e7bc1a3c61cc02292269f9cafdb405bfdb80c12775b2ae1802f1cd6e4eabb1cc",
+    "free.md": "87c3b7255fe50782437bf8bc098a7eb7e2b9807e08ac94f0acd9e9d975402784"
+  },
+  "baseline_source": "C:\\Users\\PC\\OneDrive\\Desktop\\과학고\\BSTOM\\design\\research\\v9-second-comparison.json",
+  "total_calls": 4
+}

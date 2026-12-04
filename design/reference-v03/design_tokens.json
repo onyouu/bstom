@@ -1,0 +1,39 @@
+{
+  "colors": {
+    "canvas": "#FAF9FB",
+    "surface": "#FFFFFF",
+    "primary": "#8F76EC",
+    "primarySubtle": "#F2EEFF",
+    "text": "#28263A",
+    "secondaryText": "#737084",
+    "border": "#EDEBF2",
+    "mint": "#97DDC6",
+    "lavender": "#C6B2F1",
+    "peach": "#FFBFAA"
+  },
+  "layout": {
+    "desktopWidth": 1600,
+    "desktopHeight": 900,
+    "headerHeight": 87,
+    "leftSidebarWidth": 272,
+    "rightPanelWidth": 387,
+    "panelGap": 28,
+    "cardRadius": 22,
+    "inputHeight": 62,
+    "panelTransitionMs": 250
+  },
+  "components": [
+    "TopNav",
+    "ProjectSidebar",
+    "SessionHistory",
+    "TopicHeader",
+    "BrainstormScene",
+    "SessionInspector(Flow/Ideas/Notes)",
+    "Composer",
+    "SuggestionChip",
+    "IdeaCard",
+    "AgentCard",
+    "ThemeCard",
+    "ProfileSummary"
+  ]
+}

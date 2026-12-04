@@ -7,21 +7,32 @@ from pathlib import Path
 from uuid import uuid4
 
 from .llm import BudgetExceeded, ProviderError
-from .models import Agent, Message, Request, State
+from .models import Agent, Decision, Message, Request, State
 from .pacing import paced_stream
+from .dialogue import dialogue_context, response_target
+from .prompts import participation_kinds
 
 
 class Session:
-    def __init__(self, topic, provider, settings, mode="mock"):
+    def __init__(self, topic, provider, settings, mode="mock", agent_ids=None, theme="mint", conversation_style="free", goal=""):
+        if conversation_style not in ("free", "focused"):
+            raise ValueError("unknown_conversation_style")
         self.id = str(uuid4())
         self.topic, self.provider, self.settings, self.mode = topic, provider, settings, mode
-        self.agents = [Agent("naru", "나루", "일상 속 이상한 장면"),
-                       Agent("sol", "솔", "직접 만지고 해보는 작은 실험"),
-                       Agent("mio", "미오", "사람들이 느끼는 감정과 엉뚱한 비유")]
+        self.agents = [Agent("naru", "초록", "일상 속 이상한 장면"),
+                       Agent("sol", "보라", "직접 만지고 해보는 작은 실험"),
+                       Agent("mio", "살구", "사람들이 느끼는 감정과 엉뚱한 비유")]
+        if agent_ids is not None:
+            self.agents = [agent for agent in self.agents if agent.id in agent_ids]
+        self.theme = theme
+        self.conversation_style = conversation_style
+        self.goal = goal.strip()
         self.messages = []
+        self.retained_message_ids = []
         self.events = deque(maxlen=2000)
         self.subscribers = set()
         self.seq = self.revision = self.epoch = self.calls = 0
+        self.call_counts = {"decision": 0, "speech": 0}
         self.status = "created"
         self.requests = {}
         self.tasks = []
@@ -32,8 +43,14 @@ class Session:
         self.interruption_chain = 0
         self.last_finished_at = -1e9
         self.last_finished_text = ""
+        self.last_finished_speaker = None
+        self.autonomous_turns = 0
+        self.awaiting_user = False
+        self.waiting_for_start = False
+        self.continuation_at = 0
         self.control = asyncio.Lock()
         self.started = time.monotonic()
+        self.paused_at = None
         directory = Path(settings.data_dir)
         directory.mkdir(parents=True, exist_ok=True)
         self.log_path = directory / f"{self.id}.jsonl"
@@ -59,7 +76,14 @@ class Session:
 
     def snapshot(self):
         return {"id": self.id, "topic": self.topic, "mode": self.mode, "status": self.status,
+                "theme": self.theme,
+                "conversation_style": self.conversation_style, "goal": self.goal,
+                "retained_message_ids": list(self.retained_message_ids),
+                "provider_wait": self.provider.gate.wait_status() if hasattr(self.provider, "gate") else None,
                 "seq": self.seq, "calls": self.calls,
+                "call_counts": dict(self.call_counts),
+                "awaiting_user": self.awaiting_user,
+                "waiting_for_start": self.waiting_for_start,
                 "call_limit": self.settings.session_max_calls,
                 "agents": [agent.public() for agent in self.agents],
                 "messages": [message.public() for message in self.messages],
@@ -70,11 +94,15 @@ class Session:
         self.history_path.write_text(json.dumps(self.snapshot(), ensure_ascii=False, indent=2), encoding="utf-8")
 
     def view(self, reflection=0):
-        return {"topic": self.topic, "recent": [m.public() for m in self.messages[-7:]],
+        view = {"topic": self.topic, "conversation_style": self.conversation_style, "goal": self.goal,
+                "recent": [m.public() for m in self.messages[-7:]],
                 "early": [m.public() for m in self.messages[:2]],
                 "message_count": len(self.messages),
                 "active_speaker": self.active_agent.id if self.active_agent else None,
                 "reflection": reflection}
+        if self.conversation_style == "focused":
+            view["dialogue"] = dialogue_context(self.messages, self.agents, self.retained_message_ids)
+        return view
 
     def state(self, agent, state, event=None, **data):
         agent.state = state
@@ -84,12 +112,137 @@ class Session:
     def changed(self):
         self.revision += 1
 
+    def daily_quota_wait(self):
+        wait = self.provider.gate.wait_status() if hasattr(self.provider, 'gate') else None
+        return wait if wait and wait.get('reason') == 'daily_quota_exhausted' else None
+
+    async def pause_for_daily_quota(self, seconds):
+        await self.pause_for_provider("daily_quota_exhausted", seconds)
+
+    async def pause_for_provider(self, reason, seconds=0):
+        if self.status == 'ended':
+            return
+        if self.status != 'paused' or self.paused_at is None:
+            self.paused_at = time.monotonic()
+        self.status = 'paused'
+        self.epoch += 1
+        await self.cancel_loops()
+        for agent in self.agents:
+            self.state(agent, State.IDLE)
+        self.emit('provider_error', code=reason, retry_after=seconds)
+        self.emit('session_paused', reason=reason)
+        self.save()
+
     def start_loops(self):
-        self.tasks = [asyncio.create_task(self.agent_loop(agent), name=f"{self.id}:{agent.id}") for agent in self.agents]
+        if self.waiting_for_start or self.tasks:
+            return
+        if hasattr(self.provider, "decide_all"):
+            self.tasks = [asyncio.create_task(self.decision_loop(), name=f"{self.id}:jev")]
+        else:
+            self.tasks = [asyncio.create_task(self.agent_loop(agent), name=f"{self.id}:{agent.id}") for agent in self.agents]
         self.tasks.append(asyncio.create_task(self.arbitrate(), name=f"{self.id}:orchestrator"))
 
-    async def start(self):
+    async def decision_loop(self):
+        """Batch all participants once per published change; never poll an unchanged dialogue."""
+        observed = -1
+        while self.status == "running":
+            if self.idle_for_user():
+                await asyncio.sleep(.05)
+                continue
+            if self.revision == observed or self.requests:
+                await asyncio.sleep(.05)
+                continue
+            if self.active_message is not None:
+                await asyncio.sleep(.05)
+                continue
+            if wait := self.daily_quota_wait():
+                await self.pause_for_daily_quota(wait['seconds'])
+                return
+            revision, epoch = self.revision, self.epoch
+            observed = revision
+            started = time.monotonic()
+            for agent in self.agents:
+                if agent is not self.active_agent:
+                    self.state(agent, State.THINKING, "agent_thinking")
+            try:
+                plans = await self.provider.decide_all(self)
+            except BudgetExceeded:
+                self.emit("budget_exhausted")
+                for agent in self.agents:
+                    if agent is not self.active_agent:
+                        self.state(agent, State.IDLE)
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.emit("decision_fallback", source="none", reason="decision_failed")
+                plans = {}
+            if self.status != "running" or epoch != self.epoch or revision != self.revision:
+                for agent in self.agents:
+                    if agent is not self.active_agent:
+                        self.state(agent, State.LISTENING)
+                continue
+            self.emit("decision_timing", milliseconds=round((time.monotonic() - started) * 1000))
+            for agent in self.agents:
+                if agent is self.active_agent:
+                    continue
+                plan = plans.get(agent.id)
+                if plan is None:
+                    self.state(agent, State.LISTENING)
+                    continue
+                agent.reviews += 1
+                agent.observed_revision = revision
+                agent.interest, agent.desire = plan.interest, plan.desire
+                if time.monotonic() - agent.last_spoke < self.settings.speech_cooldown:
+                    self.state(agent, State.LISTENING)
+                    continue
+                if plan.desire >= .5 and plan.relevance >= .3 and plan.thought and (not self.active_agent or plan.interrupt):
+                    agent.pending = plan
+                    self.requests[agent.id] = Request(agent, plan, revision, epoch)
+                    self.state(agent, State.WANTS_TO_SPEAK, "agent_wants_to_speak", decision=plan.model_dump())
+                else:
+                    agent.pending = None
+                    self.state(agent, State.LISTENING)
+            if not self.requests and not self.active_agent:
+                # One local bridge after a short breath, without polling the judgment API.
+                latest = self.messages[-1] if self.messages else None
+                eligible = [a for a in self.agents if not latest or a.id != latest.speaker]
+                chosen = max(eligible or self.agents, key=lambda a: (
+                    plans[a.id].novelty + plans[a.id].relevance if a.id in plans else 0, -a.last_spoke))
+                kind = "reaction" if self.conversation_style == "focused" else "association"
+                thought = "방금 나온 아이디어의 조건을 바꾸거나 다른 것과 섞어 구체적인 새 가능성 하나를 보탠다."
+                if kind == "reaction":
+                    from .jev import KINDS
+                    thought = participation_kinds(self.conversation_style, KINDS)[kind]
+                plan = Decision(desire=.65, relevance=.5, novelty=.7, kind=kind,
+                                thought=thought,
+                                reply_to=latest.id if latest and latest.text and self.conversation_style == "focused" else None,
+                                interest=chosen.interest or chosen.seed_interest)
+                self.continuation_at = time.monotonic() + self.settings.brainstorm_pause_seconds
+                chosen.pending = plan
+                self.requests[chosen.id] = Request(chosen, plan, revision, epoch)
+                self.state(chosen, State.WANTS_TO_SPEAK, "agent_wants_to_speak", decision=plan.model_dump())
+                self.emit("conversation_breath", seconds=self.settings.brainstorm_pause_seconds)
+
+    def idle_for_user(self):
+        if self.awaiting_user and not self.active_agent:
+            return True
+        limit = self.settings.max_autonomous_turns
+        if not limit or self.autonomous_turns < limit or self.active_agent:
+            return False
+        if not self.awaiting_user:
+            self.awaiting_user = True
+            self.requests.clear()
+            for agent in self.agents:
+                agent.pending = None
+                self.state(agent, State.LISTENING)
+            self.emit("conversation_idle", reason="user_turn", turns=self.autonomous_turns)
+            self.save()
+        return True
+
+    async def start(self, wait_for_user=False):
         self.status = "running"
+        self.waiting_for_start = wait_for_user
         self.emit("session_started", topic=self.topic, mode=self.mode)
         self.start_loops()
         self.save()
@@ -98,6 +251,9 @@ class Session:
         reflection = 0
         last_revision = -1
         while self.status == "running":
+            if self.idle_for_user():
+                await asyncio.sleep(.05)
+                continue
             if self.active_agent is agent or agent.id in self.requests:
                 await asyncio.sleep(0.05)
                 continue
@@ -193,6 +349,8 @@ class Session:
                 asyncio.create_task(self.end("time_budget"))
                 return
             self.discard_stale()
+            if self.idle_for_user():
+                continue
             candidates = sorted(self.requests.values(), key=lambda request: (-self.score(request), request.created))
             if self.active_agent:
                 interrupters = [r for r in candidates if r.decision.interrupt and r.decision.desire >= 0.88
@@ -221,18 +379,26 @@ class Session:
             return
         self.requests.pop(request.agent.id, None)
         self.active_agent = request.agent
-        self.active_message = Message(request.agent.id, request.agent.name, kind=request.decision.kind)
+        target = response_target(self.view(), request.decision.reply_to)
+        self.active_message = Message(request.agent.id, request.agent.name, kind=request.decision.kind,
+                                      reply_to=target["id"] if target else None)
         self.state(request.agent, State.THINKING, "agent_typing", typing=True)
         self.speech_task = asyncio.create_task(self.speak(request, self.active_message))
 
     async def speak(self, request, message):
         interrupted = False
         failed = False
+        quota_error = None
+        action_error = None
+        started = time.monotonic()
         try:
-            gap = self.settings.turn_pause_seconds
-            if gap:
-                gap += min(0.5, len(self.last_finished_text) / 200)
-            initial_delay = max(0, self.last_finished_at + gap - time.monotonic())
+            gap = 0 if self.last_finished_speaker == "user" else self.settings.turn_pause_seconds
+            if gap and self.settings.turn_reading_chars_per_second:
+                gap = max(gap, min(12, len(self.last_finished_text) / self.settings.turn_reading_chars_per_second))
+            initial_delay = max(0, max(self.last_finished_at + gap, self.continuation_at) - time.monotonic())
+            self.continuation_at = 0
+            if initial_delay:
+                self.emit("turn_gap", request.agent.id, seconds=round(initial_delay, 2))
             async with asyncio.timeout(120 + gap):
                 source = self.provider.stream(request.agent, self.view(), request.decision, self)
                 async with aclosing(paced_stream(source, self.settings, request.agent.id, initial_delay)) as stream:
@@ -244,12 +410,15 @@ class Session:
                         if not chunk:
                             break
                         if not message.text:
+                            self.emit("speech_timing", request.agent.id,
+                                      milliseconds=round((time.monotonic() - started) * 1000),
+                                      reading_gap_seconds=round(initial_delay, 2))
                             self.messages.append(message)
                             self.state(request.agent, State.SPEAKING, "agent_speaking", message=message.public())
                         message.text += chunk
                         self.emit("speech_chunk", request.agent.id, message_id=message.id, text=chunk)
                         # Only published text belongs to the shared conversation.
-                        if len(message.text) >= 40 and len(message.text) - len(chunk) < 40:
+                        if not hasattr(self.provider, "decide_all") and len(message.text) >= 40 and len(message.text) - len(chunk) < 40:
                             self.changed()
                         if len(message.text) >= self.settings.max_speech_chars:
                             break
@@ -260,7 +429,12 @@ class Session:
             self.emit("budget_exhausted", request.agent.id)
         except ProviderError as error:
             failed = True
-            self.emit("provider_error", request.agent.id, code=error.code, retry_after=error.retry_after)
+            if error.code == 'daily_quota_exhausted':
+                quota_error = error.retry_after
+            elif error.requires_user_action:
+                action_error = error.code
+            else:
+                self.emit("provider_error", request.agent.id, code=error.code, retry_after=error.retry_after)
         except Exception:
             failed = True
             self.emit("provider_error", request.agent.id, code="speech_failed")
@@ -277,8 +451,14 @@ class Session:
                 self.interruption_chain = 0
                 self.last_finished_at = time.monotonic()
                 self.last_finished_text = message.text
+                self.last_finished_speaker = message.speaker
+                self.autonomous_turns += 1
             self.active_agent = self.active_message = None
             self.changed()
+            if quota_error is not None:
+                await self.pause_for_daily_quota(quota_error)
+            elif action_error is not None:
+                await self.pause_for_provider(action_error)
             self.save()
 
     async def cancel_speech(self, reason):
@@ -299,9 +479,11 @@ class Session:
         self.speech_task = None
 
     async def cancel_loops(self):
-        for task in self.tasks:
+        current = asyncio.current_task()
+        others = [task for task in self.tasks if task is not current]
+        for task in others:
             task.cancel()
-        await asyncio.gather(*self.tasks, return_exceptions=True)
+        await asyncio.gather(*others, return_exceptions=True)
         self.tasks = []
         self.requests.clear()
         for agent in self.agents:
@@ -319,12 +501,49 @@ class Session:
             self.requests.clear()
             await self.cancel_speech("user")
             message = Message("user", "나", text, finished=True)
+            first_input = self.waiting_for_start
+            self.waiting_for_start = False
+            if first_input:
+                self.started = time.monotonic()
+                if self.status == 'paused':
+                    self.paused_at = self.started
             self.messages.append(message)
             self.emit("user_spoke", "user", message=message.public())
             self.last_finished_at = time.monotonic()
             self.last_finished_text = text
+            self.last_finished_speaker = "user"
+            self.autonomous_turns = 0
+            self.awaiting_user = False
+            self.continuation_at = 0
             self.changed()
+            if wait := self.daily_quota_wait():
+                await self.pause_for_daily_quota(wait['seconds'])
+                return
+            # User input supersedes an in-flight judgment immediately.
+            if self.status == "running" and hasattr(self.provider, "decide_all") and self.tasks:
+                task = self.tasks[0]
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                self.tasks[0] = asyncio.create_task(self.decision_loop(), name=f"{self.id}:jev")
+            elif first_input and self.status == "running" and not self.tasks:
+                self.start_loops()
             self.save()
+
+    async def update_topic(self, topic):
+        async with self.control:
+            if self.status not in ("running", "paused"):
+                raise ValueError("session_ended")
+            self.epoch += 1
+            await self.cancel_loops()
+            await self.cancel_speech("topic_changed")
+            self.topic = topic
+            for agent in self.agents:
+                self.state(agent, State.LISTENING if self.status == "running" else State.IDLE)
+            self.changed()
+            self.emit("session_updated", topic=topic)
+            self.save()
+            if self.status == "running":
+                self.start_loops()
 
     async def pause(self):
         async with self.control:
@@ -332,6 +551,7 @@ class Session:
                 return
             self.interrupt_reason = "pause"
             self.status = "paused"
+            self.paused_at = time.monotonic()
             self.epoch += 1
             await self.cancel_loops()
             await self.cancel_speech("pause")
@@ -344,12 +564,30 @@ class Session:
         async with self.control:
             if self.status != "paused":
                 return
+            if wait := self.daily_quota_wait():
+                await self.pause_for_daily_quota(wait['seconds'])
+                return
+            if self.paused_at is not None:
+                self.started += time.monotonic() - self.paused_at
+                self.paused_at = None
             self.status = "running"
+            self.autonomous_turns = 0
+            self.awaiting_user = False
             for agent in self.agents:
                 self.state(agent, State.LISTENING)
             self.changed()
             self.emit("session_resumed")
             self.start_loops()
+            self.save()
+
+    async def continue_conversation(self):
+        async with self.control:
+            if self.status != "running":
+                return
+            self.autonomous_turns = 0
+            self.awaiting_user = False
+            self.changed()
+            self.emit("conversation_continued")
             self.save()
 
     async def end(self, reason="user"):

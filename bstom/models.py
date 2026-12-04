@@ -24,6 +24,8 @@ class Decision(BaseModel):
     interest: str = Field(max_length=80)
     memory: str = Field(default="", max_length=120)
     kind: str = Field(default="association", pattern="^(question|association|recall|reaction)$")
+    reply_to: str | None = Field(default=None, max_length=80)
+    contribution: str = Field(default="auto", pattern="^(auto|answer|clarify|develop|compare|challenge|acknowledge|connect)$")
 
 
 @dataclass
@@ -57,6 +59,8 @@ class Message:
     interrupted: bool = False
     finished: bool = False
     kind: str = "reaction"
+    # An intended response relation, not proof that the utterance answered it.
+    reply_to: str | None = None
 
     def public(self):
         return asdict(self)

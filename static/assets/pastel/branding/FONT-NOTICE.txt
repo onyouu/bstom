@@ -1,0 +1,6 @@
+NanumSquareRound Regular / Bold
+Copyright (c) 2017 NAVER Corporation. All rights reserved.
+Font designed by Sandoll Communications Inc.
+Source: https://github.com/innks/NanumSquareRound
+Original publisher and license information: https://hangeul.naver.com/font
+Files are unmodified local copies of the supplied webfont distribution.

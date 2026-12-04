@@ -1,0 +1,160 @@
+{
+  "mint": {
+    "left": 32,
+    "top": 148,
+    "width": 360,
+    "height": 417,
+    "source": "seated-parts-v2.png"
+  },
+  "purple": {
+    "left": 421,
+    "top": 148,
+    "width": 332,
+    "height": 417,
+    "source": "seated-parts-v2.png"
+  },
+  "pink": {
+    "left": 787,
+    "top": 154,
+    "width": 346,
+    "height": 411,
+    "source": "seated-parts-v2.png"
+  },
+  "user": {
+    "left": 1158,
+    "top": 187,
+    "width": 350,
+    "height": 379,
+    "source": "seated-parts-v2.png"
+  },
+  "mintArm0": {
+    "left": 47,
+    "top": 692,
+    "width": 140,
+    "height": 155,
+    "source": "seated-parts-v2.png"
+  },
+  "mintArm1": {
+    "left": 231,
+    "top": 691,
+    "width": 148,
+    "height": 156,
+    "source": "seated-parts-v2.png"
+  },
+  "purpleArm0": {
+    "left": 455,
+    "top": 702,
+    "width": 170,
+    "height": 145,
+    "source": "seated-parts-v2.png"
+  },
+  "purpleArm1": {
+    "left": 639,
+    "top": 703,
+    "width": 129,
+    "height": 117,
+    "source": "seated-parts-v2.png"
+  },
+  "pinkArm0": {
+    "left": 797,
+    "top": 704,
+    "width": 133,
+    "height": 122,
+    "source": "seated-parts-v2.png"
+  },
+  "pinkArm1": {
+    "left": 940,
+    "top": 707,
+    "width": 169,
+    "height": 147,
+    "source": "seated-parts-v2.png"
+  },
+  "userArm0": {
+    "left": 1291,
+    "top": 680,
+    "width": 157,
+    "height": 150,
+    "source": "seated-parts-v2.png"
+  },
+  "table": {
+    "left": 324,
+    "top": 40,
+    "width": 884,
+    "height": 533,
+    "source": "furniture.png"
+  },
+  "chairMint": {
+    "left": 56,
+    "top": 603,
+    "width": 303,
+    "height": 343,
+    "source": "furniture.png"
+  },
+  "chairPurple": {
+    "left": 438,
+    "top": 605,
+    "width": 309,
+    "height": 343,
+    "source": "furniture.png"
+  },
+  "chairPink": {
+    "left": 804,
+    "top": 605,
+    "width": 301,
+    "height": 343,
+    "source": "furniture.png"
+  },
+  "chairUser": {
+    "left": 1189,
+    "top": 674,
+    "width": 310,
+    "height": 272,
+    "source": "furniture.png"
+  },
+  "map": {
+    "width": 322,
+    "height": 206,
+    "source": "provided original illustration"
+  },
+  "mug": {
+    "width": 152,
+    "height": 152,
+    "source": "provided original illustration"
+  },
+  "plant": {
+    "width": 186,
+    "height": 283,
+    "source": "provided original illustration"
+  },
+  "laptop": {
+    "width": 264,
+    "height": 239,
+    "source": "provided original illustration"
+  },
+  "books": {
+    "width": 248,
+    "height": 194,
+    "source": "provided original illustration"
+  },
+  "flatMap": {
+    "left": 69,
+    "top": 184,
+    "width": 865,
+    "height": 421,
+    "source": "table-props-v2.png"
+  },
+  "tablet": {
+    "left": 1026,
+    "top": 200,
+    "width": 496,
+    "height": 354,
+    "source": "table-props-v2.png"
+  },
+  "note": {
+    "left": 1651,
+    "top": 263,
+    "width": 444,
+    "height": 269,
+    "source": "table-props-v2.png"
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "version": "dialogue-v9",
+  "model": "gemini-3.5-flash-lite",
+  "selector": "jev-1.13.0",
+  "status": "incomplete",
+  "paired": [],
+  "interaction": [],
+  "autonomous": [
+    {
+      "case": "food",
+      "turns": [
+        {
+          "speaker": "mio",
+          "text": "기름이 지글지글 구워질 때 나는 소리랑 냄새 때문에 삼겹살을 이길 수가 없지. 노릇하게 익었을 때 첫 한 입 먹는 그 느낌이 제일 확실한 행복 같아.",
+          "kind": "reaction",
+          "reply_to": "u1",
+          "raw_characters": 83,
+          "attempts": 1,
+          "first_text_ms": 1750,
+          "network_ms": 1922,
+          "reported_total_tokens": 2281,
+          "decision_ms": 453,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "나는 삼겹살이 제일 맛있다고 생각해.",
+            "id": "u1",
+            "timestamp": 1791851883.673972,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        },
+        {
+          "speaker": "sol",
+          "text": "삼겹살도 좋지만, 겉은 바삭하고 속은 촉촉한 치킨도 만만치 않게 강력하지 않아? 구운 고기랑은 또 다른 결의 기름진 맛이라 비교하게 되네.",
+          "kind": "reaction",
+          "reply_to": null,
+          "raw_characters": 77,
+          "attempts": 1,
+          "first_text_ms": 1219,
+          "network_ms": 1500,
+          "reported_total_tokens": 2545,
+          "decision_ms": 328,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "naru",
+          "text": "치킨은 바삭한 튀김옷 덕분에 씹는 재미가 있고 소스도 다양해서 지루할 틈이 없다는 게 큰 장점이지.",
+          "kind": "reaction",
+          "reply_to": null,
+          "raw_characters": 55,
+          "attempts": 1,
+          "first_text_ms": 1094,
+          "network_ms": 1312,
+          "reported_total_tokens": 2832,
+          "decision_ms": 281,
+          "selector_succeeded": true,
+          "target": null
+        },
+        {
+          "speaker": "mio",
+          "text": "맞아, 치킨은 튀김옷 바삭함이랑 소스 찍어 먹는 재미가 있지. 그래도 직접 불판에 구워 먹는 기름짐이랑은 또 결이 달라서 고민되네.",
+          "kind": "reaction",
+          "reply_to": null,
+          "raw_characters": 73,
+          "attempts": 1,
+          "first_text_ms": 1531,
+          "network_ms": 1844,
+          "reported_total_tokens": 3336,
+          "decision_ms": 407,
+          "selector_succeeded": true,
+          "target": null
+        }
+      ]
+    }
+  ],
+  "max_calls": 85,
+  "prompt_hashes": {
+    "focused.md": "b54bc316079a16d4626b96fa903b2b665c832395a9de934d63a503b45a67776a",
+    "focused_decision.md": "0e24974ca606034e381c51d3aef3d8b406774e6c6910744aa3174aa267ddd957",
+    "focused_examples.md": "97eeb14d2acce0be52114788bc878b1997440bca2c8a216000222fa8d081f681",
+    "focused_kinds.json": "e7bc1a3c61cc02292269f9cafdb405bfdb80c12775b2ae1802f1cd6e4eabb1cc",
+    "focused_moves.json": "f7050b351c147da66d4190e7a3a6cb7d8760864b9c95f0586626f218d23cf0d1",
+    "free.md": "87c3b7255fe50782437bf8bc098a7eb7e2b9807e08ac94f0acd9e9d975402784"
+  },
+  "total_calls": 12,
+  "provider_errors": [
+    {
+      "code": "rate_limited",
+      "retry_after": 15.161549792660532
+    },
+    {
+      "code": "rate_limited",
+      "retry_after": 31.67034056771799
+    },
+    {
+      "code": "rate_limited",
+      "retry_after": 61.21856332868413
+    }
+  ],
+  "error_code": "rate_limited"
+}

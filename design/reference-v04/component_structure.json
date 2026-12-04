@@ -1,0 +1,56 @@
+{
+  "real_master_components": [
+    "UI/Button/Primary",
+    "UI/Button/Secondary",
+    "UI/Tab/Active",
+    "UI/Tab/Idle",
+    "UI/Chip/Default",
+    "UI/Input/Composer",
+    "UI/Input/Topic",
+    "UI/Nav/Selected",
+    "UI/Nav/Default",
+    "UI/Card/Surface",
+    "UI/Card/Idea",
+    "UI/SpeechBubble"
+  ],
+  "scene_components": [
+    "Scene/01_Background",
+    "Scene/02_Back_Chairs",
+    "Scene/03_Agent_Mint",
+    "Scene/04_Agent_Lavender",
+    "Scene/05_Agent_Peach",
+    "Scene/06_Table",
+    "Scene/07_Table_Props",
+    "Scene/08_Front_Chair",
+    "Scene/09_Agent_User",
+    "Scene/Composed"
+  ],
+  "scene_asset_render_order": [
+    "01_Background",
+    "02_Back_Chairs",
+    "03_Agent_Mint",
+    "04_Agent_Lavender",
+    "05_Agent_Peach",
+    "06_Table",
+    "07_Table_Props",
+    "08_Front_Chair",
+    "09_Agent_User"
+  ],
+  "screens": [
+    "brainstorm_open_flow",
+    "brainstorm_open_ideas",
+    "brainstorm_open_notes",
+    "brainstorm_closed",
+    "topic",
+    "agents",
+    "themes",
+    "ideas",
+    "profile",
+    "history"
+  ],
+  "animation_source": "Rive .riv not yet authored",
+  "status": "Prepared importer, untested in live Figma",
+  "deprecated": [
+    "previous v03 single raster illustration"
+  ]
+}

@@ -4,6 +4,10 @@ import hashlib
 import json
 import re
 import time
+import random
+import math
+from pathlib import Path
+from email.utils import parsedate_to_datetime
 from collections import deque
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
@@ -20,25 +24,56 @@ class BudgetExceeded(Exception):
 
 
 class ProviderError(Exception):
-    def __init__(self, code="network_error", retry_after=8):
+    def __init__(self, code="network_error", retry_after=8, requires_user_action=False):
         self.code = code
         self.retry_after = retry_after
+        self.requires_user_action = requires_user_action
         super().__init__(code)
 
 
 class CallGate:
-    def __init__(self, settings):
+    def __init__(self, settings, scope="speech"):
         self.settings = settings
         self.semaphore = asyncio.Semaphore(settings.api_max_concurrency)
         self.lock = asyncio.Lock()
         self.starts = deque()
         self.tokens = deque()
         self.blocked_until = 0.0
+        self.rate_limit_failures = 0
+        self.blocked_reason = "provider_retry"
+        self.daily_quota_path = None
+        if scope == "speech" and settings.llm_provider == "gemini":
+            identity = hashlib.sha256((settings.llm_base_url + settings.llm_model + settings.active_api_key).encode()).hexdigest()[:16]
+            self.daily_quota_path = Path(settings.data_dir) / f'.speech-quota-{identity}.json'
+            try:
+                expiry = float(json.loads(self.daily_quota_path.read_text(encoding='utf-8'))['expires_at'])
+                remaining = expiry - time.time()
+                if math.isfinite(remaining) and 0 < remaining <= 86400:
+                    self.blocked_until = time.monotonic() + remaining
+                    self.blocked_reason = "daily_quota_exhausted"
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+
+    def remember_daily_quota(self, delay):
+        self.blocked_until = time.monotonic() + delay
+        self.blocked_reason = "daily_quota_exhausted"
+        if self.daily_quota_path:
+            try:
+                self.daily_quota_path.parent.mkdir(parents=True, exist_ok=True)
+                self.daily_quota_path.write_text(json.dumps({'expires_at':time.time() + delay}), encoding='utf-8')
+            except OSError:
+                pass  # The in-memory block still prevents a retry storm.
+
+    def wait_status(self):
+        seconds = max(0, self.blocked_until - time.monotonic())
+        return {"seconds": round(seconds, 1), "reason": self.blocked_reason} if seconds else None
 
     @asynccontextmanager
-    async def call(self, session, estimated_tokens=0):
+    async def call(self, session, estimated_tokens=0, kind="speech"):
         async with self.semaphore:
             while True:
+                if self.blocked_reason == 'daily_quota_exhausted' and self.blocked_until > time.monotonic():
+                    raise ProviderError('daily_quota_exhausted', self.blocked_until - time.monotonic())
                 async with self.lock:
                     now = time.monotonic()
                     while self.starts and self.starts[0] <= now - 60:
@@ -54,6 +89,8 @@ class CallGate:
                         if self.settings.session_max_calls and session.calls >= self.settings.session_max_calls:
                             raise BudgetExceeded()
                         session.calls += 1
+                        if hasattr(session, "call_counts"):
+                            session.call_counts[kind] += 1
                         self.starts.append(now)
                         reservation = [now, estimated_tokens]
                         self.tokens.append(reservation)
@@ -93,20 +130,46 @@ class CompatibleLLM:
 
     def check(self, response):
         if response.status_code == 429:
+            self.gate.rate_limit_failures += 1
+            fallback = min(300, 15 * 2 ** min(self.gate.rate_limit_failures - 1, 5)) + random.uniform(0, 2)
+            header = response.headers.get("retry-after")
             try:
-                delay = min(120, max(5, float(response.headers.get("retry-after", "15"))))
+                delay = max(1, float(header)) if header is not None else fallback
             except ValueError:
-                delay = 15
-            self.gate.blocked_until = time.monotonic() + delay
+                try:
+                    delay = max(1, parsedate_to_datetime(header).timestamp() - time.time())
+                except (ValueError, TypeError, OverflowError):
+                    delay = fallback
+            self.gate.blocked_until = max(self.gate.blocked_until, time.monotonic() + delay)
+            if self.settings.llm_provider == 'gemini':
+                try:
+                    details = response.json().get('error', {}).get('details', [])
+                    daily = False
+                    for detail in details:
+                        if detail.get('@type', '').endswith('QuotaFailure'):
+                            daily |= any('PerDay' in v.get('quotaId', '') for v in detail.get('violations', []))
+                        if detail.get('@type', '').endswith('RetryInfo'):
+                            seconds = float(detail.get('retryDelay', '0s').removesuffix('s'))
+                            if math.isfinite(seconds) and seconds > 0:
+                                delay = max(delay, min(86400, seconds))
+                    if daily:
+                        self.gate.remember_daily_quota(delay)
+                        raise ProviderError('daily_quota_exhausted', delay)
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    pass
+            self.gate.blocked_reason = 'provider_retry'
+            self.gate.blocked_until = max(self.gate.blocked_until, time.monotonic() + delay)
             raise ProviderError("rate_limited", delay)
         if response.is_error:
             # Provider response bodies may echo credentials or private prompts.
             raise ProviderError(f"http_{response.status_code}", 15)
+        if self.gate.blocked_until <= time.monotonic():
+            self.gate.rate_limit_failures = 0
 
     async def decide(self, agent, view, session):
         try:
             messages = decision_messages(agent, view)
-            async with self.gate.call(session, self.estimate(messages)) as reservation:
+            async with self.gate.call(session, self.estimate(messages), kind="decision") as reservation:
                 response = await self.client.post(self.settings.llm_base_url.rstrip("/") + "/chat/completions",
                                                   headers=self.headers(),
                                                   json=self.payload(messages, decision=True))
@@ -148,6 +211,26 @@ class CompatibleLLM:
 
     async def close(self):
         await self.client.aclose()
+
+
+class OpenRouterLLM(CompatibleLLM):
+    """OpenRouter speech adapter with its own credential and Flash reasoning options."""
+
+    def headers(self):
+        return {"Authorization": f"Bearer {self.settings.openrouter_api_key}", "X-Title": "Bstom"}
+
+    def payload(self, messages, stream=False, decision=False):
+        body = super().payload(messages, stream=stream, decision=decision)
+        body["max_tokens"] = body.pop("max_completion_tokens")
+        body["reasoning"] = {"effort": "minimal", "exclude": True}
+        return body
+
+    def check(self, response):
+        if response.status_code == 402:
+            raise ProviderError("credit_required", 0, requires_user_action=True)
+        if response.status_code in (401, 403):
+            raise ProviderError("authentication_failed", 0, requires_user_action=True)
+        return super().check(response)
 
 
 class GeminiLLM(CompatibleLLM):
@@ -193,7 +276,7 @@ class GeminiLLM(CompatibleLLM):
     async def decide(self, agent, view, session):
         try:
             messages = decision_messages(agent, view)
-            async with self.gate.call(session, self.estimate(messages)) as reservation:
+            async with self.gate.call(session, self.estimate(messages), kind="decision") as reservation:
                 response = await self.client.post(self.endpoint("generateContent"), headers=self.headers(),
                                                   json=self.payload(messages, decision=True))
                 self.check(response)
@@ -265,7 +348,7 @@ class OllamaLLM(CompatibleLLM):
     async def decide(self, agent, view, session):
         epoch = session.epoch
         try:
-            async with self.gate.call(session):
+            async with self.gate.call(session, kind="decision"):
                 # A GPU queue must not make every participant judge old context.
                 view.update(session.view(view.get("reflection", 0)))
                 view["_observed_revision"] = session.revision
@@ -334,7 +417,12 @@ class OllamaLLM(CompatibleLLM):
 
 
 def make_provider(settings, gate):
-    return {"gemini": GeminiLLM, "compatible": CompatibleLLM, "ollama": OllamaLLM}[settings.llm_provider](settings, gate)
+    speech_settings = settings.model_copy(update={"ollama_fast_mode": False}) if settings.decision_provider == "jev" else settings
+    speech = {"gemini": GeminiLLM, "compatible": CompatibleLLM, "ollama": OllamaLLM, "openrouter": OpenRouterLLM}[settings.llm_provider](speech_settings, gate)
+    if settings.decision_provider == "jev":
+        from .jev import HybridLLM, JevSelector
+        return HybridLLM(speech, JevSelector(settings))
+    return speech
 
 
 class MockLLM:
@@ -346,6 +434,7 @@ class MockLLM:
         if self.settings.session_max_calls and session.calls >= self.settings.session_max_calls:
             raise BudgetExceeded()
         session.calls += 1
+        session.call_counts["decision"] += 1
         await asyncio.sleep(0)
         messages = view["recent"]
         count = view["message_count"]
@@ -377,6 +466,7 @@ class MockLLM:
         if self.settings.session_max_calls and session.calls >= self.settings.session_max_calls:
             raise BudgetExceeded()
         session.calls += 1
+        session.call_counts["speech"] += 1
         text = decision.thought
         for index in range(0, len(text), 4):
             await asyncio.sleep(self.settings.mock_chunk_delay)

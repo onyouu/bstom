@@ -1,0 +1,170 @@
+{
+  "version": "dialogue-v9",
+  "model": "gemini-3.5-flash-lite",
+  "selector": "jev-1.13.0",
+  "status": "complete",
+  "paired": [],
+  "interaction": [],
+  "autonomous": [
+    {
+      "case": "food",
+      "turns": [
+        {
+          "speaker": "mio",
+          "text": "삼겹살은 진짜 지글지글 구워질 때 소리부터 반칙이지. 기름에 김치까지 같이 구워 먹는 맛이 또 엄청나잖아.",
+          "kind": "association",
+          "reply_to": "u1",
+          "raw_characters": 59,
+          "first_text_ms": 1094,
+          "network_ms": 1250,
+          "reported_total_tokens": 1435,
+          "decision_ms": 563,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "나는 삼겹살이 제일 맛있다고 생각해.",
+            "id": "u1",
+            "timestamp": 1791850754.760015,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        },
+        {
+          "speaker": "user",
+          "text": "매일 먹는 얘기가 아니라 딱 한 끼만 고르는 상황이야."
+        },
+        {
+          "speaker": "mio",
+          "text": "아, 매일이 아니라 인생 딱 한 끼라면 얘기가 좀 달라지네. 그럼 평소에 자주 먹는 거랑은 무게감이 확 다르지 않아?",
+          "kind": "reaction",
+          "reply_to": "7edcd050-444d-4c72-8870-3136abf785a9",
+          "raw_characters": 65,
+          "first_text_ms": 1297,
+          "network_ms": 1422,
+          "reported_total_tokens": 2240,
+          "decision_ms": 281,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "매일 먹는 얘기가 아니라 딱 한 끼만 고르는 상황이야.",
+            "id": "7edcd050-444d-4c72-8870-3136abf785a9",
+            "timestamp": 1791850756.5676606,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        },
+        {
+          "speaker": "mio",
+          "text": "맞아, 평소라면 당연히 삼겹살인데 인생 마지막 한 끼라면 뭔가 더 특별하거나 아예 속 편한 걸 찾아야 하나 싶기도 하고.",
+          "kind": "reaction",
+          "reply_to": "7edcd050-444d-4c72-8870-3136abf785a9",
+          "raw_characters": 67,
+          "first_text_ms": 859,
+          "network_ms": 1078,
+          "reported_total_tokens": 2614,
+          "decision_ms": 297,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "매일 먹는 얘기가 아니라 딱 한 끼만 고르는 상황이야.",
+            "id": "7edcd050-444d-4c72-8870-3136abf785a9",
+            "timestamp": 1791850756.5676606,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        }
+      ],
+      "call_counts": {
+        "decision": 3,
+        "speech": 3
+      },
+      "retained": [
+        "7edcd050-444d-4c72-8870-3136abf785a9"
+      ]
+    },
+    {
+      "case": "library",
+      "turns": [
+        {
+          "speaker": "sol",
+          "text": "순위 공개 재밌겠다! 근데 너무 상위권만 조명되면 오히려 가기 싫어하는 애들도 생기지 않을까?",
+          "kind": "reaction",
+          "reply_to": "u1",
+          "raw_characters": 52,
+          "first_text_ms": 703,
+          "network_ms": 812,
+          "reported_total_tokens": 1523,
+          "decision_ms": 250,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "방문 횟수 순위를 공개하면 더 많이 오지 않을까? 새 돈은 못 써.",
+            "id": "u1",
+            "timestamp": 1791850759.6566036,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        },
+        {
+          "speaker": "user",
+          "text": "순위는 부담스러울 수 있겠네. 경쟁 없이 처음 오는 친구도 편하게 오도록 하자."
+        },
+        {
+          "speaker": "sol",
+          "text": "경쟁 말고 가볍게 들렀다 가는 느낌이면 좋겠지. 예를 들어 도서관 앞을 지나치기만 해도 스탬프 하나 찍어주는 식은 어때? 돈도 안 들고 부담도 없잖아.",
+          "kind": "reaction",
+          "reply_to": "96e0b723-0680-4896-ba8a-0cd550e7f691",
+          "raw_characters": 84,
+          "first_text_ms": 1140,
+          "network_ms": 1531,
+          "reported_total_tokens": 2302,
+          "decision_ms": 313,
+          "selector_succeeded": true,
+          "target": {
+            "speaker": "user",
+            "name": "나",
+            "text": "순위는 부담스러울 수 있겠네. 경쟁 없이 처음 오는 친구도 편하게 오도록 하자.",
+            "id": "96e0b723-0680-4896-ba8a-0cd550e7f691",
+            "timestamp": 1791850760.732443,
+            "interrupted": false,
+            "finished": true,
+            "kind": "reaction",
+            "reply_to": null
+          }
+        },
+        {
+          "speaker": "mio",
+          "text": "지나치기만 해도 찍어주는 건 재밌네ㅋㅋ 근데 스탬프는 누가 찍어주거나 어디에 모아? 종이 대신 다른 방법이 있나?",
+          "kind": "reaction",
+          "reply_to": null,
+          "raw_characters": 63,
+          "first_text_ms": 860,
+          "network_ms": 1110,
+          "reported_total_tokens": 2508,
+          "decision_ms": 250,
+          "selector_succeeded": true,
+          "target": null
+        }
+      ],
+      "call_counts": {
+        "decision": 3,
+        "speech": 3
+      },
+      "retained": []
+    }
+  ],
+  "max_calls": 12,
+  "total_calls": 12
+}

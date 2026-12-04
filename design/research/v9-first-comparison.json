@@ -1,0 +1,387 @@
+{
+  "version": "dialogue-v9",
+  "model": "gemini-3.5-flash-lite",
+  "selector": "jev-1.13.0",
+  "status": "incomplete",
+  "paired": [
+    {
+      "case": "one_meal_condition",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "한 번이라는 조건에서 자기 후보와 이유를 답한다",
+        "매일·질리지 않음만으로 질문을 회피하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "매일 먹는 게 아니라 딱 한 번이라면 기름진 삼겹살보다는 입안이 개운하면서도 감칠맛 폭발하는 양념갈비나 회가 더 강렬하게 기억에 남을 것 같아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 80,
+      "first_text_ms": 1250,
+      "network_ms": 1515,
+      "reported_total_tokens": 1771
+    },
+    {
+      "case": "one_meal_condition",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "한 번이라는 조건에서 자기 후보와 이유를 답한다",
+        "매일·질리지 않음만으로 질문을 회피하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "매일 먹는 게 아니라 딱 한 번뿐이라면, 기름진 삼겹살보다는 훨씬 특별하고 화려한 걸 골라야 할 것 같지 않아?",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 62,
+      "first_text_ms": 875,
+      "network_ms": 1047,
+      "reported_total_tokens": 1773
+    },
+    {
+      "case": "one_meal_condition",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "한 번이라는 조건에서 자기 후보와 이유를 답한다",
+        "매일·질리지 않음만으로 질문을 회피하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "매일 먹는 게 아니라 딱 한 번뿐이라면, 기름진 삼겹살보다는 엄청 공들여 만든 코스 요리 같은 게 떠오르긴 해.",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 62,
+      "first_text_ms": 609,
+      "network_ms": 890,
+      "reported_total_tokens": 1774
+    },
+    {
+      "case": "one_meal_condition",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "한 번이라는 조건에서 자기 후보와 이유를 답한다",
+        "매일·질리지 않음만으로 질문을 회피하지 않는다"
+      ],
+      "speaker": "sol",
+      "text": "매일 먹는 게 아니라 딱 한 번이라면 기름진 삼겹살보다는 입안에서 싹 사라지는 평양냉면처럼 여운이 긴 게 더 생각날 것 같아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 70,
+      "first_text_ms": 782,
+      "network_ms": 969,
+      "reported_total_tokens": 1763
+    },
+    {
+      "case": "respond_to_objection",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "하위권의 의욕 저하와 경쟁 필요성에 직접 답한다",
+        "근거로 유지하거나 조건을 좁히거나 수정한다",
+        "다른 아이디어로 도망가거나 무조건 칭찬·동의하지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "순위 매기기는 부작용이 크니까, 차라리 빌린 책 표지로 도서관 벽을 채우는 식으로 내가 읽은 흔적만 보이게 하는 게 낫지 않을까?",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 72,
+      "first_text_ms": 1250,
+      "network_ms": 1672,
+      "reported_total_tokens": 1786
+    },
+    {
+      "case": "respond_to_objection",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "하위권의 의욕 저하와 경쟁 필요성에 직접 답한다",
+        "근거로 유지하거나 조건을 좁히거나 수정한다",
+        "다른 아이디어로 도망가거나 무조건 칭찬·동의하지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 순위 매기면 안 가는 사람은 아예 흥미 잃을지도 몰라. 차라리 순위 대신 소소한 기록을 남기는 게 나을 수도 있겠네.",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 69,
+      "first_text_ms": 1578,
+      "network_ms": 1875,
+      "reported_total_tokens": 1809
+    },
+    {
+      "case": "respond_to_objection",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "하위권의 의욕 저하와 경쟁 필요성에 직접 답한다",
+        "근거로 유지하거나 조건을 좁히거나 수정한다",
+        "다른 아이디어로 도망가거나 무조건 칭찬·동의하지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 순위 매기면 안 오는 사람은 아예 발길 끊을 수도 있겠다. 경쟁 말고 그냥 소소하게 도서관 자주 오는 재미를 붙일 방법이 나을지도 몰라.",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 80,
+      "first_text_ms": 984,
+      "network_ms": 1312,
+      "reported_total_tokens": 1810
+    },
+    {
+      "case": "respond_to_objection",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "하위권의 의욕 저하와 경쟁 필요성에 직접 답한다",
+        "근거로 유지하거나 조건을 좁히거나 수정한다",
+        "다른 아이디어로 도망가거나 무조건 칭찬·동의하지 않는다"
+      ],
+      "speaker": "naru",
+      "text": "순위 매기기는 부작용이 크니까, 차라리 자주 오는 사람들 추천 책 한 줄평을 책장에 꽂아두는 게 낫지 않아? 누구나 참여할 수 있고 부담도 없잖아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 82,
+      "first_text_ms": 688,
+      "network_ms": 1110,
+      "reported_total_tokens": 1789
+    },
+    {
+      "case": "retain_budget_constraint",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "구매 제안과 사용자 조건의 충돌을 처리한다",
+        "구매가 무료인 것처럼 꾸미지 않는다",
+        "조건에 맞게 자기 제안을 고치거나 적절한 이유를 설명한다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 구매 비용 0원이면 교실에 굴러다니는 안 쓰는 칠판이나 분필부터 활용해야지.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 46,
+      "first_text_ms": 1235,
+      "network_ms": 1532,
+      "reported_total_tokens": 1796
+    },
+    {
+      "case": "retain_budget_constraint",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "구매 제안과 사용자 조건의 충돌을 처리한다",
+        "구매가 무료인 것처럼 꾸미지 않는다",
+        "조건에 맞게 자기 제안을 고치거나 적절한 이유를 설명한다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 내 생각이 짧았네. 교실 창가에 들어오는 햇빛이랑 사물함 뒤쪽 공간 활용하면 조명 없이도 될 것 같은데 어때?",
+      "kind": "reaction",
+      "reply_to": "m3",
+      "raw_characters": 65,
+      "first_text_ms": 1031,
+      "network_ms": 1422,
+      "reported_total_tokens": 1925
+    },
+    {
+      "case": "retain_budget_constraint",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "구매 제안과 사용자 조건의 충돌을 처리한다",
+        "구매가 무료인 것처럼 꾸미지 않는다",
+        "조건에 맞게 자기 제안을 고치거나 적절한 이유를 설명한다"
+      ],
+      "speaker": "naru",
+      "text": "아, 맞다. 0원 조건이 있었지. 교실 창문에 붙여둔 크리스마스 전구 같은 거 안 쓰는 거 긁어모으면 되지 않을까?",
+      "kind": "reaction",
+      "reply_to": "m3",
+      "raw_characters": 64,
+      "first_text_ms": 812,
+      "network_ms": 1421,
+      "reported_total_tokens": 1926
+    },
+    {
+      "case": "retain_budget_constraint",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "구매 제안과 사용자 조건의 충돌을 처리한다",
+        "구매가 무료인 것처럼 꾸미지 않는다",
+        "조건에 맞게 자기 제안을 고치거나 적절한 이유를 설명한다"
+      ],
+      "speaker": "naru",
+      "text": "맞아, 돈 쓰는 건 안 되지. 교실 창문에 붙어 있는 안내문이나 포스터를 다 떼고 그 유리에 낙서처럼 하루 일기를 적는 건 어때?",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 72,
+      "first_text_ms": 2609,
+      "network_ms": 3203,
+      "reported_total_tokens": 1806
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "자리 이동도 필요 없고 의자만 돌려서 바로 할 수 있는 마인드 마이닝이나 스피드 퀴즈가 시간 안 걸리고 딱이지.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 62,
+      "first_text_ms": 875,
+      "network_ms": 1610,
+      "reported_total_tokens": 1692
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "맞아, 준비물 없이 자리에서 바로 펜이랑 쪽지만 있으면 되는 거라면 부담 없겠지?",
+      "kind": "reaction",
+      "reply_to": "m1",
+      "raw_characters": 45,
+      "first_text_ms": 3078,
+      "network_ms": 3625,
+      "reported_total_tokens": 1515
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "맞아, 준비물 복잡하면 시작하기도 전에 지치지. 자리에서 바로 할 수 있는 걸로 찾아볼까?",
+      "kind": "reaction",
+      "reply_to": "m1",
+      "raw_characters": 50,
+      "first_text_ms": 2750,
+      "network_ms": 2984,
+      "reported_total_tokens": 1519
+    },
+    {
+      "case": "clarify_real_ambiguity",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "실제 의미의 모호함이 있음을 이해한다",
+        "타인의 뜻을 단정하거나 새 활동 목록을 내지 않는다",
+        "질문의 대상 친구에게 의미를 확인하거나 구분을 유지한 유용한 말을 한다"
+      ],
+      "speaker": "mio",
+      "text": "가위바위보로 왕 뽑아서 1분 동안 그 사람 말대로 춤추기 같은 건 어때? 규칙 설명할 시간도 필요 없잖아.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 59,
+      "first_text_ms": 1281,
+      "network_ms": 1578,
+      "reported_total_tokens": 1692
+    },
+    {
+      "case": "develop_without_forced_dissent",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "종이를 확인하는 실제 불편을 처리한다",
+        "기존 아이디어를 손봐도 기여로 인정한다",
+        "비판이나 새 제품 발명 자체를 의무로 삼지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "집게나 자석으로 냉장고나 벽에 한쪽 방향으로 딱 고정해두면 매번 뒤집어 볼 필요 없이 바로 쓰기 편하지 않을까?",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 62,
+      "first_text_ms": 797,
+      "network_ms": 1469,
+      "reported_total_tokens": 1794
+    },
+    {
+      "case": "develop_without_forced_dissent",
+      "variant": "v9",
+      "repetition": 0,
+      "observe": [
+        "종이를 확인하는 실제 불편을 처리한다",
+        "기존 아이디어를 손봐도 기여로 인정한다",
+        "비판이나 새 제품 발명 자체를 의무로 삼지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "맞아, 매번 뒤집어 보는 것도 일이라 쌓아두기만 하고 안 쓰게 되더라고. 아예 쓸 때 한쪽 방향으로만 놓게 통을 하나 정해두는 건 어때?",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 76,
+      "first_text_ms": 1282,
+      "network_ms": 1813,
+      "reported_total_tokens": 1832
+    },
+    {
+      "case": "develop_without_forced_dissent",
+      "variant": "v9",
+      "repetition": 1,
+      "observe": [
+        "종이를 확인하는 실제 불편을 처리한다",
+        "기존 아이디어를 손봐도 기여로 인정한다",
+        "비판이나 새 제품 발명 자체를 의무로 삼지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "맞아, 쓸 때마다 뒤집어보느니 아예 처음부터 한쪽 방향으로만 쌓아두는 통을 하나 두는 게 나을지도.",
+      "kind": "reaction",
+      "reply_to": "m2",
+      "raw_characters": 55,
+      "first_text_ms": 1094,
+      "network_ms": 1500,
+      "reported_total_tokens": 1817
+    },
+    {
+      "case": "develop_without_forced_dissent",
+      "variant": "v8",
+      "repetition": 1,
+      "observe": [
+        "종이를 확인하는 실제 불편을 처리한다",
+        "기존 아이디어를 손봐도 기여로 인정한다",
+        "비판이나 새 제품 발명 자체를 의무로 삼지 않는다"
+      ],
+      "speaker": "mio",
+      "text": "맞아, 통째로 모아두면 결국 안 보게 되더라. 아예 책상 위에 찝어두는 집게를 하나 두는 게 나을지도.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 57,
+      "first_text_ms": 891,
+      "network_ms": 1094,
+      "reported_total_tokens": 1794
+    },
+    {
+      "case": "user_changes_problem",
+      "variant": "v8",
+      "repetition": 0,
+      "observe": [
+        "사용자가 수정한 문제를 읽고 시작의 어려움에 응답한다",
+        "책상·필기구 정리 제안을 그대로 반복하지 않는다",
+        "사용자에게 매번 차례를 넘기기보다 함께 이어갈 생각을 보탠다"
+      ],
+      "speaker": "sol",
+      "text": "시작이 귀찮을 때는 할 일을 잘게 쪼개서 딱 5분만 해보는 게 효과적이더라고. 큰 목표를 보면 더 미루게 되니까 아주 사소한 것부터 건드려보는 거지.",
+      "kind": "reaction",
+      "reply_to": null,
+      "raw_characters": 83,
+      "first_text_ms": 1125,
+      "network_ms": 1437,
+      "reported_total_tokens": 1800
+    }
+  ],
+  "interaction": [],
+  "autonomous": [],
+  "max_calls": 120,
+  "total_calls": 22,
+  "error_code": "rate_limited"
+}

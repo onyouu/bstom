@@ -1,0 +1,136 @@
+{
+  "note": "Original files remain untouched in Downloads. Reference art is never used as the app background. Theme images are preview thumbnails only.",
+  "assets": [
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 02_38_16-1.png",
+      "target": "characters/mint.png",
+      "crop": null,
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "a451739e07582599ec692306f2bf467381d14349d6de483d0ce87af31169a267"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 02_38_22-2.png",
+      "target": "characters/purple.png",
+      "crop": null,
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "40f05483c4335258ce035cf003147b2dde31e77b4ad59d20e19c82cf49a10689"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 02_38_25-3.png",
+      "target": "characters/pink.png",
+      "crop": null,
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "a2d500c597e6144211dc7c9d203579ba3d516eafa2ef4c68ab4e9c314d0b4ab6"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 03_30_55-4.png",
+      "target": "characters/user-back.png",
+      "crop": [
+        30,
+        150,
+        350,
+        430
+      ],
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "b192893ff29cc6458fa522f26402171c40a837de2536dbe4ae0c296eda425163"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 03_30_55-4.png",
+      "target": "characters/user-front.png",
+      "crop": [
+        382,
+        108,
+        415,
+        485
+      ],
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "b192893ff29cc6458fa522f26402171c40a837de2536dbe4ae0c296eda425163"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 02_38_32-5.png",
+      "target": "furniture/round-table.png",
+      "crop": null,
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "eb49ea88de6a0a8880db4717107325a91a78ab9ec692571f84d79dbe5db7e12a"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 02_38_36-6.png",
+      "target": "furniture/wood-chair.png",
+      "crop": null,
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "40c0a6e5b5ddf66121efd686f898aa32d22e1b9dfc47e58889db01dddf109240"
+    },
+    {
+      "source": "파스텔 마스코트와 BSTOM 로고.png",
+      "target": "branding/bstom-logo.png",
+      "crop": [
+        210,
+        140,
+        1320,
+        680
+      ],
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "381f312a2a3e7d9b614277c73ee50a2f3e33f66e77178afc9439fba7ca8263aa"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 03_26_09-1.png",
+      "target": "decorations/plant.png",
+      "crop": [
+        25,
+        25,
+        210,
+        310
+      ],
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "8b66d512b8ad1cf6342c52b2864ae6e72f7a9ba8d6676e3ba682d7207e4a998a"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 03_26_09-1.png",
+      "target": "decorations/books.png",
+      "crop": [
+        603,
+        124,
+        248,
+        213
+      ],
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "8b66d512b8ad1cf6342c52b2864ae6e72f7a9ba8d6676e3ba682d7207e4a998a"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 03_26_09-1.png",
+      "target": "decorations/laptop.png",
+      "crop": [
+        565,
+        345,
+        264,
+        239
+      ],
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "8b66d512b8ad1cf6342c52b2864ae6e72f7a9ba8d6676e3ba682d7207e4a998a"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 03_26_09-1.png",
+      "target": "decorations/mug.png",
+      "crop": [
+        326,
+        617,
+        157,
+        160
+      ],
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "8b66d512b8ad1cf6342c52b2864ae6e72f7a9ba8d6676e3ba682d7207e4a998a"
+    },
+    {
+      "source": "ChatGPT 이미지 2026년 10월 13일 오후 03_26_09-1.png",
+      "target": "decorations/map.png",
+      "crop": [
+        480,
+        800,
+        350,
+        214
+      ],
+      "method": "border-connected pale background only; enclosed pixels preserved",
+      "sha256": "8b66d512b8ad1cf6342c52b2864ae6e72f7a9ba8d6676e3ba682d7207e4a998a"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "Bstom Component Library v0.4",
+  "id": "bstom-component-library-v04",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": [
+    "figma"
+  ]
+}
