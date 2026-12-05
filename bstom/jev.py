@@ -187,6 +187,31 @@ class JevSelector(CompatibleLLM):
                 [mid for mid in session.retained_message_ids if mid != retained] + [retained])[-4:]
         return plans, selected, confidence
 
+    @staticmethod
+    def share_floor(plans, selected, session):
+        """Keep JEV's pick unless it leaves a friend out of the last 3 lines or repeats a friend too much.
+
+        JEV judges each moment on its own, so the friend with the most striking voice can win
+        every other turn. A table of friends sounds right only when everyone gets heard.
+        """
+        recent = [m.speaker for m in session.messages if m.speaker != "user"][-6:]
+        latest = session.messages[-1].speaker if session.messages else None
+        others = [a.id for a in session.agents if a.id not in (selected, latest) and a.id in plans]
+        left_out = [aid for aid in others if len(recent) >= 3 and aid not in recent[-3:]]
+        if selected not in plans or not others or (not left_out and recent[-4:].count(selected) < 2):
+            return selected
+        fit = lambda aid: plans[aid].relevance + plans[aid].novelty
+        heir = min(left_out or others, key=lambda aid: (recent.count(aid), -fit(aid)))
+        picked, other = plans[selected], plans[heir]
+        # The heir takes over the turn's instruction but keeps its own reading of what to answer.
+        plans[heir] = picked.model_copy(update={"relevance": max(other.relevance, picked.relevance),
+                                                "novelty": other.novelty, "reply_to": other.reply_to or picked.reply_to,
+                                                "interest": other.interest, "interrupt": False})
+        plans[selected] = picked.model_copy(update={"desire": min(picked.desire, .49), "thought": "",
+                                                    "interrupt": False, "contribution": "auto"})
+        session.emit("decision_balanced", selected=heir, instead_of=selected)
+        return heir
+
     def fallback(self, session):
         kinds = participation_kinds(session.conversation_style, KINDS)
         latest = session.messages[-1] if session.messages else None
@@ -237,6 +262,9 @@ class JevSelector(CompatibleLLM):
                         if session.conversation_style == "focused" else None})
                     session.emit("decision_fallback", source="rules",
                                  reason="unanswered_user" if unanswered else "brainstorm_continuation", selected=chosen.id)
+                    selected = chosen.id
+                if not session.active_agent:
+                    self.share_floor(plans, selected, session)
                 return plans
         except (TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError, ProviderError):
             # Decisions can fall back to local scheduling without sending a judgment to the speech model.

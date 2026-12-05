@@ -205,9 +205,7 @@ class Session:
             if not self.requests and not self.active_agent:
                 # One local bridge after a short breath, without polling the judgment API.
                 latest = self.messages[-1] if self.messages else None
-                eligible = [a for a in self.agents if not latest or a.id != latest.speaker]
-                chosen = max(eligible or self.agents, key=lambda a: (
-                    plans[a.id].novelty + plans[a.id].relevance if a.id in plans else 0, -a.last_spoke))
+                chosen = self.bridge_speaker(plans)
                 kind = "reaction" if self.conversation_style == "focused" else "association"
                 thought = "방금 나온 아이디어의 조건을 바꾸거나 다른 것과 섞어 구체적인 새 가능성 하나를 보탠다."
                 if kind == "reaction":
@@ -222,6 +220,17 @@ class Session:
                 self.requests[chosen.id] = Request(chosen, plan, revision, epoch)
                 self.state(chosen, State.WANTS_TO_SPEAK, "agent_wants_to_speak", decision=plan.model_dump())
                 self.emit("conversation_breath", seconds=self.settings.brainstorm_pause_seconds)
+
+    def bridge_speaker(self, plans):
+        """Who carries on when nobody asked to speak: a good fit, but not the same friend every other turn."""
+        latest = self.messages[-1] if self.messages else None
+        eligible = [a for a in self.agents if not latest or a.id != latest.speaker] or self.agents
+        recent = [m.speaker for m in self.messages[-6:] if m.speaker != "user"]
+        def fit(agent):
+            plan = plans.get(agent.id)
+            # Fit is 0..1; each recent line costs 0.4, so a friend who keeps winning yields the floor.
+            return ((plan.novelty + plan.relevance) / 2 if plan else 0) - 0.4 * recent.count(agent.id)
+        return max(eligible, key=lambda a: (fit(a), -a.last_spoke))
 
     def idle_for_user(self):
         if self.awaiting_user and not self.active_agent:
