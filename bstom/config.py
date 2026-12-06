@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # 0 = no limit: a table keeps brainstorming until the user ends it (or the user sets a cap in .env.local).
     session_max_messages: int = Field(0, ge=0, le=500)
     session_max_seconds: float = Field(0, ge=0, le=3600)
+    # With no limits a table would talk forever after its tab closes. Pause it once nobody has watched
+    # for this long (0 = never); it picks up again as soon as someone opens it.
+    unwatched_pause_seconds: float = Field(60, ge=0, le=3600)
     max_speech_chars: int = Field(120, ge=30, le=2000)
     max_output_tokens: int = Field(256, ge=64, le=2048)
     # A capped line finishes its first sentence (up to max_speech_chars) instead of ending in "…".

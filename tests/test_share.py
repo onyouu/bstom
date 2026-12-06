@@ -86,3 +86,24 @@ def test_ngrok_addresses_go_through_the_same_gate(shared):
         assert guest.get("/api/config").status_code == 200
     with TestClient(app, base_url="https://evil.example.com") as stranger:
         assert stranger.get("/").status_code == 400
+
+
+def test_share_link_tables_are_marked_in_the_saved_record(shared, tmp_path):
+    import json
+    local, friend, _ = shared
+    enter(friend)
+    mine = local.post("/api/sessions", json={"topic": "내 테이블", "mode": "mock"}).json()["id"]
+    theirs = friend.post("/api/sessions", json={"topic": "친구 테이블", "mode": "mock"}, headers={"origin": TUNNEL}).json()["id"]
+    saved_mine = json.loads((tmp_path / f"{mine}.json").read_text(encoding="utf-8"))
+    saved_theirs = json.loads((tmp_path / f"{theirs}.json").read_text(encoding="utf-8"))
+    assert saved_mine["source"] == "local" and saved_mine["visitor"] is None
+    assert saved_theirs["source"] == "share" and len(saved_theirs["visitor"]) == 16
+
+
+def test_static_files_are_cached_and_compressed_but_pages_and_api_are_not(shared):
+    local, _, _ = shared
+    bundle = local.get("/static/prototype/app.js?v=test", headers={"accept-encoding": "gzip"})
+    assert "immutable" in bundle.headers["cache-control"] and bundle.headers.get("content-encoding") == "gzip"
+    assert "max-age=86400" in local.get("/static/assets/pastel/characters/mint.png").headers["cache-control"]
+    assert local.get("/").headers["cache-control"] == "no-store"
+    assert local.get("/api/config").headers["cache-control"] == "no-store"

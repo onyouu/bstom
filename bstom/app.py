@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import APP_REVISION, Settings
@@ -42,6 +43,8 @@ app = FastAPI(title="Bstom Conversation Engine", lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver", "*.trycloudflare.com",
                    "*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.app"])
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+# Compress text responses (bundle, styles, JSON); the share link goes through a slow tunnel.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 def same_origin(origin, host):
@@ -82,7 +85,13 @@ async def origin_guard(request: Request, call_next):
         return JSONResponse({"detail": "share_code_required"}, status_code=401)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Cache-Control"] = "no-store"
+    if request.url.path.startswith("/static/"):
+        # Versioned bundles (?v=) never change under the same URL; images and fonts change rarely.
+        # "private": these sit behind the share gate, so only the visitor's own browser keeps them.
+        response.headers["Cache-Control"] = ("private, max-age=31536000, immutable" if "v=" in request.url.query
+                                             else "private, max-age=86400")
+    else:
+        response.headers["Cache-Control"] = "no-store"  # pages and API answers stay fresh
     response.headers["Content-Security-Policy"] = "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' blob: data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'"
     return response
 
@@ -204,6 +213,8 @@ async def create_session(body: NewSession, request: Request):
         sessions[session.id] = session
         owners[session.id] = who
         shared_tables += who != "local"
+        if who != "local":  # saved with the record, so share-link tables stay findable after a restart
+            session.source, session.visitor = "share", who
         await session.start(wait_for_user=True)
         return session.snapshot()
 
@@ -348,6 +359,8 @@ async def websocket(websocket: WebSocket, session_id: str):
     await websocket.accept()
     queue = asyncio.Queue(maxsize=256)
     session.subscribers.add(queue)
+    if session.auto_paused:  # it only stopped because nobody was watching; a user pause stays paused
+        await session.resume()
     # Subscribe before snapshot; the UI ignores seq <= snapshot.seq.
     await websocket.send_json({"type": "snapshot", "session_id": session.id, "agent_id": None,
                                "timestamp": __import__("time").time(), "seq": session.seq, "data": session.snapshot()})

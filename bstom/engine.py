@@ -58,6 +58,10 @@ class Session:
         self.started = time.monotonic()
         self.paused_at = None
         self.end_reason = None
+        self.last_viewer = time.monotonic()
+        self.auto_paused = False  # paused because nobody was watching, not by the user
+        # Who opened the table: "local" (this PC) or "share" with the visitor's random cookie id (no name).
+        self.source, self.visitor = "local", None
         self.outcome = None
         self.outcome_task = None
         self.outcome_lock = asyncio.Lock()
@@ -90,6 +94,7 @@ class Session:
                 "theme": self.theme,
                 "conversation_style": self.conversation_style, "goal": self.goal, "goal_source": self.goal_source,
                 "drift": self.drift,
+                "source": self.source, "visitor": self.visitor,
                 "retained_message_ids": list(self.retained_message_ids),
                 "provider_wait": self.provider.gate.wait_status() if hasattr(self.provider, "gate") else None,
                 "seq": self.seq, "calls": self.calls,
@@ -210,6 +215,7 @@ class Session:
     def start_loops(self):
         if self.waiting_for_start or self.tasks:
             return
+        self.last_viewer = time.monotonic()  # the unwatched clock starts when the friends start talking
         if hasattr(self.provider, "decide_all"):
             self.tasks = [asyncio.create_task(self.decision_loop(), name=f"{self.id}:jev")]
         else:
@@ -431,6 +437,11 @@ class Session:
             if self.settings.session_max_seconds and time.monotonic() - self.started >= self.settings.session_max_seconds:
                 asyncio.create_task(self.end("time_budget"))
                 return
+            if self.subscribers:
+                self.last_viewer = time.monotonic()
+            elif self.settings.unwatched_pause_seconds and time.monotonic() - self.last_viewer >= self.settings.unwatched_pause_seconds:
+                asyncio.create_task(self.pause("no_viewer"))
+                return
             self.discard_stale()
             if self.idle_for_user():
                 continue
@@ -587,6 +598,7 @@ class Session:
             agent.pending = None
 
     async def user_message(self, text):
+        self.last_viewer = time.monotonic()  # someone typing is someone watching
         async with self.control:
             if self.status not in ("running", "paused"):
                 raise ValueError("session_ended")
@@ -671,10 +683,11 @@ class Session:
             if self.status == "running":
                 self.start_loops()
 
-    async def pause(self):
+    async def pause(self, reason=None):
         async with self.control:
             if self.status != "running":
                 return
+            self.auto_paused = reason == "no_viewer"
             self.interrupt_reason = "pause"
             self.status = "paused"
             self.paused_at = time.monotonic()
@@ -683,7 +696,7 @@ class Session:
             await self.cancel_speech("pause")
             for agent in self.agents:
                 self.state(agent, State.IDLE)
-            self.emit("session_paused")
+            self.emit("session_paused", **({"reason": reason} if reason else {}))
             self.save()
 
     async def resume(self):
@@ -696,6 +709,8 @@ class Session:
             if self.paused_at is not None:
                 self.started += time.monotonic() - self.paused_at
                 self.paused_at = None
+            self.auto_paused = False
+            self.last_viewer = time.monotonic()
             self.status = "running"
             self.autonomous_turns = 0
             self.awaiting_user = False

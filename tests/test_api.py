@@ -77,3 +77,29 @@ def test_mind_map_tree_from_links(tmp_path, monkeypatch):
         result = client.get(f'/api/sessions/{session_id}/map').json()
         assert result['topic'] == '지도' and isinstance(result['nodes'], list)
         assert client.get('/api/sessions/not-a-uuid/map').status_code == 404
+
+
+def test_unwatched_table_pauses_and_resumes_on_return(tmp_path, monkeypatch):
+    import time
+    monkeypatch.setattr(settings, 'data_dir', str(tmp_path))
+    monkeypatch.setattr(settings, 'unwatched_pause_seconds', 0.3)
+    with TestClient(app) as client:
+        session_id = client.post('/api/sessions', json={'topic':'아무도 안 보는 탁자', 'mode':'mock'}).json()['id']
+        assert client.post(f'/api/sessions/{session_id}/message', json={'text':'시작해 줘'}).status_code == 200
+        for _ in range(50):
+            if client.get(f'/api/sessions/{session_id}').json()['status'] == 'paused':
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError('table kept running with nobody watching')
+        events = [e for e in map(__import__('json').loads, (tmp_path / f'{session_id}.jsonl').read_text(encoding='utf-8').splitlines())
+                  if e['type'] == 'session_paused']
+        assert events[-1]['data'].get('reason') == 'no_viewer'
+        # Opening the table again picks the conversation back up.
+        with client.websocket_connect(f'/ws/{session_id}') as ws:
+            assert ws.receive_json()['data']['status'] == 'running'
+            # A pause the user chose is not undone by reconnecting.
+            assert client.post(f'/api/sessions/{session_id}/pause').json()['status'] == 'paused'
+        with client.websocket_connect(f'/ws/{session_id}') as ws:
+            assert ws.receive_json()['data']['status'] == 'paused'
+        client.post(f'/api/sessions/{session_id}/end')
