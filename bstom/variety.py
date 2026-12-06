@@ -9,7 +9,7 @@ import re
 
 # name: (instruction, hard character cap, weight)
 SHAPES = {
-    "quip": ("짧은 반응 한마디에 아주 작은 생각 하나. 25자 안쪽.", 45, 25),
+    "quip": ("짧은 한마디에 새 방법·이유·허점 중 하나. 25자 안쪽.", 45, 25),
     "short": ("한 문장만. 20~50자.", 75, 45),
     "two": ("짧은 두 문장. 50~90자.", 115, 30),
 }
@@ -22,11 +22,36 @@ MOVES = {
     "tease": "친구 말에 장난스럽게 태클 걸거나 웃긴 허점을 짚고, 살릴 방법도 살짝.",
     "reframe": "질문 자체를 다르게 봐. 누구에게, 언제, 왜 좋은지를 뒤집어.",
     "pick": "지금까지 나온 것 중 제일 재밌는 걸 하나 다시 꺼내 비틀어.",
+    # Judges kept reading the old wording ("don't reuse the same object/place/means") as prop churn:
+    # stamps, stickers, sticky notes replacing each other without the idea moving (v22 review of 205 reasons).
+    "branch": ("지금 안을 버리지 말고, 아직 안 다룬 측면(사람·협업·시간대·가격·경험 등) 하나를 주제나 사용자 질문에 맞게 보태. "
+               "도구·소품 이름만 바꾸는 건 새 방법이 아니야."),
 }
+
+# How far a table may wander from its topic and the user's questions.
+# moves: which moves a turn may draw; anchor_after: lines since the user spoke before a turn is
+# pulled back (0 = every turn, None = never); fit: (relevance, novelty) weights for picking a speaker.
+DRIFT = {
+    "deep": {"moves": ("build", "try", "pick", "branch"), "anchor_after": 0, "fit": (1.5, .5)},
+    "balanced": {"moves": ("build", "twist", "try", "tease", "reframe", "pick", "branch"), "anchor_after": 3, "fit": (1, 1)},
+    "wild": {"moves": tuple(MOVES), "anchor_after": None, "fit": (.7, 1.3)},
+}
+ANCHOR = {
+    "deep": ("주제와 사용자가 물은 것에 바로 붙어서 말해. 새 방향으로 틀지 말고, 지금 생각이 왜 좋은지나 "
+             "실제로 어떻게 하는지를 더 구체적으로. 작은 규칙이나 장면 묘사만 계속 늘리지는 마."),
+    "balanced": "이야기가 꽤 퍼졌어. 사용자가 물은 것이나 주제로 한 걸음 돌아와서, 지금까지 나온 생각과 이어 줘.",
+}
+
+
+def drift_fit(drift, relevance, novelty):
+    wr, wn = DRIFT.get(drift, DRIFT["balanced"])["fit"]
+    return wr * relevance + wn * novelty
+
 
 # Habits the model falls into; always steer away from them.
 TICS = ("진짜 신기해", "만만치 않", "빼놓을 수 없", "세지 않아")
 
+REPLACE = re.compile(r"(대신|말고|차라리|보단|보다는|아예 .{0,8}(하자|바꾸))")
 _END = re.compile(r"[.!?…~](?=\s|$)|[.!?…~]$")
 
 
@@ -37,11 +62,14 @@ def pick_shape(recent_shapes, rng=random):
     return rng.choices(names, weights=[SHAPES[n][2] for n in names])[0]
 
 
-def pick_move(recent_moves, message_count, rng=random):
+def pick_move(recent_moves, message_count, rng=random, drift="wild"):
+    allowed = DRIFT.get(drift, DRIFT["balanced"])["moves"]
     blocked = set(recent_moves[-3:])
     if message_count < 4:
         blocked |= {"pick", "tease"}  # nothing to pick from or tease yet
-    choices = [m for m in MOVES if m not in blocked] or list(MOVES)
+    elif drift != "wild" and "branch" in allowed and "branch" not in recent_moves[-4:]:
+        return "branch"  # one thread never runs more than a few lines before a new kind of idea comes in
+    choices = [m for m in allowed if m not in blocked] or [m for m in allowed if m not in ("pick", "tease")] or list(allowed)
     return rng.choice(choices)
 
 
@@ -68,15 +96,25 @@ def repetition_notes(recent):
         notes.append("이번엔 질문으로 끝내지 마.")
     used = [t for t in TICS if any(t in line for line in lines)]
     notes.append("쓰지 말 입버릇: " + ", ".join(used or TICS))
+    notes.append("감탄·맞장구·'딱 좋겠다' 같은 평가만으로 끝내지 마. 새 방법·이유·반론, 아니면 앞 안을 더 구체적으로 다듬는 것 중 하나는 담아.")
+    if sum(bool(REPLACE.search(line)) for line in lines[-2:]) == 2:
+        # 22.6% of v20 lines swap the previous idea out ('대신/말고/차라리'); 79/300 tables did it 3 lines running.
+        notes.append("최근 말들이 앞 안을 갈아치우기만 했어. 이번엔 '대신·말고·차라리'로 바꾸지 말고, 앞 안에서 살릴 부분을 짚어 이어서 다듬어.")
     notes.append("앞 사람 말을 그대로 받아 '○○면 △△도'로 새 후보 이름만 하나 더 대는 릴레이는 하지 마.")
     return notes
 
 
-def turn_shape(recent, recent_shapes, recent_moves, message_count, rng=random):
+def turn_shape(recent, recent_shapes, recent_moves, message_count, rng=random, drift="wild", since_user=0):
     shape = pick_shape(recent_shapes, rng)
-    move = pick_move(recent_moves, message_count, rng)
+    move = pick_move(recent_moves, message_count, rng, drift)
+    anchor_after = DRIFT.get(drift, DRIFT["balanced"])["anchor_after"]
+    anchor = ANCHOR.get(drift) if anchor_after is not None and since_user >= anchor_after else None
     return {"shape": shape, "move": move, "length": SHAPES[shape][0], "cap": SHAPES[shape][1],
-            "move_hint": MOVES[move], "avoid": repetition_notes(recent)}
+            "move_hint": MOVES[move], "anchor": anchor, "avoid": repetition_notes(recent)}
+
+
+def has_sentence_end(text, minimum=8):
+    return any(m.end() >= minimum for m in _END.finditer(text.rstrip()))
 
 
 def tidy_cut(text, minimum=8):

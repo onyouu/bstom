@@ -15,7 +15,7 @@ def config(tmp_path):
                     llm_base_url='https://openrouter.ai/api/v1', llm_model='google/gemini-3.8-flash',
                     openrouter_api_key='fake-router', gemini_api_key='fake-google',
                     llm_api_key='fake-other', jev_api_key='fake-jev', decision_provider='jev',
-                    turn_pause_seconds=0)
+                    turn_pause_seconds=0, turn_balance=False, jev_backend='typesafe')  # TypeSafe transport, not who opens
 
 
 async def transport(provider, handler):

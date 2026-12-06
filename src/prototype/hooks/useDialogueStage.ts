@@ -37,7 +37,7 @@ export function useDialogueStage(sessionId: string, messages: Message[], selecte
     const fresh = sameSession && last && previous.current.last !== last.id;
     previous.current = {sessionId, last: last?.id};
     if (!sameSession || !enabled || !visible) {setActive(undefined); return;}
-    if (fresh && (last.speaker === 'user' || selected.includes(last.speaker))) {
+    if (fresh && (last.speaker === 'user' || (selected as string[]).includes(last.speaker))) {
       setActive({sessionId, message:last});
     }
   }, [sessionId, messages, enabled, visible, selected]);

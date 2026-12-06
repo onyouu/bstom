@@ -38,7 +38,42 @@ def test_rest_ws_controls_and_history(tmp_path, monkeypatch):
             assert ws.receive_json()['data']['status'] == 'ended'
 
 
+def test_delete_moves_record_to_trash(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, 'data_dir', str(tmp_path))
+    with TestClient(app) as client:
+        session_id = client.post('/api/sessions', json={'topic':'지울 대화', 'mode':'mock'}).json()['id']
+        client.post(f'/api/sessions/{session_id}/end')
+        assert (tmp_path / f'{session_id}.json').exists()
+        assert client.delete(f'/api/sessions/{session_id}').json() == {'ok': True}
+        assert not (tmp_path / f'{session_id}.json').exists()
+        assert (tmp_path / 'trash' / f'{session_id}.json').exists()
+        assert all(row['id'] != session_id for row in client.get('/api/sessions').json())
+        assert client.get(f'/api/sessions/{session_id}').status_code == 404
+        assert client.delete('/api/sessions/not-a-uuid').status_code == 404
+        assert client.delete(f'/api/sessions/{session_id}', headers={'origin':'https://evil.example'}).status_code == 403
+
+
 def test_unknown_and_malformed_session():
     with TestClient(app) as client:
         assert client.get('/api/sessions/not-a-uuid').status_code == 404
         assert client.post('/api/sessions/missing/end').status_code == 404
+
+
+def test_mind_map_tree_from_links(tmp_path, monkeypatch):
+    from bstom.outcome import Ledger, idea_map
+    lines = [{"id": "u1", "speaker": "user", "name": "나", "text": "동네 카페 손님 늘리는 방법"},
+             {"id": "a", "speaker": "naru", "name": "민트", "text": "카페 창가에 손글씨 메뉴판을 걸어 보자"},
+             {"id": "b", "speaker": "sol", "name": "보라", "text": "손글씨 메뉴판은 좋은데 매주 바꾸는 조건으로 하자"},
+             {"id": "c", "speaker": "mio", "name": "핑크", "text": "전혀 다른 얘기인데 강아지 동반 좌석은 어때"}]
+    tree = idea_map(Ledger(lines, topic="카페"), "카페")
+    by = {n["id"]: n for n in tree["nodes"]}
+    assert tree["topic"] == "카페"
+    assert by["u1"]["parent"] == 0
+    assert by["b"]["parent"] == by["a"]["turn"] and by["b"]["relation"] in ("extend", "revise", "object")
+    assert by["c"]["parent"] in (by["u1"]["turn"], by["b"]["turn"], by["a"]["turn"])
+    monkeypatch.setattr(settings, 'data_dir', str(tmp_path))
+    with TestClient(app) as client:
+        session_id = client.post('/api/sessions', json={'topic':'지도', 'mode':'mock'}).json()['id']
+        result = client.get(f'/api/sessions/{session_id}/map').json()
+        assert result['topic'] == '지도' and isinstance(result['nodes'], list)
+        assert client.get('/api/sessions/not-a-uuid/map').status_code == 404

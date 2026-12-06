@@ -6,6 +6,8 @@ import {join} from 'node:path';
 import {buildSync} from 'esbuild';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
+import {webcrypto} from 'node:crypto';
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 function load(entry){
@@ -16,10 +18,10 @@ function load(entry){
   return module.exports;
 }
 const {fromSnapshot,applyEngineEvent,importHistory,sendUserMessage}=load('src/prototype/data/engine.ts');
-const {migrateLegacy}=load('src/prototype/data/model.ts');
+const {migrateLegacy,load:loadStore,STORAGE_KEY,dropSessions,dropProject,isBlank,unfileChats}=load('src/prototype/data/model.ts');
 const {BrainstormScene}=load('src/prototype/components/BrainstormScene.tsx');
 const {TopicPage}=load('src/prototype/pages/Pages.tsx');
-const {Header,Sidebar,RightPanel}=load('src/prototype/components/Layout.tsx');
+const {Header,Sidebar,RightPanel,ProjectPicker}=load('src/prototype/components/Layout.tsx');
 const snapshot=()=>({id:'table',topic:'식물 탐구',status:'running',mode:'mock',seq:1,
   agents:[{id:'naru',state:'LISTENING'}],messages:[]});
 const event=(type,seq,data)=>({type,session_id:'table',agent_id:'naru',seq,data});
@@ -118,4 +120,121 @@ test('navigation and tools retain accessible names without workspace toggles or 
   assert.ok(panel.includes('aria-label="메모"'));
   assert.ok(panel.includes('남긴 메모'));
   assert.ok(!panel.includes('패널 닫기'));
+});
+
+test('lines and ideas from a friend who left the roster stay in the saved record',()=>{
+  const saved={version:1,projects:[{id:'p',name:'탐구'}],project:'p',active:'s',name:'나',reduceMotion:false,
+    sessions:[{id:'s',topic:'옛 주제',project:'p',created:'',agents:['mint','lemon'],theme:'default',notes:'',step:2,
+      messages:[{id:'m1',speaker:'mint',text:'민트의 말',time:''},{id:'m2',speaker:'lemon',text:'레몬의 말',time:''}]}],
+    ideas:[{id:'i',title:'레몬의 말',text:'레몬의 말',tags:[],sessionId:'s',speaker:'lemon',messageId:'m2'}]};
+  const items={[STORAGE_KEY]:JSON.stringify(saved)},original=globalThis.localStorage;
+  globalThis.localStorage={getItem:k=>items[k]??null,setItem:(k,v)=>{items[k]=v;}};
+  try{
+    const store=loadStore();
+    assert.deepEqual(store.sessions[0].messages.map(m=>m.speaker),['mint','lemon']);
+    assert.deepEqual(store.sessions[0].agents,['mint']);
+    assert.equal(store.ideas[0].speaker,'lemon');
+    const panel=renderToStaticMarkup(React.createElement(RightPanel,{tab:'Flow',onTab:()=>{},session:store.sessions[0],ideas:store.ideas,name:'나',onSave:()=>{},onNote:()=>{}}));
+    assert.ok(panel.includes('레몬의 말')&&panel.includes('<strong>레몬</strong>'));
+  }finally{globalThis.localStorage=original;}
+});
+
+test('an archived snapshot keeps a title the user changed locally',()=>{
+  const archived={...snapshot(),status:'archived',topic:'서버에 남은 제목'};
+  const renamed={...fromSnapshot(archived),topic:'바꾼 제목',renamed:true};
+  assert.equal(fromSnapshot(archived,renamed).topic,'바꾼 제목');
+  assert.equal(fromSnapshot(archived).topic,'서버에 남은 제목');
+});
+
+test('the start screen offers three drift levels with the chosen one checked',()=>{
+  const markup=renderToStaticMarkup(React.createElement(TopicPage,{topic:'',setTopic:()=>{},onNext:()=>{},selected:['mint'],onSelected:()=>{},drift:'deep',onDrift:()=>{}}));
+  assert.ok(markup.includes('aria-label="생각 뻗기"'));
+  assert.equal((markup.match(/role="radio"/g)||[]).length,3);
+  assert.match(markup,/aria-checked="true"[^>]*>파고들기</);
+});
+
+test('the table result arrives by event, survives snapshots and leads the recap',()=>{
+  const {NotesTab,recapMarkdown}=load('src/prototype/components/IdeaKit.tsx');
+  let session=fromSnapshot(snapshot());
+  assert.equal(session.outcome,null);
+  session=applyEngineEvent(session,event('outcome_started',2,{upto_turn:3}));
+  assert.equal(session.outcomePending,true);
+  const outcome={source:'model',status:'complete',upto_turn:3,text:'이번 연결: 지도 4칸, 편지 2칸, 사진 4칸.'};
+  session=applyEngineEvent(session,event('outcome_ready',3,{outcome}));
+  assert.deepEqual([session.outcome.text,session.outcomePending],[outcome.text,false]);
+  assert.equal(fromSnapshot({...snapshot(),seq:4},session).outcome.text,outcome.text);
+  assert.match(recapMarkdown(session,[],'나'),/## 대화 결과\n\n이번 연결/);
+  assert.doesNotMatch(recapMarkdown({...session,notes:outcome.text},[],'나'),/## 대화 결과/);
+  const markup=renderToStaticMarkup(React.createElement(NotesTab,{session,ideas:[],me:'나',onNote:()=>{},notify:()=>{}}));
+  assert.ok(markup.includes('aria-label="대화 결과"')&&markup.includes('지도 4칸'));
+});
+
+test('deleting tables keeps a valid store and drops their ideas; deleting a folder moves its tables to chats',()=>{
+  const s=(id,project)=>({id,topic:id,project,created:'',agents:['mint'],theme:'default',messages:[{id:'m',speaker:'mint',text:'x',time:''}],notes:'',step:1});
+  const store={version:1,projects:[{id:'a',name:'A'},{id:'b',name:'B'}],project:'a',sessions:[s('s1','a'),s('s2','b')],active:'s1',
+    ideas:[{id:'i1',sessionId:'s1'},{id:'i2',sessionId:'s2'}],name:'나',reduceMotion:false};
+  const one=dropSessions(store,['s1']);
+  assert.deepEqual(one.sessions.map(x=>x.id),['s2']);
+  assert.equal(one.active,'s2');
+  assert.deepEqual(one.ideas.map(i=>i.id),['i2']);
+  const none=dropSessions(one,['s2']);
+  assert.equal(none.sessions.length,1);
+  assert.ok(isBlank(none.sessions[0]));
+  const folder=dropProject(store,'a');
+  assert.deepEqual(folder.projects.map(p=>p.id),['b']);
+  assert.equal(folder.project,'');
+  assert.deepEqual(folder.sessions.map(x=>[x.id,x.project]),[['s1',''],['s2','b']]);
+  assert.equal(folder.ideas.length,2);
+  assert.deepEqual(dropProject(folder,'b').projects,[]);
+});
+
+test('the sample travel folder is removed once and its tables become unfiled chats',()=>{
+  const s=(id,project)=>({id,topic:id,project,created:'',agents:['mint'],theme:'default',messages:[],notes:'',step:1});
+  const store={version:1,projects:[{id:'travel',name:'여행의 발견'},{id:'mine',name:'내 폴더'}],project:'mine',sessions:[s('t','travel'),s('m','mine')],active:'t',ideas:[],name:'나',reduceMotion:false};
+  const next=unfileChats(store);
+  assert.deepEqual(next.projects.map(p=>p.id),['mine']);
+  assert.deepEqual(next.sessions.map(x=>x.project),['','mine']);
+  assert.equal(next.project,'');
+  const later={...next,projects:[...next.projects,{id:'travel',name:'여행의 발견'}]};
+  assert.equal(unfileChats(later),later);
+});
+
+test('the sidebar lists unfiled chats apart from folders, with row menus, and hides the blank placeholder',()=>{
+  const s=(id,project,messages=1)=>({id,topic:`주제 ${id}`,project,created:'',agents:['mint'],theme:'default',messages:Array.from({length:messages},()=>({id:'m',speaker:'mint',text:'x',time:''})),notes:'',step:1});
+  const store={projects:[{id:'a',name:'폴더 A'}],project:'',sessions:[s('s1',''),s('blank','',0),s('s2','a'),s('lost','gone')],active:'s1',ideas:[],name:'나'};
+  const noop=()=>{};
+  const markup=renderToStaticMarkup(React.createElement(Sidebar,{store,onProject:noop,onNewProject:noop,onNewBrainstorm:noop,onSession:noop,
+    onNewInProject:noop,onRenameProject:noop,onDeleteProject:noop,onRenameSession:noop,onMoveSession:noop,onDeleteSession:noop}));
+  const chats=markup.slice(markup.indexOf('id="chat-list"'));
+  assert.ok(chats.includes('주제 s1') && chats.includes('주제 lost'));
+  assert.ok(!markup.includes('주제 blank'));
+  assert.ok(!chats.includes('주제 s2'));
+  assert.ok(markup.includes('aria-label="폴더 A 프로젝트 메뉴"'));
+  assert.ok(markup.includes('aria-label="주제 s1 대화 메뉴"'));
+  assert.match(markup,/aria-expanded="false"[^>]*aria-controls="folder-a"/);
+});
+
+test('the project picker names the chosen folder or "no project", and chats can be dragged when moving is wired',()=>{
+  const noop=()=>{};
+  const none=renderToStaticMarkup(React.createElement(ProjectPicker,{projects:[{id:'a',name:'폴더 A'}],value:'',onChange:noop}));
+  assert.ok(none.includes('프로젝트 없음') && none.includes('aria-haspopup="menu"'));
+  const chosen=renderToStaticMarkup(React.createElement(ProjectPicker,{projects:[{id:'a',name:'폴더 A'}],value:'a',onChange:noop}));
+  assert.ok(chosen.includes('폴더 A') && chosen.includes('has-project'));
+  const store={projects:[{id:'a',name:'폴더 A'}],project:'',sessions:[{id:'s',topic:'끌 대화',project:'',created:'',agents:['mint'],theme:'default',messages:[{id:'m',speaker:'mint',text:'x',time:''}],notes:'',step:1}],active:'s',ideas:[],name:'나'};
+  const base={store,onProject:noop,onNewProject:noop,onNewBrainstorm:noop,onSession:noop};
+  assert.ok(renderToStaticMarkup(React.createElement(Sidebar,{...base,onDropSession:noop})).includes('draggable="true"'));
+  assert.ok(!renderToStaticMarkup(React.createElement(Sidebar,base)).includes('draggable="true"'));
+});
+
+test('the mind map keeps a straight run of replies in one column and indents only real forks',()=>{
+  const {childrenOf}=load('src/prototype/components/MindMap.tsx');
+  const n=(turn,parent,speaker='naru')=>({turn,id:`m${turn}`,speaker,name:'',text:`줄 ${turn}`,parent,relation:parent?'extend':null,changes:false,replies:0});
+  const kids=childrenOf([n(1,0,'user'),n(2,1),n(3,2),n(4,2),n(5,1)]);
+  assert.deepEqual(kids.get(0).map(x=>x.turn),[1]);
+  assert.deepEqual(kids.get(1).map(x=>x.turn),[2,5]);
+  assert.deepEqual(kids.get(2).map(x=>x.turn),[3,4]);
+  const {RightPanel:Panel}=load('src/prototype/components/Layout.tsx');
+  const markup=renderToStaticMarkup(React.createElement(Panel,{tab:'Map',onTab:()=>{},session:{id:'s',messages:[],notes:''},ideas:[],name:'나',onSave:()=>{},onNote:()=>{}}));
+  assert.ok(markup.includes('aria-label="지도"'));
+  assert.ok(markup.includes('아이디어가 이어지는 모양'));
 });

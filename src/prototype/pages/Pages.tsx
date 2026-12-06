@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Check,
@@ -12,6 +12,8 @@ import {
   ChevronRight,
   Star,
   Info,
+  PencilLine,
+  FolderInput,
 } from "lucide-react";
 import {
   agents,
@@ -22,9 +24,13 @@ import {
   type Idea,
   type Session,
   MAX_FRIENDS,
+  DRIFTS,
+  isBlank,
+  type Drift,
 } from "../data/model";
 import { Agent } from "../components/BrainstormScene";
 import { Button, Card, Modal } from "../components/ui";
+import { RowMenu } from "../components/Layout";
 import {InputField} from '../components/InputField';
 import { IdeaItem, IdeaQuickAdd, sortIdeas, type IdeaActions } from "../components/IdeaKit";
 export function PageHeading({
@@ -50,6 +56,9 @@ export function TopicPage({
   onSelected,
   busy=false,
   onFriends,
+  drift='balanced',
+  onDrift,
+  projectSlot,
 }: {
   topic: string;
   setTopic: (s: string) => void;
@@ -58,6 +67,10 @@ export function TopicPage({
   onSelected:(ids:AgentId[])=>void;
   busy?:boolean;
   onFriends?:(id?:AgentId)=>void;
+  drift?:Drift;
+  onDrift?:(d:Drift)=>void;
+  /** The "where does this table go" picker, shown with the other start options. */
+  projectSlot?:ReactNode;
 }) {
   const full=selected.length>=MAX_FRIENDS;
   return (
@@ -73,6 +86,10 @@ export function TopicPage({
             <Agent id={agent.id}/>{on&&<span className="participant-check"><Check size={9}/></span>}
           </button>;})}
           {onFriends&&<button type="button" className="participant-info icon-action" onClick={()=>onFriends(selected[0])} aria-label="친구 소개" title="친구 소개"><Info size={17}/></button>}
+          {onDrift&&<div className="drift-picker" role="radiogroup" aria-label="생각 뻗기">
+            {DRIFTS.map(d=><button type="button" role="radio" key={d.id} aria-checked={drift===d.id} title={d.caption} disabled={busy} onClick={()=>onDrift(d.id)}>{d.name}</button>)}
+          </div>}
+          {projectSlot}
         </div>
       </InputField>
     </div>
@@ -227,9 +244,15 @@ export function IdeasPage({
 export function HistoryPage({
   store,
   onSession,
+  onRename,
+  onMove,
+  onDelete,
 }: {
   store: Store;
   onSession: (id: string) => void;
+  onRename?: (id: string) => void;
+  onMove?: (id: string) => void;
+  onDelete?: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
   return (
@@ -250,11 +273,11 @@ export function HistoryPage({
       </div>
       <div className="history-list">
         {store.sessions
-          .filter((s) => s.topic.includes(search))
+          .filter((s) => !isBlank(s) && s.topic.includes(search))
           .map((s) => (
+            <div className="history-item" key={s.id}>
             <button
               className="history-card"
-              key={s.id}
               onClick={() => onSession(s.id)}
             >
               <span className="history-icon">
@@ -275,9 +298,15 @@ export function HistoryPage({
               </span>
               <ChevronRight size={20} />
             </button>
+            {(onRename || onDelete) && <RowMenu label={`${s.topic} 대화 메뉴`} items={[
+              ...(onRename ? [{ label: "이름 바꾸기", icon: <PencilLine size={15} />, onSelect: () => onRename(s.id) }] : []),
+              ...(onMove && store.projects.length > 1 ? [{ label: "다른 프로젝트로 옮기기", icon: <FolderInput size={15} />, onSelect: () => onMove(s.id) }] : []),
+              ...(onDelete ? [{ label: "대화 삭제", icon: <Trash2 size={15} />, danger: true, onSelect: () => onDelete(s.id) }] : []),
+            ]} />}
+            </div>
           ))}
       </div>
-      {!store.sessions.some((s) => s.topic.includes(search)) && (
+      {!store.sessions.some((s) => !isBlank(s) && s.topic.includes(search)) && (
         <p className="empty">검색 결과가 없어요.</p>
       )}
     </div>

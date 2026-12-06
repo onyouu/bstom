@@ -10,6 +10,8 @@ import {
   MessageCircle,
   Square,
   PencilLine,
+  Folder,
+  ChevronRight,
 } from "lucide-react";
 import {
   load,
@@ -22,10 +24,15 @@ import {
   type AgentId,
   type Message,
   type Idea,
+  type Drift,
   ideaTitle,
+  speakerName,
+  isBlank,
+  dropSessions,
+  dropProject,
 } from "./data/model";
 import type { IdeaActions } from "./components/IdeaKit";
-import { Header, Sidebar, RightPanel, useRemembered } from "./components/Layout";
+import { Header, Sidebar, RightPanel, ProjectPicker, useRemembered } from "./components/Layout";
 import { BrainstormScene } from "./components/BrainstormScene";
 import { MessageComposer } from "./components/MessageComposer";
 import { FriendsOverlay } from "./components/FriendsOverlay";
@@ -65,6 +72,7 @@ function App() {
     [topic, setTopic] = useState(""),
     [selected, setSelected] = useState<AgentId[]>(["mint", "purple", "pink"]),
     [theme, setTheme] = useState("default"),
+    [drift, setDrift] = useState<Drift>(()=>{try{const v=localStorage.getItem('bstom.drift');return v==='deep'||v==='wild'?v:'balanced';}catch{return 'balanced';}}),
     [previewPaused, setPreviewPaused] = useState(false),
     [config, setConfig] = useState<EngineConfig>(),
     [busy, setBusy] = useState(false),
@@ -74,7 +82,11 @@ function App() {
     [topicDraft, setTopicDraft] = useState(''),
     [projectName, setProjectName] = useState(""),
     [jump, setJump] = useState<{id:string;nonce:number}>(),
-    [friends, setFriends] = useState<{initial?:AgentId}|null>(null);
+    /** Where a project made from a picker goes: the next table ('start') or the open table ('session'). */
+    [newProjectFor, setNewProjectFor] = useState<'start'|'session'|null>(null),
+    [friends, setFriends] = useState<{initial?:AgentId}|null>(null),
+    [manage, setManage] = useState<{kind:"renameProject"|"deleteProject"|"renameSession"|"moveSession"|"deleteSession";id:string}|null>(null),
+    [manageDraft, setManageDraft] = useState("");
   const session =
     store.sessions.find((s) => s.id === store.active) || store.sessions[0];
   const hasTable=route==='brainstorm'&&!!session.engine;
@@ -130,7 +142,7 @@ function App() {
       })),
     [],
   );
-  async function newBrainstorm(){
+  async function newBrainstorm(project=''){
     if(pending.current)return;
     pending.current=true;setBusy(true);
     try{
@@ -138,7 +150,7 @@ function App() {
         const snapshot=await request<Snapshot>(`/api/sessions/${session.engine.id}/pause`,{});
         onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot});
       }
-      setTopic('');setTheme('default');setSelected(['mint','purple','pink']);location.hash='topic';
+      setTopic('');setTheme('default');setSelected(['mint','purple','pink']);setStore(old=>({...old,project}));location.hash='topic';
     }catch(error){notify(errorText(error));}
     finally{pending.current=false;setBusy(false);}
   }
@@ -147,7 +159,7 @@ function App() {
       try{const snapshot=await request<Snapshot>(`/api/sessions/${session.engine.id}/pause`,{});onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot});}catch(error){notify(errorText(error));return;}
     }
     const s = store.sessions.find((s) => s.id === id);
-    if (s) setStore((old) => ({ ...old, active: id, project: s.project }));
+    if (s) setStore((old) => ({ ...old, active: id }));
     location.hash = "brainstorm";
     setPreviewPaused(false);
   }
@@ -165,7 +177,7 @@ function App() {
     notify("아이디어로 담았어요.");
   }
   function quote(m: Message){
-    const who=m.speaker==='user'?store.name:agents.find(a=>a.id===m.speaker)?.name||'';
+    const who=speakerName(m.speaker,store.name);
     updateSession(s=>({...s,notes:(s.notes.trim()?s.notes.replace(/\s*$/,'\n\n'):'')+`> ${m.text.replace(/\s+/g,' ')} — ${who}\n`}));
     notify("메모에 인용했어요.");
   }
@@ -184,19 +196,21 @@ function App() {
     onDelete:id=>{setStore(old=>({...old,ideas:old.ideas.filter(i=>i.id!==id)}));notify("아이디어를 삭제했어요.");},
     onJump:jumpToIdea,
   });
-  async function createTable(title:string,project:string,ids:AgentId[],space:string){
+  useEffect(()=>{try{localStorage.setItem('bstom.drift',drift);}catch{}},[drift]);
+  async function createTable(title:string,project:string,ids:AgentId[],space:string,spread:Drift=drift){
     const available=config||await request<EngineConfig>('/api/config');
     if(available.default_mode==='compatible'&&!available.live_available)throw new EngineError('api_key_not_configured');
-    const snapshot=await request<Snapshot>('/api/sessions',{topic:title,mode:available.default_mode,agent_ids:ids.map(id=>SERVER_AGENT[id]),theme:'mint',replace_active:true});
+    const snapshot=await request<Snapshot>('/api/sessions',{topic:title,mode:available.default_mode,agent_ids:ids.map(id=>SERVER_AGENT[id]),theme:'mint',replace_active:true,drift:spread});
     const s={...fromSnapshot(snapshot,undefined,project),theme:space};
-    setStore(old=>({...old,sessions:[s,...old.sessions.map(previous=>previous.engine&&['running','paused'].includes(previous.engine.status)?{...previous,engine:{...previous.engine,status:'ended'}}:previous)],active:s.id}));
+    setStore(old=>({...old,sessions:[s,...old.sessions.filter(previous=>!isBlank(previous)).map(previous=>previous.engine&&['running','paused'].includes(previous.engine.status)?{...previous,engine:{...previous.engine,status:'ended'}}:previous)],active:s.id}));
     setPreviewPaused(false);return s;
   }
   async function start(){
     if(pending.current)return;
     pending.current=true;setBusy(true);
     try{
-      const table=await createTable(topic.trim(),store.project,selected,theme);
+      const table=await createTable(topic.trim(),store.projects.some(p=>p.id===store.project)?store.project:'',selected,theme);
+      setStore(old=>({...old,project:''}));
       await sendUserMessage(table.engine!.id,topic.trim(),
         snapshot=>onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot}),
         ()=>notify('대화 기록에 다시 연결하고 있어요.'));
@@ -209,7 +223,7 @@ function App() {
     pending.current=true;setBusy(true);
     try{
       let current=session;
-      if(!current.engine||['archived','ended'].includes(current.engine.status)){current=await createTable(session.topic,session.project,session.agents,session.theme);if(session.engine)notify('지난 대화는 기록에 두고, 같은 주제로 새 테이블을 열었어요.');}
+      if(!current.engine||['archived','ended'].includes(current.engine.status)){current=await createTable(session.topic,session.project,session.agents,session.theme,session.drift);if(session.engine)notify('지난 대화는 기록에 두고, 같은 주제로 새 테이블을 열었어요.');}
       await sendUserMessage(current.engine!.id,text,
         snapshot=>onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot}),
         ()=>notify('메시지는 전달됐어요. 대화 기록을 다시 연결하고 있어요.'));
@@ -234,11 +248,75 @@ function App() {
       if(session.engine&&['running','paused'].includes(session.engine.status)){
         const snapshot=await request<Snapshot>(`/api/sessions/${session.engine.id}`,{topic:topicDraft.trim()},'PATCH');
         onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot});
-      }else if(session.engine){await createTable(topicDraft.trim(),session.project,session.agents,session.theme);}
-      else updateSession(s=>({...s,topic:topicDraft.trim()}));
-      setModal(null);notify('주제를 수정했어요. 이전 대화와 메모도 보관돼요.');
+      }
+      // A closed table only gets a new title here; starting a table would end whatever runs in another tab.
+      else updateSession(s=>({...s,topic:topicDraft.trim(),renamed:true}));
+      setModal(null);notify('주제를 수정했어요.');
     }catch(error){notify(errorText(error));}
     finally{pending.current=false;setBusy(false);}
+  }
+  const openManage=(kind:NonNullable<typeof manage>['kind'],id:string)=>{
+    setManageDraft(kind==='renameProject'?store.projects.find(p=>p.id===id)?.name||'':kind==='renameSession'?store.sessions.find(s=>s.id===id)?.topic||'':kind==='moveSession'?store.projects.find(p=>p.id!==store.sessions.find(s=>s.id===id)?.project)?.id||'':'');
+    setManage({kind,id});
+  };
+  /** Server copies move to data/trash/; a table the server no longer knows is removed locally only. */
+  async function forgetOnServer(s:Session){
+    if(!s.engine)return;
+    try{await request(`/api/sessions/${s.engine.id}`,undefined,'DELETE');}
+    catch(error){if(!(error instanceof EngineError&&error.code==='session_not_found'))throw error;}
+  }
+  async function removeSessions(targets:Session[],after:(old:Store,done:string[])=>Store,message:string){
+    if(pending.current)return;
+    pending.current=true;setBusy(true);
+    const done:string[]=[];
+    try{
+      for(const s of targets){await forgetOnServer(s);done.push(s.id);}
+      setStore(old=>after(old,done));
+      if(done.includes(session.id))location.hash='topic';
+      setManage(null);notify(message);
+    }catch(error){
+      if(done.length)setStore(old=>dropSessions(old,done));
+      notify(errorText(error));
+    }
+    finally{pending.current=false;setBusy(false);}
+  }
+  async function renameSession(id:string,title:string){
+    const target=store.sessions.find(s=>s.id===id);
+    if(!target||!title.trim()||pending.current)return;
+    pending.current=true;setBusy(true);
+    try{
+      if(target.engine&&['running','paused'].includes(target.engine.status)){
+        const snapshot=await request<Snapshot>(`/api/sessions/${target.engine.id}`,{topic:title.trim()},'PATCH');
+        onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot});
+      }
+      else setStore(old=>({...old,sessions:old.sessions.map(s=>s.id===id?{...s,topic:title.trim(),renamed:true}:s)}));
+      setManage(null);notify('대화 이름을 바꿨어요.');
+    }catch(error){notify(errorText(error));}
+    finally{pending.current=false;setBusy(false);}
+  }
+  function moveSession(id:string,project:string){
+    const name=store.projects.find(p=>p.id===project)?.name;
+    if(project&&!name)return;
+    setStore(old=>({...old,sessions:old.sessions.map(s=>s.id===id?{...s,project}:s)}));
+    setManage(null);notify(name?`‘${name}’ 프로젝트로 옮겼어요.`:'채팅 목록으로 뺐어요.');
+  }
+  function submitManage(){
+    if(!manage)return;
+    const {kind,id}=manage,draft=manageDraft.trim();
+    if(kind==='renameProject'){
+      if(!draft)return;
+      setStore(old=>({...old,projects:old.projects.map(p=>p.id===id?{...p,name:draft}:p)}));
+      setManage(null);notify('프로젝트 이름을 바꿨어요.');
+    }else if(kind==='renameSession')void renameSession(id,draft);
+    else if(kind==='moveSession')moveSession(id,draft);
+    else if(kind==='deleteSession'){
+      const target=store.sessions.find(s=>s.id===id);
+      if(target)void removeSessions([target],(old,done)=>dropSessions(old,done),'대화를 삭제했어요.');
+    }else if(kind==='deleteProject'){
+      const moved=store.sessions.some(s=>s.project===id&&!isBlank(s));
+      setStore(old=>dropProject(old,id));
+      setManage(null);notify(moved?'프로젝트를 삭제했어요. 안의 대화는 채팅 목록으로 옮겼어요.':'프로젝트를 삭제했어요.');
+    }
   }
   const thinking=session.engine?.agents.filter(a=>a.typing||a.state==='THINKING').map(a=>agents.find(v=>v.id===a.id)?.name).join(', ');
   const statusText=connection==='connecting'?'연결 중':session.engine?.status==='archived'?'보관됨':session.engine?.status==='ended'?'종료됨':paused?'일시정지':session.engine?.waitingForStart?'준비됨':thinking?`${thinking} 입력 중`:'대화 중';
@@ -259,9 +337,16 @@ function App() {
           onNewBrainstorm={()=>void newBrainstorm()}
           onProject={(id) => setStore((old) => ({ ...old, project: id }))}
           onNewProject={() => {
-            setModal("project");
+            setNewProjectFor(null);setModal("project");
           }}
           onSession={chooseSession}
+          onRenameProject={id=>openManage('renameProject',id)}
+          onDeleteProject={id=>openManage('deleteProject',id)}
+          onNewInProject={id=>void newBrainstorm(id)}
+          onRenameSession={id=>openManage('renameSession',id)}
+          onMoveSession={id=>openManage('moveSession',id)}
+          onDeleteSession={id=>openManage('deleteSession',id)}
+          onDropSession={(id,project)=>{if(store.sessions.find(s=>s.id===id)?.project!==project)moveSession(id,project);}}
         />
         <main id="main" className="main-content">
           {hasTable ? (
@@ -269,6 +354,7 @@ function App() {
               <section className="topic-banner">
                 <div>
                   <h1>{session.topic}</h1>
+                  {session.goal && session.goal !== session.topic ? <p className="goal-line" title="세 친구가 함께 보는 목표예요. 말을 걸면 목표가 바뀔 수 있어요."><span>목표</span>{session.goal}</p> : null}
                 </div>
                 <Button
                   className="button ghost"
@@ -285,6 +371,8 @@ function App() {
                     <span className="status-dot" aria-hidden="true" />
                     <span className={statusKind==='thinking'||statusKind==='closed'||statusKind==='paused'?'live-text':'sr-only'}>{statusText}</span>
                   </span>
+                  <ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===session.project)?session.project:''} label="이 대화의 프로젝트"
+                    onChange={id=>{if(id!==session.project)moveSession(session.id,id);}} onNewProject={()=>{setNewProjectFor('session');setModal('project');}} />
                 </div>
                 <a
                   href="#themes"
@@ -305,7 +393,7 @@ function App() {
                 paused={paused || !visible}
                 motionOff={motionOff}
                 performanceKey={stage.activeMessage?.id}
-                onRead={()=>{setTab('Flow');document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
+                onRead={(id)=>{setTab('Flow');if(id)setJump({id,nonce:Date.now()});document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
               />
               {session.engine&&['running','paused'].includes(session.engine.status)&&<div className="scene-bottom">
                 <Button
@@ -333,6 +421,8 @@ function App() {
               </a>}
               {showTopic && (
                 <TopicPage
+                  projectSlot={<ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===store.project)?store.project:''} label="저장할 프로젝트"
+                    onChange={id=>setStore(old=>({...old,project:id}))} onNewProject={()=>{setNewProjectFor('start');setModal('project');}} />}
                   topic={topic}
                   setTopic={setTopic}
                   selected={selected}
@@ -340,6 +430,8 @@ function App() {
                   busy={busy}
                   onNext={()=>void start()}
                   onFriends={(id)=>setFriends({initial:id})}
+                  drift={drift}
+                  onDrift={setDrift}
                 />
               )}
               {route === "agents" && (
@@ -371,7 +463,7 @@ function App() {
                 />
               )}
               {route === "history" && (
-                <HistoryPage store={store} onSession={chooseSession} />
+                <HistoryPage store={store} onSession={chooseSession} onRename={id=>openManage("renameSession",id)} onMove={id=>openManage("moveSession",id)} onDelete={id=>openManage("deleteSession",id)} />
               )}
               {route === "profile" && (
                 <ProfilePage
@@ -403,6 +495,7 @@ function App() {
             activeMessageId={stage.activeMessage?.id}
             jump={jump}
             onFriend={(id)=>setFriends({initial:id})}
+            onJumpTo={(id)=>{setTab('Flow');setJump({id,nonce:Date.now()});}}
           />
         )}
       </div>
@@ -429,6 +522,62 @@ function App() {
           <Button variant="primary">수정 내용 저장</Button>
         </form>
       </Modal>}
+      {manage && (()=>{
+        const project=store.projects.find(p=>p.id===manage.id),target=store.sessions.find(s=>s.id===manage.id);
+        const close=()=>setManage(null);
+        const submit=(e:React.FormEvent)=>{e.preventDefault();submitManage();};
+        if(manage.kind==='renameProject'||manage.kind==='renameSession'){
+          const isProject=manage.kind==='renameProject';
+          return <Modal title={isProject?'프로젝트 이름 바꾸기':'대화 이름 바꾸기'} onClose={close}>
+            <form onSubmit={submit}>
+              <label htmlFor="manage-name">{isProject?'프로젝트 이름':'대화 이름'}</label>
+              <input id="manage-name" autoFocus required maxLength={isProject?40:120} value={manageDraft} onChange={e=>setManageDraft(e.target.value)} />
+              <Button variant="primary" disabled={busy}>저장</Button>
+            </form>
+          </Modal>;
+        }
+        if(manage.kind==='moveSession')return <Modal title={target?.project?'프로젝트 옮기기':'프로젝트에 넣기'} onClose={close}>
+          <p className="modal-lead"><strong>{target?.topic}</strong> 대화를 둘 곳을 고르세요.</p>
+          <div className="move-list" role="list">
+            {target?.project&&<button type="button" role="listitem" className="move-option" onClick={()=>moveSession(manage.id,'')}>
+              <MessageCircle size={17} /><span>프로젝트에서 빼기 (채팅 목록)</span><ChevronRight size={15} />
+            </button>}
+            {store.projects.filter(p=>p.id!==target?.project).map(p=>(
+              <button key={p.id} type="button" role="listitem" className="move-option" onClick={()=>moveSession(manage.id,p.id)}>
+                <Folder size={17} className={`color-${store.projects.indexOf(p)%3}`} /><span>{p.name}</span><ChevronRight size={15} />
+              </button>
+            ))}
+          </div>
+        </Modal>;
+        if(manage.kind==='deleteProject'){
+          const inside=store.sessions.filter(s=>s.project===manage.id&&!isBlank(s)).length;
+          return <Modal title="프로젝트 삭제" onClose={close}>
+            <form onSubmit={submit} className="confirm-form">
+              <p><strong>{project?.name}</strong> 프로젝트를 삭제할까요?</p>
+              <p className="confirm-note">{inside?`안의 대화 ${inside}개는 지우지 않고 채팅 목록으로 옮겨요.`:'비어 있는 프로젝트예요.'}</p>
+              <div className="confirm-actions">
+                <Button type="button" variant="ghost" onClick={close}>취소</Button>
+                <Button variant="primary" className="danger" autoFocus>삭제</Button>
+              </div>
+            </form>
+          </Modal>;
+        }
+        const sessionsInside=target?[target]:[];
+        const ideaCount=store.ideas.filter(i=>sessionsInside.some(s=>s.id===i.sessionId)).length;
+        return <Modal title="대화 삭제" onClose={close}>
+          <form onSubmit={submit} className="confirm-form">
+            <p>
+              <strong>{target?.topic}</strong> 대화를 삭제할까요?
+              {ideaCount>0&&<> 여기서 담은 아이디어 {ideaCount}개도 함께 지워져요.</>}
+            </p>
+            <p className="confirm-note">기록 파일은 지우지 않고 이 PC의 data/trash 폴더에 보관해요.</p>
+            <div className="confirm-actions">
+              <Button type="button" variant="ghost" onClick={close}>취소</Button>
+              <Button variant="primary" className="danger" disabled={busy} autoFocus>삭제</Button>
+            </div>
+          </form>
+        </Modal>;
+      })()}
       {modal === "project" && (
         <Modal title="새 프로젝트 만들기" onClose={() => setModal(null)}>
           <form
@@ -436,14 +585,16 @@ function App() {
               e.preventDefault();
               if (!projectName.trim()) return;
               const id = uid();
+              const name = projectName.trim(), target = newProjectFor === 'session' ? session.id : null;
               setStore((old) => ({
                 ...old,
-                projects: [...old.projects, { id, name: projectName.trim() }],
-                project: id,
+                projects: [...old.projects, { id, name }],
+                project: newProjectFor === 'start' ? id : old.project,
+                sessions: target ? old.sessions.map(s => s.id === target ? { ...s, project: id } : s) : old.sessions,
               }));
               setProjectName("");
-              setModal(null);
-              notify("새 프로젝트를 만들었어요.");
+              setModal(null);setNewProjectFor(null);
+              notify(target ? `‘${name}’ 프로젝트를 만들고 이 대화를 넣었어요.` : "새 프로젝트를 만들었어요.");
             }}
           >
             <label htmlFor="project-name">프로젝트 이름</label>

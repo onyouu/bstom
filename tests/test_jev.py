@@ -12,6 +12,7 @@ from bstom.models import Decision
 
 
 def settings(tmp_path, **kwargs):
+    kwargs.setdefault("jev_backend", "typesafe")  # these tests check the TypeSafe transport itself
     return Settings(_env_file=None, data_dir=str(tmp_path), decision_provider="jev",
                     jev_api_key="jev-test-secret", gemini_api_key="speech-test-secret", **kwargs)
 
@@ -37,7 +38,7 @@ async def transport(provider, handler):
 
 @pytest.mark.asyncio
 async def test_batch_one_jev_call_and_one_speech_call_with_separate_keys(tmp_path):
-    cfg = settings(tmp_path)
+    cfg = settings(tmp_path, turn_balance=False)  # checks one call each and separate keys, not who opens
     provider = make_provider(cfg, CallGate(cfg))
     assert isinstance(provider, HybridLLM)
     seen = []

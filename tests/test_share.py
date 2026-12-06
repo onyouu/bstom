@@ -1,0 +1,88 @@
+import pytest
+from fastapi.testclient import TestClient
+
+import bstom.app as appmod
+from bstom.app import app, settings
+
+TUNNEL = "https://demo-share.trycloudflare.com"
+
+
+@pytest.fixture
+def shared(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "data_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "share_code", "fake-share-code")
+    monkeypatch.setattr(settings, "share_max_tables", 2)
+    monkeypatch.setattr(appmod, "shared_tables", 0)
+    (tmp_path / "00000000-0000-0000-0000-000000000001.json").write_text(
+        '{"id":"00000000-0000-0000-0000-000000000001","topic":"내 비밀 주제","mode":"mock","messages":[]}', encoding="utf-8")
+    with TestClient(app) as local, TestClient(app, base_url=TUNNEL) as friend, TestClient(app, base_url=TUNNEL) as other:
+        yield local, friend, other
+
+
+def enter(client, code="fake-share-code"):
+    return client.post("/share", data={"code": code}, headers={"origin": TUNNEL}, follow_redirects=False)
+
+
+def test_tunnel_visitors_need_the_code(shared):
+    _, friend, _ = shared
+    assert friend.get("/", follow_redirects=False).headers["location"] == "/share"
+    assert friend.get("/api/config").status_code == 401
+    assert enter(friend, "wrong").status_code == 403
+    assert enter(friend).status_code == 303
+    assert friend.get("/").status_code == 200
+    assert friend.get("/api/config").status_code == 200
+
+
+def test_tunnel_is_closed_without_a_share_code(shared, monkeypatch):
+    _, friend, _ = shared
+    monkeypatch.setattr(settings, "share_code", "")
+    assert friend.get("/").status_code == 403
+    assert enter(friend).status_code == 403
+
+
+def test_friends_see_only_their_own_tables(shared):
+    local, friend, other = shared
+    enter(friend), enter(other)
+    mine = local.post("/api/sessions", json={"topic": "내 테이블", "mode": "mock", "replace_active": True}).json()["id"]
+    theirs = friend.post("/api/sessions", json={"topic": "친구 테이블", "mode": "mock", "replace_active": True},
+                         headers={"origin": TUNNEL}).json()["id"]
+    # A friend replacing their table leaves this PC's table running, and the reverse.
+    assert local.get(f"/api/sessions/{mine}").json()["status"] != "ended"
+    assert [row["id"] for row in friend.get("/api/sessions").json()] == [theirs]
+    assert {row["topic"] for row in local.get("/api/sessions").json()} >= {"내 테이블", "친구 테이블", "내 비밀 주제"}
+    assert friend.get(f"/api/sessions/{mine}").status_code == 404
+    assert friend.get("/api/sessions/00000000-0000-0000-0000-000000000001").status_code == 404
+    assert other.post(f"/api/sessions/{theirs}/end", headers={"origin": TUNNEL}).status_code == 404
+    assert other.get("/api/sessions").json() == []
+
+
+def test_shared_table_count_is_capped(shared):
+    _, friend, _ = shared
+    enter(friend)
+    for expected in (201, 201, 429):
+        assert friend.post("/api/sessions", json={"topic": "주제", "mode": "mock"}, headers={"origin": TUNNEL}).status_code == expected
+
+
+def test_many_friends_can_hold_tables_at_once(shared, monkeypatch):
+    # The UI always replaces the caller's own table, so friends never hit the old 4-table cap together.
+    monkeypatch.setattr(settings, "share_max_tables", 50)
+    ids = []
+    for _ in range(6):
+        with TestClient(app, base_url=TUNNEL) as guest:
+            enter(guest)
+            reply = guest.post("/api/sessions", json={"topic": "주제", "mode": "mock", "replace_active": True},
+                               headers={"origin": TUNNEL})
+            assert reply.status_code == 201
+            ids.append(reply.json()["id"])
+    assert len(set(ids)) == 6
+
+
+def test_ngrok_addresses_go_through_the_same_gate(shared):
+    ngrok = "https://calm-bstom.ngrok-free.app"
+    with TestClient(app, base_url=ngrok) as guest:
+        assert guest.get("/", follow_redirects=False).headers["location"] == "/share"
+        assert guest.post("/share", data={"code": "fake-share-code"}, headers={"origin": ngrok},
+                          follow_redirects=False).status_code == 303
+        assert guest.get("/api/config").status_code == 200
+    with TestClient(app, base_url="https://evil.example.com") as stranger:
+        assert stranger.get("/").status_code == 400

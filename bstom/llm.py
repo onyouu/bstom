@@ -197,6 +197,29 @@ class CompatibleLLM:
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError("invalid_response" if not isinstance(exc, httpx.HTTPError) else "network_error") from None
 
+    async def complete(self, messages, session, kind="result", max_tokens=None):
+        """One non-streaming JSON answer for the table's result; not used for dialogue."""
+        if hasattr(session, "call_counts"):
+            session.call_counts.setdefault(kind, 0)
+        body = self.payload(messages, decision=True)
+        for key in ("max_completion_tokens", "max_tokens"):
+            if key in body and max_tokens:
+                body[key] = max_tokens
+        body["temperature"] = 0.4
+        try:
+            async with self.gate.call(session, self.estimate(messages), kind=kind) as reservation:
+                response = await self.client.post(self.settings.llm_base_url.rstrip("/") + "/chat/completions",
+                                                  headers=self.headers(), json=body, timeout=90)
+                self.check(response)
+                result = response.json()
+                usage = result.get("usage", {}).get("total_tokens")
+                if isinstance(usage, int) and usage >= 0:
+                    reservation[1] = usage
+                report_usage(session, None, kind, result.get("usage"))
+                return result["choices"][0]["message"]["content"]
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+            raise ProviderError("invalid_response" if not isinstance(exc, httpx.HTTPError) else "network_error") from None
+
     async def stream(self, agent, view, decision, session):
         try:
             messages = speech_messages(agent, view, decision)
@@ -291,6 +314,22 @@ class GeminiLLM(CompatibleLLM):
             raise ProviderError("content_blocked", 15)
         return "".join(part.get("text", "") for part in candidate.get("content", {}).get("parts", [])
                        if not part.get("thought"))
+
+    async def complete(self, messages, session, kind="result", max_tokens=None):
+        if hasattr(session, "call_counts"):
+            session.call_counts.setdefault(kind, 0)
+        body = self.payload(messages)
+        body["generationConfig"].update(responseMimeType="application/json", temperature=0.4)
+        if max_tokens:
+            body["generationConfig"]["maxOutputTokens"] = max_tokens
+        try:
+            async with self.gate.call(session, self.estimate(messages), kind=kind) as reservation:
+                response = await self.client.post(self.endpoint("generateContent"), headers=self.headers(),
+                                                  json=body, timeout=90)
+                self.check(response)
+                return self.content(response.json(), reservation)
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+            raise ProviderError("network_error" if isinstance(exc, httpx.HTTPError) else "invalid_response") from None
 
     async def decide(self, agent, view, session):
         try:

@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
+
 from .dialogue import response_target, speech_turn_context
+from .goal import goal_hint
 
 PROFILE_DIR = Path(__file__).parent / 'prompt_profiles'
 
@@ -43,6 +45,9 @@ def context(agent, view):
                                   "text": m["text"][:360], "interrupted": m["interrupted"]}
                                  for m in view.get("recent", []) if m["text"]][-7:],
                "early": [{"name": m["name"], "text": m["text"][:80]} for m in view.get("early", []) if m["text"]]}
+    bounded.pop("drift", None)
+    if not bounded.get("user_questions"):
+        bounded.pop("user_questions", None)
     if view.get("conversation_style", "free") == "free":
         bounded.pop("conversation_style", None)
         bounded.pop("goal", None)
@@ -146,12 +151,36 @@ def turn_instructions(agent, view, focused):
         replying_to_user = bool(recent) and recent[-1].get("speaker") == "user"
         lines = [f"길이: {shape['length']} 설명을 덧붙이지 말고 친구 채팅처럼."]
         if not replying_to_user:  # a user's question gets answered, not twisted
-            lines.append(f"방식: {shape['move_hint']}")
+            hint = shape["move_hint"]
+            if view.get("goal_card") and shape.get("move") == "branch":
+                hint = "목표를 이루는 방법 중 지금까지와 종류가 다른 것 하나를 꺼내. 목표와 상관없는 쪽으로 새지 마."
+            lines.append(f"방식: {hint}")
+            if shape.get("anchor"):
+                lines.append(f"방향: {shape['anchor']}")
         lines += [*shape["avoid"], "이름표와 사고 과정은 출력하지 마."]
         parts.append("이번 한 번의 말:\n" + "\n".join(f"- {line}" for line in lines))
     elif not focused:
         parts.append("지금 짧게 한 번 말해. 한 아이디어만 1~2개의 짧은 문장, 한국어 40~90자 정도로. "
                      "긴 설명과 나열은 다음 발언에 맡겨. 이름표와 사고 과정은 출력하지 마.")
+    task = view.get("task") or {}
+    hints = []
+    if view.get("goal_card") and view.get("goal"):
+        recent_lines = [m for m in view.get("recent", []) if m.get("text")]
+        hints += goal_hint(view["goal"], bool(recent_lines) and recent_lines[-1].get("speaker") == "user",
+                           view.get("since_user", 0))
+    if task.get("conditions"):
+        hints.append("지켜야 할 조건: " + " / ".join(task["conditions"])
+                     + ". 작품을 쓰는 중이면 다음 문장을 실제로 쓰고, 조건 위반을 짚을 땐 어긴 단어를 정확히 짚어.")
+    if task.get("earlier_ideas"):
+        hints.append("task.earlier_ideas에 쓸 만한 부분이 있으면 구체적으로 바꿔 써도 돼. 이미 반박된 안을 다시 꺼낼 땐 무엇이 달라졌는지 밝혀.")
+    if task.get("unverified_numbers"):
+        hints.append("확인하지 못한 시각·날짜·수치는 사실처럼 말하지 말고, 무엇을 확인하면 되는지 말해.")
+    if task.get("stalled"):
+        hints.append("지금 나온 안들이 어떤 조건에서 갈리는지 말하거나, 바로 해볼 작은 검증 하나를 제안해. 새 후보를 하나 더 대는 건 이번엔 하지 마.")
+    if task.get("missing_body"):
+        hints.append(f"요청한 {task['missing_body']}의 실제 문장을 한 줄 써 봐. 다른 친구가 고칠 수 있게 짧게.")
+    if hints:
+        parts.append("이번 요청에서:\n" + "\n".join(f"- {line}" for line in hints))
     parts.append(f"이제 {agent.name}(ID: {agent.id})의 말만 한 번 이어줘. 이름표·인용·해설 없이 실제로 할 말만.")
     return "\n\n".join(parts)
 
@@ -196,7 +225,9 @@ def speech_messages(agent, view, decision):
         metadata.pop("goal", None)
     metadata["recent_message_ids"] = [m["id"] for m in recent]
     metadata["context_note"] = ("참고 문맥이다. ID는 m1처럼 짧게 줄였다. 이어지는 채팅은 실제 공개된 최근 발언이고 "
-                                "앞에 [m3]처럼 ID가 붙어 있다. assistant는 네가 했던 말이다.")
+                                "앞에 [m3]처럼 ID가 붙어 있다. assistant는 네가 했던 말이다."
+                                + (" user_questions는 사용자가 앞서 물은 것으로, 지금 말과 이어지게 염두에 둔다."
+                                   if metadata.get("user_questions") else ""))
     messages[1]["content"] = json.dumps(_aliased(metadata, alias), ensure_ascii=False, separators=(",", ":"))
     for turn in recent:
         own = turn["speaker"] == agent.id

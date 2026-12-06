@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Check, ClipboardCopy, CornerUpLeft, Download, ListPlus, PencilLine, Plus, Star, Trash2, X } from "lucide-react";
-import { agents, type Idea, type Message, type Session } from "../data/model";
+import { Check, ClipboardCopy, CornerUpLeft, Download, ListPlus, PencilLine, Plus, Sparkles, Star, Trash2, X } from "lucide-react";
+import { speakerName, type Idea, type Outcome, type Session } from "../data/model";
+import { errorText, requestOutcome } from "../data/engine";
 import { FriendAvatar } from "./FriendAvatar";
 
 // Research-informed idea/notes tools (see design/research/IDEAS-NOTES-2026-12-04.md):
@@ -14,8 +15,6 @@ export type IdeaActions = {
   onJump?: (idea: Idea) => void;
 };
 
-export const speakerName = (speaker: Idea["speaker"] | Message["speaker"], me: string) =>
-  speaker === "user" ? me : agents.find((a) => a.id === speaker)?.name || "";
 
 
 /** Picked ideas first, otherwise keep newest-first storage order. */
@@ -101,6 +100,8 @@ export function recapMarkdown(session: Session, ideas: Idea[], me: string) {
   const line = (i: Idea) => `- ${i.text.replace(/\s+/g, " ")}${i.speaker ? ` — ${speakerName(i.speaker, me)}` : ""}`;
   const picked = ideas.filter((i) => i.picked), rest = ideas.filter((i) => !i.picked);
   const parts = [`# ${session.topic}`, `_${new Date(session.created).toLocaleDateString("ko-KR")}_`];
+  const outcome = session.outcome?.text?.trim();
+  if (outcome && !session.notes.includes(outcome)) parts.push("## 대화 결과", outcome);
   if (picked.length) parts.push("## 고른 아이디어", picked.map(line).join("\n"));
   if (rest.length) parts.push("## 다른 아이디어", rest.map(line).join("\n"));
   if (session.notes.trim()) parts.push("## 메모", session.notes.trim());
@@ -111,6 +112,22 @@ export function NotesTab({ session, ideas, me, onNote, notify }: {
   session: Session; ideas: Idea[]; me: string; onNote: (v: string) => void; notify: (v: string) => void;
 }) {
   const picked = ideas.filter((i) => i.picked);
+  const [fetched, setFetched] = useState<Outcome | null>(null);
+  const [busy, setBusy] = useState(false);
+  const outcome = fetched && (fetched.upto_turn >= (session.outcome?.upto_turn ?? 0)) ? fetched : session.outcome;
+  const tableId = session.engine?.id;
+  const assemble = async () => {
+    if (!tableId) return;
+    setBusy(true);
+    try { setFetched(await requestOutcome(tableId)); }
+    catch (error) { notify(errorText(error)); }
+    finally { setBusy(false); }
+  };
+  const insertOutcome = () => {
+    if (!outcome?.text) return;
+    onNote((session.notes.trim() ? session.notes.replace(/\s*$/, "\n\n") : "") + outcome.text + "\n");
+    notify("대화 결과를 메모에 넣었어요.");
+  };
   const insertPicked = () => {
     const block = picked.map((i) => `- ${i.text.replace(/\s+/g, " ")}`).join("\n");
     onNote((session.notes.trim() ? session.notes.replace(/\s*$/, "\n\n") : "") + block + "\n");
@@ -128,8 +145,21 @@ export function NotesTab({ session, ideas, me, onNote, notify }: {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const working = busy || !!session.outcomePending;
   return (
     <>
+      {tableId && (
+        <section className="outcome-panel" aria-label="대화 결과" aria-busy={working}>
+          <div className="notes-toolbar">
+            <strong className="outcome-title">대화 결과</strong>
+            <button type="button" className="icon-action" disabled={working} onClick={() => void assemble()} aria-label="대화 결과 정리" title="지금까지의 대화로 결과 정리"><Sparkles size={17} /></button>
+            <button type="button" className="icon-action" disabled={!outcome?.text} onClick={insertOutcome} aria-label="결과를 메모에 넣기" title="결과를 메모에 넣기"><ListPlus size={17} /></button>
+          </div>
+          {working ? <p className="outcome-text">정리하는 중이에요…</p>
+            : outcome?.text ? <div className="outcome-text">{outcome.text}</div>
+            : <p className="outcome-text muted">대화가 끝나면 요청한 결과물이 여기에 정리돼요.</p>}
+        </section>
+      )}
       <div className="notes-toolbar" role="toolbar" aria-label="메모 도구">
         <button type="button" className="icon-action" disabled={!picked.length} onClick={insertPicked} aria-label="고른 아이디어 넣기" title="고른 아이디어 넣기"><ListPlus size={17} /></button>
         <button type="button" className="icon-action" onClick={() => void copy()} aria-label="요약 복사" title="요약 복사"><ClipboardCopy size={17} /></button>

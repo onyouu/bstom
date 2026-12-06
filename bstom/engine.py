@@ -12,19 +12,26 @@ from .pacing import paced_stream
 from .dialogue import dialogue_context, response_target
 from .prompts import participation_kinds
 from .characters import make_agents
-from .variety import tidy_cut, turn_shape
+from .variety import DRIFT, drift_fit, has_sentence_end, tidy_cut, turn_shape
+from .goal import draft_goal, goal_messages, parse_goal
+from .outcome import Ledger, assemble_messages, fallback_outcome, finish_outcome, task_view
 
 
 class Session:
-    def __init__(self, topic, provider, settings, mode="mock", agent_ids=None, theme="mint", conversation_style="free", goal=""):
+    def __init__(self, topic, provider, settings, mode="mock", agent_ids=None, theme="mint", conversation_style="free", goal="", drift="balanced"):
         if conversation_style not in ("free", "focused"):
             raise ValueError("unknown_conversation_style")
+        if drift not in DRIFT:
+            raise ValueError("unknown_drift")
+        self.drift = drift
         self.id = str(uuid4())
         self.topic, self.provider, self.settings, self.mode = topic, provider, settings, mode
         self.agents = make_agents(agent_ids)
         self.theme = theme
         self.conversation_style = conversation_style
         self.goal = goal.strip()
+        self.goal_source = "given" if self.goal else ""
+        self.goal_task = None
         self.messages = []
         self.retained_message_ids = []
         self.events = deque(maxlen=2000)
@@ -50,6 +57,11 @@ class Session:
         self.control = asyncio.Lock()
         self.started = time.monotonic()
         self.paused_at = None
+        self.end_reason = None
+        self.outcome = None
+        self.outcome_task = None
+        self.outcome_lock = asyncio.Lock()
+        self._ledger_key, self._ledger = None, None
         directory = Path(settings.data_dir)
         directory.mkdir(parents=True, exist_ok=True)
         self.log_path = directory / f"{self.id}.jsonl"
@@ -76,7 +88,8 @@ class Session:
     def snapshot(self):
         return {"id": self.id, "topic": self.topic, "mode": self.mode, "status": self.status,
                 "theme": self.theme,
-                "conversation_style": self.conversation_style, "goal": self.goal,
+                "conversation_style": self.conversation_style, "goal": self.goal, "goal_source": self.goal_source,
+                "drift": self.drift,
                 "retained_message_ids": list(self.retained_message_ids),
                 "provider_wait": self.provider.gate.wait_status() if hasattr(self.provider, "gate") else None,
                 "seq": self.seq, "calls": self.calls,
@@ -84,6 +97,9 @@ class Session:
                 "awaiting_user": self.awaiting_user,
                 "waiting_for_start": self.waiting_for_start,
                 "call_limit": self.settings.session_max_calls,
+                "end_reason": self.end_reason,
+                "outcome": self.outcome,
+                "outcome_pending": bool(self.outcome_task and not self.outcome_task.done()),
                 "agents": [agent.public() for agent in self.agents],
                 "messages": [message.public() for message in self.messages],
                 "events": list(self.events)[-100:]}
@@ -96,12 +112,71 @@ class Session:
         view = {"topic": self.topic, "conversation_style": self.conversation_style, "goal": self.goal,
                 "recent": [m.public() for m in self.messages[-7:]],
                 "early": [m.public() for m in self.messages[:2]],
+                "user_questions": self.user_questions(),
+                "task": task_view(self.ledger(), cap=self.settings.session_max_messages or 2 * self.settings.body_hint_after_lines,
+                                  stall=self.settings.stall_hint, body=self.settings.body_hint),
                 "message_count": len(self.messages),
+                "goal_card": self.settings.goal_card and bool(self.goal),
+                "since_user": self.since_user(),
                 "active_speaker": self.active_agent.id if self.active_agent else None,
                 "reflection": reflection}
         if self.conversation_style == "focused":
             view["dialogue"] = dialogue_context(self.messages, self.agents, self.retained_message_ids)
         return view
+
+    def ledger(self):
+        """Request, explicit conditions and line links, recomputed from published lines (no model call)."""
+        lines = [m for m in self.messages if m.text]
+        key = (len(lines), len(lines[-1].text) if lines else 0, self.topic)
+        if key != self._ledger_key:
+            self._ledger = Ledger([{"speaker": m.speaker, "name": m.name, "text": m.text} for m in lines], topic=self.topic,
+                                  strict_chains=self.settings.strict_chains)
+            self._ledger_key = key
+        return self._ledger
+
+    async def assemble_result(self):
+        """Write what the user can take away from the table. One model call at most; never adds dialogue."""
+        async with self.outcome_lock:
+            ledger = self.ledger()
+            upto = ledger.lines[-1]["turn"] if ledger.lines else 0
+            if self.outcome and self.outcome.get("source") == "model" and self.outcome.get("upto_turn") == upto:
+                return self.outcome
+            reason = self.end_reason or ""
+            if not hasattr(self.provider, "complete"):
+                outcome = fallback_outcome(ledger, reason)
+            else:
+                self.emit("outcome_started", upto_turn=upto)
+                try:
+                    raw = await self.provider.complete(assemble_messages(ledger, reason), self, kind="result",
+                                                       max_tokens=self.settings.result_max_output_tokens)
+                    outcome = finish_outcome(ledger, raw, reason)
+                except asyncio.CancelledError:
+                    raise
+                except BudgetExceeded:
+                    outcome = fallback_outcome(ledger, reason, "호출 한도에 닿아 대화에서 바로 찾은 내용만 보여요.")
+                except Exception:
+                    outcome = fallback_outcome(ledger, reason, "결과 정리를 만들지 못해 대화에서 바로 찾은 내용만 보여요.")
+            self.outcome = outcome
+            self.emit("outcome_ready", outcome=outcome)
+            self.save()
+            return outcome
+
+    def user_questions(self, limit=8):
+        """What the user has asked so far but has scrolled out of the recent lines, oldest first.
+
+        Friends only see the last few lines; without this, an earlier question vanishes
+        and later answers stop connecting the user's questions to each other."""
+        older = [m for m in self.messages[:-7] if m.speaker == "user" and m.text.strip()]
+        return [m.text.strip()[:200] for m in older[-limit:]]
+
+    def since_user(self):
+        """Friend lines since the user last spoke (all of them if the user hasn't spoken)."""
+        count = 0
+        for m in reversed(self.messages):
+            if m.speaker == "user":
+                break
+            count += 1
+        return count
 
     def state(self, agent, state, event=None, **data):
         agent.state = state
@@ -229,7 +304,7 @@ class Session:
         def fit(agent):
             plan = plans.get(agent.id)
             # Fit is 0..1; each recent line costs 0.4, so a friend who keeps winning yields the floor.
-            return ((plan.novelty + plan.relevance) / 2 if plan else 0) - 0.4 * recent.count(agent.id)
+            return (drift_fit(self.drift, plan.relevance, plan.novelty) / 2 if plan else 0) - 0.4 * recent.count(agent.id)
         return max(eligible, key=lambda a: (fit(a), -a.last_spoke))
 
     def idle_for_user(self):
@@ -410,11 +485,14 @@ class Session:
                 self.emit("turn_gap", request.agent.id, seconds=round(initial_delay, 2))
             view = self.view()
             # Every turn: uneven length, rotating move, no repeated tics.
-            shape = turn_shape(view["recent"], self.recent_shapes, self.recent_moves, len(self.messages))
+            shape = turn_shape(view["recent"], self.recent_shapes, self.recent_moves, len(self.messages),
+                               drift=self.drift, since_user=self.since_user())
             self.recent_shapes = (self.recent_shapes + [shape["shape"]])[-4:]
             self.recent_moves = (self.recent_moves + [shape["move"]])[-4:]
             view["turn_shape"] = shape
             limit = min(self.settings.max_speech_chars, shape["cap"])
+            # Past the shape's length a line may only finish the sentence it is in, never start another.
+            hard = max(limit, self.settings.max_speech_chars) if self.settings.speech_finish_sentence else limit
             async with asyncio.timeout(120 + gap):
                 source = self.provider.stream(request.agent, view, request.decision, self)
                 async with aclosing(paced_stream(source, self.settings, request.agent.id, initial_delay)) as stream:
@@ -422,7 +500,7 @@ class Session:
                         if self.status != "running":
                             interrupted = True
                             break
-                        chunk = chunk[:max(0, limit - len(message.text))]
+                        chunk = chunk[:max(0, hard - len(message.text))]
                         if not chunk:
                             break
                         if not message.text:
@@ -436,7 +514,7 @@ class Session:
                         # Only published text belongs to the shared conversation.
                         if not hasattr(self.provider, "decide_all") and len(message.text) >= 40 and len(message.text) - len(chunk) < 40:
                             self.changed()
-                        if len(message.text) >= limit:
+                        if len(message.text) >= limit and (len(message.text) >= hard or has_sentence_end(message.text)):
                             capped = True
                             break
         except asyncio.CancelledError:
@@ -528,6 +606,8 @@ class Session:
                     self.paused_at = self.started
             self.messages.append(message)
             self.emit("user_spoke", "user", message=message.public())
+            if self.settings.goal_card:
+                self.start_goal_revision(text)
             self.last_finished_at = time.monotonic()
             self.last_finished_text = text
             self.last_finished_speaker = "user"
@@ -547,6 +627,33 @@ class Session:
             elif first_input and self.status == "running" and not self.tasks:
                 self.start_loops()
             self.save()
+
+    def start_goal_revision(self, text):
+        """Placeholder goal at once (no model), then one call to set or revise it from the user's line."""
+        previous = self.goal if self.goal_source in ("model", "given") else ""
+        if not self.goal:
+            self.goal, self.goal_source = draft_goal(text), "draft"
+            self.emit("goal_updated", goal=self.goal, source="draft", changed=True)
+        if hasattr(self.provider, "complete"):
+            if self.goal_task and not self.goal_task.done():
+                self.goal_task.cancel()
+            first = next((m.text for m in self.messages if m.speaker == "user"), text)
+            self.goal_task = asyncio.create_task(self.revise_goal(previous, first, text), name=f"{self.id}:goal")
+
+    async def revise_goal(self, previous, first, text):
+        try:
+            raw = await self.provider.complete(goal_messages(previous, first, text), self, kind="goal", max_tokens=400)
+            goal, changed = parse_goal(raw, previous)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            self.emit("goal_fallback", goal=self.goal)
+            return
+        if self.status in ("ended",):
+            return
+        self.goal, self.goal_source = goal, "model"
+        self.emit("goal_updated", goal=goal, source="model", changed=changed)
+        self.save()
 
     async def update_topic(self, topic):
         async with self.control:
@@ -615,10 +722,15 @@ class Session:
                 return
             self.interrupt_reason = reason
             self.status = "ended"
+            self.end_reason = reason
             self.epoch += 1
             await self.cancel_loops()
             await self.cancel_speech("end")
             for agent in self.agents:
                 self.state(agent, State.IDLE)
             self.emit("session_ended", reason=reason, calls=self.calls)
+            # What is already on the table is kept even if no model call follows.
+            self.outcome = fallback_outcome(self.ledger(), reason)
+            if self.settings.result_on_end and reason in ("message_budget", "time_budget") and hasattr(self.provider, "complete"):
+                self.outcome_task = asyncio.create_task(self.assemble_result(), name=f"{self.id}:outcome")
             self.save()
