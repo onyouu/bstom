@@ -52,7 +52,7 @@ def goal_hint(goal, replying_to_user, since_user):
     """Turn guidance lines that keep a friend near the goal without fixing their idea."""
     lines = [f"테이블 목표: {goal}. 이 목표를 이루는 쪽으로 말해. 엉뚱한 연상도 목표와 어떻게 이어지는지 붙여."]
     if replying_to_user:
-        lines.append("방금 사용자 말은 목표의 방향 신호야. 바뀐 점에 짧게 답하되, 네 생각으로 이어가.")
+        lines.append("방금 사용자 말은 목표의 방향 신호야. 바뀐 점에 짧게 답하되, 받아들일지는 네 기준으로 판단해서 네 생각으로 이어가.")
     elif 1 <= since_user <= 2:
-        lines.append("사용자 말은 이미 누가 받았어. 사용자가 짚은 안만 따라가지 말고, 바뀐 목표 안에서 네 생각을 이어가.")
+        lines.append("사용자 말에 한 친구가 먼저 답했어. 사용자 말에 대한 네 생각을 보태되, 앞 친구를 따라 무조건 동의하지 마. 사용자 말과 상관없는 쪽으로 새지도 마.")
     return lines

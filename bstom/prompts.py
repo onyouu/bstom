@@ -3,6 +3,7 @@ from pathlib import Path
 
 from .dialogue import response_target, speech_turn_context
 from .goal import goal_hint
+from .variety import USER_REPLY_HINT
 
 PROFILE_DIR = Path(__file__).parent / 'prompt_profiles'
 
@@ -57,7 +58,8 @@ def context(agent, view):
         bounded["recent"] = [{**m, "text": m["text"][:360]} for m in view.get("recent", []) if m["text"]][-7:]
         bounded["early"] = [{**m, "text": m["text"][:360]} for m in view.get("early", []) if m["text"]]
         bounded["your_previous_message_ids"] = view.get("dialogue", {}).get("own_previous", {}).get(agent.id, [])
-    return json.dumps({"name": agent.name, "personality": agent.persona, "initial_curiosity": agent.seed_interest,
+    return json.dumps({"name": agent.name, "personality": agent.persona,
+                       "outlook": agent.outlook.get("text", ""), "initial_curiosity": agent.seed_interest,
                        "current_interest": agent.interest, "private_memory": [m[:80] for m in agent.memory[-3:]],
                        **bounded}, ensure_ascii=False)
 
@@ -83,6 +85,7 @@ def local_decision_messages(agent, view):
     """Keep the real dialogue legible to small local chat models."""
     system = f"""너는 {agent.name}. 친구들과 같은 테이블에서 한국어 반말로 수다를 떤다.
 {agent.persona}
+이번 테이블에서 너의 기준과 성향: {agent.outlook.get("text", "")}
 일본어 문장이나 불필요한 영어 추임새를 섞지 마. 필요한 고유명사와 기술 용어는 괜찮다.
 목표는 함께 연상하며 이야기를 이어가는 것. 강사나 사회자가 아니다.
 마지막 실제 발언의 뜻을 이해하고, 거기에 새 장면이나 구체적인 생각 하나를 보태.
@@ -150,7 +153,9 @@ def turn_instructions(agent, view, focused):
         recent = [m for m in view.get("recent", []) if m.get("text")]
         replying_to_user = bool(recent) and recent[-1].get("speaker") == "user"
         lines = [f"길이: {shape['length']} 설명을 덧붙이지 말고 친구 채팅처럼."]
-        if not replying_to_user:  # a user's question gets answered, not twisted
+        if replying_to_user:  # a user's question gets answered, not twisted; an idea gets judged, not rubber-stamped
+            lines.append(f"방식: {USER_REPLY_HINT}")
+        else:
             hint = shape["move_hint"]
             if view.get("goal_card") and shape.get("move") == "branch":
                 hint = "목표를 이루는 방법 중 지금까지와 종류가 다른 것 하나를 꺼내. 목표와 상관없는 쪽으로 새지 마."

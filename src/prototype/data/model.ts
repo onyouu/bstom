@@ -22,6 +22,8 @@ export type Session = {id:string; topic:string; project:string; created:string; 
  renamed?:boolean;
  /** The table's take-away written by the server (see bstom/outcome.py); shown in the Notes tab and the recap. */
  outcome?:Outcome|null; outcomePending?:boolean;
+ /** Set while a new table is being opened (before the server answers); drives the start-up progress. */
+ launching?:'table'|'message'|'failed';
  /** The shared goal the friends keep in view; set from the user's opening line and revised by the user's lines. */
  goal?:string};
 export type Outcome = {source:string; status:string; upto_turn:number; end_reason?:string|null; text:string;
@@ -29,7 +31,7 @@ export type Outcome = {source:string; status:string; upto_turn:number; end_reaso
 export type Idea = {id:string; title:string; text:string; tags:string[]; sessionId:string; speaker?:Speaker; messageId?:string; picked?:boolean; createdAt?:string};
 export const ideaTitle=(text:string)=>text.length>30?text.slice(0,30)+'…':text;
 /** `project` is where the next new table goes: '' (the default) keeps it out of any project, in the chat list. */
-export type Store = {version:1; projects:{id:string;name:string}[]; project:string; sessions:Session[]; active:string; ideas:Idea[]; name:string; reduceMotion:boolean;legacyImported?:boolean;unfiledChats?:boolean};
+export type Store = {version:1; projects:{id:string;name:string}[]; project:string; sessions:Session[]; active:string; ideas:Idea[]; name:string; reduceMotion:boolean;legacyImported?:boolean;unfiledChats?:boolean;sampleRemoved?:boolean};
 export const asset = (path:string) => `/static/assets/pastel/${path}`;
 export type Friend = {
  id:AgentId; name:string; role:string; description:string;
@@ -51,12 +53,19 @@ export const speakerName=(id:string,me:string)=>id==='user'?me:friendOf(id)?.nam
 export const themes=[{id:'default',name:'기본 공간',caption:'가볍게 생각을 펼치는 곳'},{id:'forest',name:'숲',caption:'싱그러운 영감의 산책'},{id:'lab',name:'연구실',caption:'호기심이 실험이 되는 곳'},{id:'space',name:'우주',caption:'상상의 경계 너머로'},{id:'cafe',name:'카페',caption:'커피 한 잔, 새로운 생각'},{id:'library',name:'도서관',caption:'차분하게 깊어지는 생각'}];
 export const uid=()=>crypto.randomUUID();
 export const time=()=>new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false});
-export function demoText(topic:string,step:number){
- const travel=/부산|여행/.test(topic);
- return travel ? ['바다가 보이는 곳에서 시작하면 어떨까? 해운대 산책하고, 근처 작은 카페도 들르자.','좋아! 첫날은 바다 쪽, 둘째 날은 감천문화마을로 묶으면 이동도 편하겠다.','일정을 꽉 채우기보다, 마음에 드는 곳에 조금 더 머물 시간도 있으면 좋겠어.','비가 오면 갈 수 있는 실내 코스도 하나쯤 골라 두자.','그럼 꼭 가고 싶은 곳 세 개만 먼저 정해 볼까?'][step%5] : [`“${topic}”에서 가장 바꾸고 싶은 한 가지부터 찾아볼까?`,'작게 시작해 보면 좋겠다. 하루 안에 해 볼 수 있는 실험으로 바꿔 보자.','이걸 처음 만나는 사람은 어떤 기분일까? 그 순간부터 상상해 보고 싶어.','당연하게 생각한 조건 하나를 빼 보면, 다른 방법이 보일지도 몰라.','마음에 드는 생각 하나를 골라서 다음 단계까지 이어 볼까?'][step%5];
+/** A first visit starts empty: no example table or idea, so nothing in the sidebar looks like someone else's chat. */
+export function seed():Store {const s=blankSession('');return {version:1,projects:[],project:'',unfiledChats:true,sampleRemoved:true,sessions:[s],active:s.id,ideas:[],name:'나',reduceMotion:false};}
+/** Older builds seeded every new browser with an example table ("부산에서 보내는 느긋한 주말") and an example idea.
+ *  They were never real conversations (no server table), so they are removed once; a table the user really had
+ *  under that title has a server engine or lines of their own and stays. */
+const SAMPLE_TOPIC='부산에서 보내는 느긋한 주말',SAMPLE_USER_LINE='좋아! 저녁에는 쉬어갈 수 있는 아늑한 곳도 찾아보자.';
+export const isSample=(s:Session)=>!s.engine&&s.topic===SAMPLE_TOPIC&&s.messages.filter(m=>m.speaker==='user').every(m=>m.text===SAMPLE_USER_LINE)&&s.messages.length<=4;
+export function removeSamples(store:Store):Store{
+ if(store.sampleRemoved)return store;
+ const gone=store.sessions.filter(isSample).map(s=>s.id);
+ const cleaned={...store,ideas:store.ideas.filter(i=>i.id!=='welcome-idea')};
+ return {...(gone.length?dropSessions(cleaned,gone):cleaned),sampleRemoved:true};
 }
-export function createSession(topic:string, project:string, selected:AgentId[],theme='default'):Session {return {id:uid(),topic,project,created:new Date().toISOString(),agents:selected,theme,messages:[{id:uid(),speaker:selected[0],text:demoText(topic,0),time:time()}],notes:'',step:1};}
-export function seed():Store {const s=createSession('부산에서 보내는 느긋한 주말','',['mint','purple','pink']);s.messages=[...agents.slice(0,3).map((a,i)=>({id:uid(),speaker:a.id,text:demoText(s.topic,i),time:`10:0${i+3}`})),{id:uid(),speaker:'user' as const,text:'좋아! 저녁에는 쉬어갈 수 있는 아늑한 곳도 찾아보자.',time:'10:06'}];s.step=3;return {version:1,projects:[],project:'',unfiledChats:true,sessions:[s],active:s.id,ideas:[{id:'welcome-idea',title:'계획에 빈칸 남기기',text:'꼭 가고 싶은 곳만 정하고, 나머지는 그날의 기분에 맡기는 여행. 우연히 만난 작은 가게도 여행의 일부가 되도록.',tags:['여행','작은 발견'],sessionId:s.id}],name:'나',reduceMotion:false};}
 /** A placeholder that keeps the store valid once every table is deleted; never listed. */
 export const blankSession=(project:string):Session=>({id:uid(),topic:'새 브레인스토밍',project,created:new Date().toISOString(),agents:agents.map(a=>a.id),theme:'default',messages:[],notes:'',step:0});
 export const isBlank=(s:Session)=>!s.engine&&!s.messages.length;
@@ -118,5 +127,5 @@ export function load():Store {
  let saved:Store|undefined,legacy:any;
  try{const value=prune(JSON.parse(localStorage.getItem(STORAGE_KEY)||'null'));if(value?.version===1&&Array.isArray(value.sessions)&&value.sessions.length&&Array.isArray(value.projects)&&Array.isArray(value.ideas)&&value.sessions.every((s:Session)=>Array.isArray(s.messages)&&Array.isArray(s.agents)&&s.agents.length&&s.agents.every(a=>agents.some(b=>b.id===a))))saved=value;}catch{}
  try{legacy=JSON.parse(localStorage.getItem('bstom.ui.v1')||'null');}catch{}
- return unfileChats(migrateLegacy(saved||seed(),legacy,!saved));
+ return removeSamples(unfileChats(migrateLegacy(saved||seed(),legacy,!saved)));
 }

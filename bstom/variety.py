@@ -28,6 +28,17 @@ MOVES = {
                "도구·소품 이름만 바꾸는 건 새 방법이 아니야."),
 }
 
+# The two friend lines right after the one who answered the user stay on what the user said: the user is the
+# reason the table exists, so a user's line gets more than one quick reply before the friends drift on.
+# Staying on the user's line is not the same as agreeing with it: each friend judges it by their own yardstick.
+FOLLOW_USER = 2
+FOLLOW_HINT = ("사용자의 마지막 말에 이미 한 친구가 답했어. 사용자 말에 대한 네 진짜 생각을 하나 보태. "
+               "네 기준으로 판단해서 괜찮으면 왜 괜찮은지 구체적으로, 별로면 이유를 들어 솔직하게. "
+               "앞 친구 답을 따라 맞장구치지 말고, 사용자 말과 상관없는 쪽으로 새지도 마.")
+USER_REPLY_HINT = ("사용자 말에 먼저 반응해. 질문이면 답부터. 의견이나 제안이면 네 기준으로 판단해서, "
+                   "정말 괜찮으면 왜 좋은지 구체적으로 받고, 네 생각과 다르면 이유를 들어 솔직하고 다정하게 말해. "
+                   "사용자 말이라고 무조건 맞춰 주지 마.")
+
 # How far a table may wander from its topic and the user's questions.
 # moves: which moves a turn may draw; anchor_after: lines since the user spoke before a turn is
 # pulled back (0 = every turn, None = never); fit: (relevance, novelty) weights for picking a speaker.
@@ -67,7 +78,7 @@ def pick_move(recent_moves, message_count, rng=random, drift="wild"):
     blocked = set(recent_moves[-3:])
     if message_count < 4:
         blocked |= {"pick", "tease"}  # nothing to pick from or tease yet
-    elif drift != "wild" and "branch" in allowed and "branch" not in recent_moves[-4:]:
+    elif drift != "wild" and "branch" in allowed and not {"branch", "follow"} & set(recent_moves[-4:]):
         return "branch"  # one thread never runs more than a few lines before a new kind of idea comes in
     choices = [m for m in allowed if m not in blocked] or [m for m in allowed if m not in ("pick", "tease")] or list(allowed)
     return rng.choice(choices)
@@ -106,11 +117,12 @@ def repetition_notes(recent):
 
 def turn_shape(recent, recent_shapes, recent_moves, message_count, rng=random, drift="wild", since_user=0):
     shape = pick_shape(recent_shapes, rng)
-    move = pick_move(recent_moves, message_count, rng, drift)
+    following = any(m.get("speaker") == "user" for m in recent) and 1 <= since_user <= FOLLOW_USER
+    move = "follow" if following else pick_move(recent_moves, message_count, rng, drift)
     anchor_after = DRIFT.get(drift, DRIFT["balanced"])["anchor_after"]
-    anchor = ANCHOR.get(drift) if anchor_after is not None and since_user >= anchor_after else None
+    anchor = ANCHOR.get(drift) if not following and anchor_after is not None and since_user >= anchor_after else None
     return {"shape": shape, "move": move, "length": SHAPES[shape][0], "cap": SHAPES[shape][1],
-            "move_hint": MOVES[move], "anchor": anchor, "avoid": repetition_notes(recent)}
+            "move_hint": FOLLOW_HINT if following else MOVES[move], "anchor": anchor, "avoid": repetition_notes(recent)}
 
 
 def has_sentence_end(text, minimum=8):

@@ -60,8 +60,10 @@ class Session:
         self.end_reason = None
         self.last_viewer = time.monotonic()
         self.auto_paused = False  # paused because nobody was watching, not by the user
+        self.user_typing_until = 0.0  # monotonic time the user's "typing" signal lapses
         # Who opened the table: "local" (this PC) or "share" with the visitor's random cookie id (no name).
         self.source, self.visitor = "local", None
+        self.user_name = ""  # the name the visitor set in their profile, for the developer view
         self.outcome = None
         self.outcome_task = None
         self.outcome_lock = asyncio.Lock()
@@ -94,7 +96,7 @@ class Session:
                 "theme": self.theme,
                 "conversation_style": self.conversation_style, "goal": self.goal, "goal_source": self.goal_source,
                 "drift": self.drift,
-                "source": self.source, "visitor": self.visitor,
+                "source": self.source, "visitor": self.visitor, "user_name": self.user_name,
                 "retained_message_ids": list(self.retained_message_ids),
                 "provider_wait": self.provider.gate.wait_status() if hasattr(self.provider, "gate") else None,
                 "seq": self.seq, "calls": self.calls,
@@ -226,7 +228,7 @@ class Session:
         """Batch all participants once per published change; never poll an unchanged dialogue."""
         observed = -1
         while self.status == "running":
-            if self.idle_for_user():
+            if self.idle_for_user() or self.user_typing():
                 await asyncio.sleep(.05)
                 continue
             if self.revision == observed or self.requests:
@@ -312,6 +314,19 @@ class Session:
             # Fit is 0..1; each recent line costs 0.4, so a friend who keeps winning yields the floor.
             return (drift_fit(self.drift, plan.relevance, plan.novelty) / 2 if plan else 0) - 0.4 * recent.count(agent.id)
         return max(eligible, key=lambda a: (fit(a), -a.last_spoke))
+
+    def user_typing(self):
+        return time.monotonic() < self.user_typing_until
+
+    def set_user_typing(self, on):
+        """The user is writing (or stopped): friends finish the line they are on but start none until it lapses."""
+        was = self.user_typing()
+        now = time.monotonic()
+        hold = self.settings.typing_hold_seconds
+        self.user_typing_until = now + hold if on and hold and self.status == "running" else 0.0
+        self.last_viewer = now
+        if was != self.user_typing():
+            self.emit("user_typing", on=self.user_typing())
 
     def idle_for_user(self):
         if self.awaiting_user and not self.active_agent:
@@ -445,6 +460,8 @@ class Session:
             self.discard_stale()
             if self.idle_for_user():
                 continue
+            if self.user_typing() and not self.active_agent:
+                continue  # nobody starts a new line while the user is writing
             candidates = sorted(self.requests.values(), key=lambda request: (-self.score(request), request.created))
             if self.active_agent:
                 interrupters = [r for r in candidates if r.decision.interrupt and r.decision.desire >= 0.88
@@ -504,7 +521,7 @@ class Session:
             limit = min(self.settings.max_speech_chars, shape["cap"])
             # Past the shape's length a line may only finish the sentence it is in, never start another.
             hard = max(limit, self.settings.max_speech_chars) if self.settings.speech_finish_sentence else limit
-            async with asyncio.timeout(120 + gap):
+            async with asyncio.timeout(120 + gap) as budget:
                 source = self.provider.stream(request.agent, view, request.decision, self)
                 async with aclosing(paced_stream(source, self.settings, request.agent.id, initial_delay)) as stream:
                     async for chunk in stream:
@@ -514,6 +531,16 @@ class Session:
                         chunk = chunk[:max(0, hard - len(message.text))]
                         if not chunk:
                             break
+                        if not message.text and self.user_typing():
+                            # Ready but not shown yet: hold it until the user stops typing (or sends, which cancels it).
+                            waited = time.monotonic()
+                            self.state(request.agent, State.WANTS_TO_SPEAK, "agent_waiting_for_user")
+                            while self.user_typing() and self.status == "running":
+                                await asyncio.sleep(.1)
+                            budget.reschedule(budget.when() + time.monotonic() - waited)
+                            if self.status != "running":
+                                interrupted = True
+                                break
                         if not message.text:
                             self.emit("speech_timing", request.agent.id,
                                       milliseconds=round((time.monotonic() - started) * 1000),
@@ -610,6 +637,8 @@ class Session:
             self.requests.clear()
             await self.cancel_speech("user")
             message = Message("user", "나", text, finished=True)
+            if self.user_typing():
+                self.set_user_typing(False)  # the line is sent: the friends answer it right away
             first_input = self.waiting_for_start
             self.waiting_for_start = False
             if first_input:

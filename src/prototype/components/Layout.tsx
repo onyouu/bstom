@@ -26,9 +26,11 @@ import {
   PencilLine,
   Trash2,
   FolderInput,
+  SquareTerminal,
 } from "lucide-react";
 import { FriendAvatar } from "./FriendAvatar";
-import { MindMap } from "./MindMap";
+import { IdeaMap } from "./IdeaMap";
+import { startSteps } from "./Progress";
 import { IdeaItem, IdeaQuickAdd, NotesTab, sortIdeas, type IdeaActions } from "./IdeaKit";
 import {
   asset,
@@ -59,10 +61,12 @@ export function Header({
   sidebarOpen,
   onToggleSidebar,
   onFriends,
+  developer = false,
 }: {
   route: string;
   onNewBrainstorm: () => void;
   name: string;
+  developer?: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   onFriends: () => void;
@@ -83,6 +87,7 @@ export function Header({
           {id:"brainstorm",label:"브레인스토밍",icon:MessageCircle},
           {id:"ideas",label:"아이디어 보관함",icon:Lightbulb},
           {id:"history",label:"기록",icon:BookOpen},
+          ...(developer ? [{id:"dev",label:"개발자 모드",icon:SquareTerminal}] : []),
         ].map(({id,label,icon:Icon}) => (
           <a key={id} aria-label={label} title={label} aria-current={route === id ? 'page' : undefined} className={route === id ? "active" : ""} href={`#${id}`}>
             <Icon size={20}/>
@@ -379,8 +384,10 @@ export function RightPanel({
   const savedIds = new Set(ideas.map((i) => i.messageId).filter(Boolean));
   const savedTexts = new Set(ideas.map((i) => i.text));
   const pickedCount = ideas.filter((i) => i.picked).length;
+  const lines = session.messages.filter((m) => m.text.trim());
+  const waiting = startSteps(session);
   return (
-    <aside id="right-panel" className="right-panel open" aria-label="대화와 아이디어">
+    <aside id="right-panel" className={`right-panel open ${tab === "Map" ? "is-wide" : ""}`} aria-label="대화와 아이디어">
       <div className="right-inner">
         <div className="panel-heading">
           <Tabs
@@ -397,8 +404,8 @@ export function RightPanel({
           />
         </div>
         <section className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          {tab === "Flow" &&
-            session.messages.filter((m) => m.text.trim()).map((m) => {
+          {tab === "Flow" && <>
+            {lines.map((m) => {
               const saved = savedIds.has(m.id) || savedTexts.has(m.text);
               return (
                 <article className={`flow-message ${m.speaker} ${m.id === activeMessageId ? "is-speaking" : ""}`} key={m.id} data-message-id={m.id}>
@@ -425,7 +432,12 @@ export function RightPanel({
                 </article>
               );
             })}
-          {tab === "Map" && <MindMap engineId={session.engine?.id} messageCount={session.messages.length} me={name}
+            {waiting && <div className="flow-pending" role="status">
+              <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
+              {(waiting.find(s => !s.done) || waiting[waiting.length - 1]).label}
+            </div>}
+          </>}
+          {tab === "Map" && <IdeaMap engineId={session.engine?.id} messageCount={session.messages.length} me={name}
             activeId={activeMessageId} onJump={id => onJumpTo?.(id)} />}
           {tab === "Ideas" && (
             <>

@@ -35,6 +35,8 @@ class Agent:
     seed_interest: str
     state: State = State.LISTENING
     persona: str = ""
+    # This table's yardstick and dials (see characters.draw_outlook); drawn per table, not per friend.
+    outlook: dict = field(default_factory=dict)
     typing: bool = False
     memory: list[str] = field(default_factory=list)
     interest: str = ""
@@ -46,7 +48,7 @@ class Agent:
 
     def public(self):
         return {"id": self.id, "name": self.name, "state": self.state, "typing": self.typing,
-                "interest": self.interest, "desire": self.desire,
+                "interest": self.interest, "desire": self.desire, "outlook": self.outlook,
                 "memory": self.memory, "pending": self.pending.model_dump() if self.pending else None}
 
 

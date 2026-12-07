@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # With no limits a table would talk forever after its tab closes. Pause it once nobody has watched
     # for this long (0 = never); it picks up again as soon as someone opens it.
     unwatched_pause_seconds: float = Field(60, ge=0, le=3600)
+    # While the user is typing, no friend starts a new line. The browser refreshes the signal every few seconds;
+    # without a refresh the hold lapses after this long, so a closed tab never freezes a table (0 = off).
+    typing_hold_seconds: float = Field(6, ge=0, le=60)
     max_speech_chars: int = Field(120, ge=30, le=2000)
     max_output_tokens: int = Field(256, ge=64, le=2048)
     # A capped line finishes its first sentence (up to max_speech_chars) instead of ending in "…".
@@ -71,9 +74,15 @@ class Settings(BaseSettings):
     ollama_fast_mode: bool = True
     ollama_gpu_layers: int = Field(-1, ge=-1, le=999)
     data_dir: str = "data"
-    # Sharing through a tunnel: visitors from any non-local host must enter this code first.
+    # Optional HTTPS hostname or public IPv4 address of a hosted instance.
+    public_host: str = Field(default="", max_length=253, pattern=r"^(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)?$")
+    # Visitors from any non-local host must enter this code first.
     share_code: str = Field(default="", repr=False)
     share_max_tables: int = Field(10, ge=0, le=200)
+    # Let anyone who has the address in without a code; each browser still sees only its own tables.
+    share_open: bool = False
+    # Unlocks the developer view (every visitor and table) from a non-local address; this PC needs no key.
+    dev_key: str = Field(default="", repr=False)
 
     @property
     def active_api_key(self):

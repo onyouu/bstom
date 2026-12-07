@@ -226,15 +226,80 @@ test('the project picker names the chosen folder or "no project", and chats can 
   assert.ok(!renderToStaticMarkup(React.createElement(Sidebar,base)).includes('draggable="true"'));
 });
 
-test('the mind map keeps a straight run of replies in one column and indents only real forks',()=>{
-  const {childrenOf}=load('src/prototype/components/MindMap.tsx');
-  const n=(turn,parent,speaker='naru')=>({turn,id:`m${turn}`,speaker,name:'',text:`줄 ${turn}`,parent,relation:parent?'extend':null,changes:false,replies:0});
-  const kids=childrenOf([n(1,0,'user'),n(2,1),n(3,2),n(4,2),n(5,1)]);
-  assert.deepEqual(kids.get(0).map(x=>x.turn),[1]);
-  assert.deepEqual(kids.get(1).map(x=>x.turn),[2,5]);
-  assert.deepEqual(kids.get(2).map(x=>x.turn),[3,4]);
+test('the idea map folds the opening line into the centre and spreads subtrees by size',()=>{
+  const {foldOpening,layout}=load('src/prototype/components/IdeaMap.tsx');
+  const node=(id,kind,parent,extra={})=>({id,kind,label:id,parent,relation:null,lines:[{id:`m-${id}`,turn:1,speaker:kind==='question'?'user':'naru',name:'',text:id}],weight:1,speakers:[],children:0,branch:false,...extra});
+  const graph={topic:'동네 카페',links:[],nodes:[node('root','root',null,{lines:[]}),node('q1','question','root',{lines:[{id:'u1',turn:1,speaker:'user',name:'나',text:'동네 카페!'}]}),
+    node('a','idea','q1'),node('b','idea','a'),node('c','idea','a'),node('d','idea','q1'),node('q9','question','root')]};
+  const folded=foldOpening(graph);
+  assert.ok(!folded.some(n=>n.id==='q1'));
+  assert.equal(folded.find(n=>n.id==='a').parent,'root');
+  assert.equal(folded.find(n=>n.id==='root').lines[0].id,'u1');
+  const placed=layout(folded),at=Object.fromEntries(placed.map(n=>[n.id,n]));
+  assert.deepEqual([at.root.x,at.root.y],[0,0]);
+  assert.ok(Math.abs(at.b.x)>Math.abs(at.a.x)&&Math.sign(at.b.x)===Math.sign(at.a.x));
+  assert.ok(placed.some(n=>n.x>0)&&placed.some(n=>n.x<0));
+  const spacing=new Set(placed.map(n=>`${Math.round(n.x)},${Math.round(n.y)}`));
+  assert.equal(spacing.size,placed.length);
   const {RightPanel:Panel}=load('src/prototype/components/Layout.tsx');
   const markup=renderToStaticMarkup(React.createElement(Panel,{tab:'Map',onTab:()=>{},session:{id:'s',messages:[],notes:''},ideas:[],name:'나',onSave:()=>{},onNote:()=>{}}));
-  assert.ok(markup.includes('aria-label="지도"'));
-  assert.ok(markup.includes('아이디어가 이어지는 모양'));
+  assert.ok(markup.includes('aria-label="지도"')&&markup.includes('right-panel open is-wide'));
+  assert.ok(markup.includes('가지를 뻗는 모양'));
+});
+
+test('a first visit has no example table, and the old example table is removed once',()=>{
+  const items={},original=globalThis.localStorage;
+  globalThis.localStorage={getItem:k=>items[k]??null,setItem:(k,v)=>{items[k]=v;}};
+  try{
+    const fresh=loadStore();
+    assert.equal(fresh.sessions.length,1);
+    assert.ok(isBlank(fresh.sessions[0])&&!fresh.ideas.length);
+    const sample={id:'busan',topic:'부산에서 보내는 느긋한 주말',project:'',created:'',agents:['mint','purple','pink'],theme:'default',notes:'',step:3,
+      messages:[{id:'a',speaker:'mint',text:'바다',time:''},{id:'u',speaker:'user',text:'좋아! 저녁에는 쉬어갈 수 있는 아늑한 곳도 찾아보자.',time:''}]};
+    const mine={...sample,id:'mine',engine:{id:'mine',status:'ended',mode:'mock',seq:4,awaitingUser:false,waitingForStart:false,agents:[]}};
+    items[STORAGE_KEY]=JSON.stringify({version:1,projects:[],project:'',unfiledChats:true,active:'busan',name:'나',reduceMotion:false,legacyImported:true,
+      sessions:[sample,mine],ideas:[{id:'welcome-idea',title:'',text:'예시',tags:[],sessionId:'busan'}]});
+    const cleaned=loadStore();
+    assert.deepEqual(cleaned.sessions.map(s=>s.id),['mine']);
+    assert.equal(cleaned.active,'mine');
+    assert.ok(!cleaned.ideas.length&&cleaned.sampleRemoved);
+  }finally{globalThis.localStorage=original;}
+});
+
+test('start-up steps follow real server state and stop at the first friend line',()=>{
+  const {startSteps}=load('src/prototype/components/Progress.tsx');
+  const launching={id:'l',topic:'카페',agents:['mint','purple'],messages:[{id:'launch-l',speaker:'user',text:'카페',time:''}],launching:'table'};
+  assert.deepEqual(startSteps(launching).map(s=>s.done),[false,false,false,false]);
+  let table=fromSnapshot({...snapshot(),waiting_for_start:true},launching);
+  table={...table,messages:launching.messages,launching:'message'};
+  assert.deepEqual(startSteps(table).map(s=>s.done),[true,false,false,false]);
+  table=applyEngineEvent(table,{type:'user_spoke',session_id:'table',agent_id:'user',seq:2,data:{message:{id:'u1',speaker:'user',text:'카페',timestamp:1}}});
+  assert.deepEqual(table.messages.map(m=>m.id),['u1']);
+  table={...table,launching:undefined};
+  assert.deepEqual(startSteps(table).map(s=>s.done),[true,true,false,false]);
+  table=applyEngineEvent(table,event('agent_typing',3,{state:'THINKING',typing:true}));
+  assert.deepEqual(startSteps(table).map(s=>s.done),[true,true,true,false]);
+  assert.match(startSteps(table)[3].label,/민트/);
+  table=applyEngineEvent(table,event('agent_finished',4,{state:'LISTENING',message:speech('첫 이야기')}));
+  assert.equal(startSteps(table),null);
+  assert.equal(startSteps({id:'old',messages:[],agents:[]}),null);
+});
+
+test('a table the server no longer has becomes a record instead of polling again',()=>{
+  let table=fromSnapshot(snapshot());
+  table=applyEngineEvent(table,{type:'session_gone',seq:0,session_id:'table',data:{}});
+  assert.equal(table.engine.status,'archived');
+});
+
+test('the flow has no catch-up cards, likes or ask picker; the start screen has no length picker',()=>{
+  const {RightPanel:Panel}=load('src/prototype/components/Layout.tsx');
+  const {MessageComposer}=load('src/prototype/components/MessageComposer.tsx');
+  const session=fromSnapshot({...snapshot(),messages:[speech('창가에 화분을 두자'),{id:'later',speaker:'sol',text:'좋아',timestamp:2}]});
+  const markup=renderToStaticMarkup(React.createElement(Panel,{tab:'Flow',onTab:()=>{},session,ideas:[],name:'나',onSave:()=>{},onQuote:()=>{},onNote:()=>{}}));
+  assert.ok(markup.includes('창가에 화분을 두자')&&markup.includes('<p>좋아</p>'));
+  assert.ok(!markup.includes('중간 정리')&&!markup.includes('좋아요')&&!markup.includes('이 이야기 더'));
+  const composer=renderToStaticMarkup(React.createElement(MessageComposer,{onSend:()=>true}));
+  assert.ok(!composer.includes('누구에게 말할까요'));
+  const start=renderToStaticMarkup(React.createElement(TopicPage,{topic:'',setTopic:()=>{},onNext:()=>{},selected:['mint'],onSelected:()=>{}}));
+  assert.ok(!start.includes('대화 길이'));
 });

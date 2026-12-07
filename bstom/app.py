@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -25,6 +26,9 @@ mock = MockLLM(settings)
 live = make_provider(settings, gate)
 sessions: dict[str, Session] = {}
 owners: dict[str, str] = {}  # session id -> "local" or a share visitor id
+# Share visitor id -> where they connect from, for the developer view. Memory only, never saved.
+visitors: dict[str, dict] = {}
+MAX_VISITORS = 500
 shared_tables = 0
 session_creation_lock = asyncio.Lock()
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -39,9 +43,12 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Bstom Conversation Engine", lifespan=lifespan)
-# Tunnel hosts pass this check but still meet the share-code gate in origin_guard.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver", "*.trycloudflare.com",
-                   "*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.app"])
+# Configured public and tunnel hosts still meet the share-code gate in origin_guard.
+allowed_hosts = ["127.0.0.1", "localhost", "testserver", "*.trycloudflare.com",
+                 "*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.app"]
+if settings.public_host:
+    allowed_hosts.append(settings.public_host)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 # Compress text responses (bundle, styles, JSON); the share link goes through a slow tunnel.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
@@ -58,18 +65,55 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "testserver"}
 SHARE_COOKIE = "bstom_share"
 
 
+# Signs visitor cookies when the server is open without a code; a restart issues fresh visitor ids.
+OPEN_KEY = secrets.token_bytes(32)
+
+
 def share_sign(visitor):
-    return hmac.new(settings.share_code.encode(), visitor.encode(), hashlib.sha256).hexdigest()
+    key = settings.share_code.encode() if settings.share_code else OPEN_KEY
+    return hmac.new(key, visitor.encode(), hashlib.sha256).hexdigest()
+
+
+def give_visitor_cookie(response, request, visitor):
+    response.set_cookie(SHARE_COOKIE, f"{visitor}.{share_sign(visitor)}", max_age=7 * 24 * 3600,
+                        httponly=True, secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
+                        samesite="lax")
 
 
 def visitor_of(conn):
-    """"local" on this PC, a visitor id for a friend who entered the share code, otherwise None."""
+    """"local" on this PC, a visitor id for a friend who entered the share code (or any visitor of an open server), otherwise None."""
     if (conn.headers.get("host") or "").rsplit(":", 1)[0] in LOCAL_HOSTS:
         return "local"
-    if not settings.share_code:
+    if not settings.share_code and not settings.share_open:
         return None
     visitor, _, signature = conn.cookies.get(SHARE_COOKIE, "").partition(".")
     return visitor if visitor and hmac.compare_digest(signature, share_sign(visitor)) else None
+
+
+def device_of(agent):
+    """A short "OS · browser" label from a User-Agent header."""
+    systems = (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
+               ("Macintosh", "Mac"), ("CrOS", "Chromebook"), ("Linux", "Linux"))
+    browsers = (("SamsungBrowser", "삼성 인터넷"), ("Whale", "웨일"), ("Edg", "Edge"), ("OPR", "Opera"),
+                ("Firefox", "Firefox"), ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari"))
+    system = next((label for key, label in systems if key in agent), "")
+    browser = next((label for key, label in browsers if key in agent), "")
+    return " · ".join(part for part in (system, browser) if part) or (agent[:40] or "알 수 없음")
+
+
+def note_visitor(conn, who):
+    ip = conn.client.host if conn.client else ""
+    # The proxy passes each visitor's real address; a loopback one is the server checking itself.
+    if who in (None, "local") or ip.startswith("127.") or ip == "::1":
+        return
+    now = time.time()
+    seen = visitors.get(who)
+    if seen is None:
+        if len(visitors) >= MAX_VISITORS:  # forget whoever has been away longest
+            visitors.pop(min(visitors, key=lambda key: visitors[key]["last_seen"]))
+        seen = visitors[who] = {"first_seen": now, "name": ""}
+    seen.update(last_seen=now, ip=ip,
+                device=device_of(conn.headers.get("user-agent") or ""))
 
 
 @app.middleware("http")
@@ -77,6 +121,11 @@ async def origin_guard(request: Request, call_next):
     if request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin(request.headers.get("origin"), request.headers.get("host")):
         return JSONResponse({"detail": "origin_denied"}, status_code=403)
     request.state.visitor = visitor_of(request)
+    newcomer = None
+    if request.state.visitor is None and settings.share_open:
+        # Open server: every new browser gets its own visitor id, so it still sees only its own tables.
+        newcomer = request.state.visitor = secrets.token_hex(8)
+    note_visitor(request, request.state.visitor)
     if request.state.visitor is None and request.url.path != "/share":
         if not settings.share_code:
             return JSONResponse({"detail": "sharing_off"}, status_code=403)
@@ -84,6 +133,8 @@ async def origin_guard(request: Request, call_next):
             return RedirectResponse("/share", status_code=303)
         return JSONResponse({"detail": "share_code_required"}, status_code=401)
     response = await call_next(request)
+    if newcomer:
+        give_visitor_cookie(response, request, newcomer)
     response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.path.startswith("/static/"):
         # Versioned bundles (?v=) never change under the same URL; images and fonts change rarely.
@@ -109,6 +160,8 @@ SHARE_PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta
 
 @app.get("/share")
 async def share_page():
+    if settings.share_open:
+        return RedirectResponse("/", status_code=303)
     return HTMLResponse(SHARE_PAGE.format(message="받은 입장 코드를 입력해 주세요."))
 
 
@@ -119,9 +172,7 @@ async def share_login(request: Request):
         return HTMLResponse(SHARE_PAGE.format(message="코드가 맞지 않아요. 다시 확인해 주세요."), status_code=403)
     visitor = secrets.token_hex(8)
     response = RedirectResponse("/", status_code=303)
-    response.set_cookie(SHARE_COOKIE, f"{visitor}.{share_sign(visitor)}", max_age=7 * 24 * 3600,
-                        httponly=True, secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
-                        samesite="lax")
+    give_visitor_cookie(response, request, visitor)
     return response
 
 
@@ -154,6 +205,7 @@ async def config():
 
 class NewSession(BaseModel):
     topic: str = Field(min_length=1, max_length=500)
+    user_name: str = Field(default="", max_length=24)
     mode: Literal["mock", "compatible"] = "mock"
     agent_ids: list[Literal["naru", "sol", "mio"]] = Field(default_factory=lambda: ["naru", "sol", "mio"], min_length=1, max_length=3)
     theme: Literal["mint", "purple", "peach"] = "mint"
@@ -210,6 +262,9 @@ async def create_session(body: NewSession, request: Request):
         session = Session(body.topic.strip(), live if body.mode == "compatible" else mock, settings, body.mode,
                           agent_ids=list(dict.fromkeys(body.agent_ids)), theme=body.theme,
                           conversation_style=body.conversation_style, goal=body.goal, drift=body.drift)
+        session.user_name = body.user_name.strip()
+        if who in visitors and session.user_name:
+            visitors[who]["name"] = session.user_name
         sessions[session.id] = session
         owners[session.id] = who
         shared_tables += who != "local"
@@ -244,6 +299,93 @@ async def history(session_id: str, request: Request):
     if session_id in sessions or visitor(request) != "local":
         return get_session(session_id, visitor(request)).snapshot()
     # UUID validation avoids path traversal for archived files.
+    from uuid import UUID
+    try:
+        UUID(session_id)
+    except ValueError:
+        raise HTTPException(404, "session_not_found")
+    path = Path(settings.data_dir) / f"{session_id}.json"
+    if not path.exists():
+        raise HTTPException(404, "session_not_found")
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved["status"] = "archived"
+    return saved
+
+
+DEV_COOKIE = "bstom_dev"
+
+
+def dev_sign():
+    return hmac.new(settings.dev_key.encode(), b"bstom-developer", hashlib.sha256).hexdigest()
+
+
+def require_developer(request: Request):
+    if request.state.visitor == "local":
+        return
+    if not settings.dev_key or not hmac.compare_digest(request.cookies.get(DEV_COOKIE, ""), dev_sign()):
+        raise HTTPException(403, "developer_only")
+
+
+class DevLogin(BaseModel):
+    key: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/api/dev/login")
+async def dev_login(body: DevLogin, request: Request):
+    if not settings.dev_key or not hmac.compare_digest(body.key.strip().encode(), settings.dev_key.encode()):
+        await asyncio.sleep(1)  # slows guessing
+        raise HTTPException(403, "dev_key_wrong")
+    response = JSONResponse({"ok": True})
+    response.set_cookie(DEV_COOKIE, dev_sign(), max_age=30 * 24 * 3600, httponly=True, samesite="strict",
+                        secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https")
+    return response
+
+
+@app.post("/api/dev/logout")
+async def dev_logout():
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(DEV_COOKIE)
+    return response
+
+
+def dev_row(data, live_session=None, updated=0.0):
+    messages = data.get("messages") or []
+    return {"id": data.get("id"), "topic": data.get("topic", ""), "mode": data.get("mode"),
+            "status": data.get("status") if live_session else "archived",
+            "source": data.get("source") or "local", "visitor": data.get("visitor"),
+            "user_name": data.get("user_name") or "", "messages": len(messages),
+            "user_lines": sum(m.get("speaker") == "user" for m in messages),
+            "watching": len(live_session.subscribers) if live_session else 0,
+            "created": messages[0]["timestamp"] if messages else updated, "updated_at": updated}
+
+
+@app.get("/api/dev/overview")
+async def dev_overview(request: Request):
+    require_developer(request)
+    now = time.time()
+    tables = {}
+    for key, value in sessions.items():
+        snap = value.snapshot()
+        tables[key] = dev_row(snap, value, value.events[-1]["timestamp"] if value.events else now)
+    saved = sorted(Path(settings.data_dir).glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+    for path in saved[:150]:
+        if path.stem in tables:
+            continue
+        try:
+            tables[path.stem] = dev_row(json.loads(path.read_text(encoding="utf-8")), updated=path.stat().st_mtime)
+        except (ValueError, KeyError, OSError, TypeError):
+            continue
+    people = [{"id": key, **value, "online": now - value["last_seen"] < 90} for key, value in visitors.items()]
+    return {"now": now, "visitors": sorted(people, key=lambda item: item["last_seen"], reverse=True),
+            "tables": sorted(tables.values(), key=lambda item: item["updated_at"], reverse=True),
+            "share": {"open": settings.share_open, "tables": shared_tables, "max_tables": settings.share_max_tables}}
+
+
+@app.get("/api/dev/sessions/{session_id}")
+async def dev_session(session_id: str, request: Request):
+    require_developer(request)
+    if session_id in sessions:
+        return sessions[session_id].snapshot()
     from uuid import UUID
     try:
         UUID(session_id)
@@ -295,17 +437,18 @@ async def result(session_id: str, request: Request):
 
 @app.get("/api/sessions/{session_id}/map")
 async def mind_map(session_id: str, request: Request):
-    """The mind-map tab's tree: computed from the saved lines with the ledger's links, no model call."""
+    """The idea map: lines grouped into idea nodes and linked by the ledger's relations, no model call."""
     if session_id in sessions or visitor(request) != "local":
         session = get_session(session_id, visitor(request))
         topic, messages = session.topic, [m.public() for m in session.messages]
     else:
         saved = await history(session_id, request)
         topic, messages = saved.get("topic", ""), saved.get("messages", [])
-    from .outcome import Ledger, idea_map
+    from .outcome import Ledger
+    from .ideamap import idea_graph
     lines = [{"id": m.get("id"), "speaker": m["speaker"], "name": m.get("name", ""), "text": m.get("text", "")}
              for m in messages if m.get("text")]
-    return idea_map(Ledger(lines, topic=topic), topic)
+    return idea_graph(Ledger(lines, topic=topic), topic)
 
 
 @app.delete("/api/sessions/{session_id}")
@@ -352,6 +495,7 @@ async def websocket(websocket: WebSocket, session_id: str):
         await websocket.close(code=1008)
         return
     who = visitor_of(websocket)
+    note_visitor(websocket, who)
     session = sessions.get(session_id) if who and owns(session_id, who) else None
     if not session:
         await websocket.close(code=1008)
@@ -374,9 +518,15 @@ async def websocket(websocket: WebSocket, session_id: str):
             await websocket.send_json(event)
 
     async def receive():
-        # Commands use REST; receive watches disconnects, even when no agents are speaking.
+        # Commands use REST; the socket only carries the "user is typing" signal and watches disconnects.
         while True:
-            await websocket.receive_text()
+            raw = await websocket.receive_text()
+            try:
+                data = json.loads(raw) if len(raw) < 200 else {}
+            except ValueError:
+                continue
+            if isinstance(data, dict) and data.get("type") == "typing":
+                session.set_user_typing(bool(data.get("on")))
 
     sender, receiver = asyncio.create_task(send()), asyncio.create_task(receive())
     try:

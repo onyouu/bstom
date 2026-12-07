@@ -18,12 +18,13 @@ export function fromSnapshot(snapshot:Snapshot, existing?:Session, project='defa
     created:existing?.created||new Date((snapshot.messages[0]?.timestamp||Date.now()/1000)*1000).toISOString(),
     agents:agents.length?agents:existing?.agents||['mint','purple','pink'],theme:existing?.theme||'default',drift:snapshot.drift||existing?.drift,
     messages:snapshot.messages.map(message).filter((m):m is Message=>!!m),notes:existing?.notes||'',step:snapshot.messages.length,
-    outcome:snapshot.outcome??existing?.outcome??null,outcomePending:!!snapshot.outcome_pending,goal:snapshot.goal||existing?.goal||'',
+    outcome:snapshot.outcome??existing?.outcome??null,launching:undefined,outcomePending:!!snapshot.outcome_pending,goal:snapshot.goal||existing?.goal||'',
     engine:{id:snapshot.id,status:snapshot.status,mode:snapshot.mode,seq:snapshot.seq,awaitingUser:!!snapshot.awaiting_user,
       waitingForStart:!!snapshot.waiting_for_start,agents:snapshot.agents.filter(a=>UI_AGENT[a.id]).map(a=>({id:UI_AGENT[a.id],state:a.state,typing:!!a.typing}))}};
 }
 export function applyEngineEvent(session:Session,event:EngineEvent):Session {
   if(!session.engine||event.session_id!==session.engine.id)return session;
+  if(event.type==='session_gone')return {...session,engine:{...session.engine,status:'archived',awaitingUser:false,agents:session.engine.agents.map(a=>({...a,typing:false,state:'IDLE'}))}};
   if(event.type==='snapshot')return event.data.status!=='archived'&&event.data.seq<session.engine.seq?session:fromSnapshot(event.data,session);
   if(event.seq<=session.engine.seq)return session;
   const engine={...session.engine,seq:event.seq,agents:session.engine.agents.map(a=>({...a}))};
@@ -36,7 +37,8 @@ export function applyEngineEvent(session:Session,event:EngineEvent):Session {
   if(['user_spoke','conversation_continued','session_resumed'].includes(event.type))engine.awaitingUser=false;
   if(event.type==='user_spoke')engine.waitingForStart=false;
   if(['paused','ended'].includes(engine.status))engine.agents.forEach(a=>{a.typing=false;a.state='IDLE';});
-  let messages=[...session.messages];
+  // The opening line shown while the table was being opened gives way to the server's copy.
+  let messages=event.type==='user_spoke'?session.messages.filter(m=>!m.id.startsWith('launch-')):[...session.messages];
   if(data.message&&['agent_speaking','agent_finished','agent_interrupted','user_spoke'].includes(event.type)){
     const m=message(data.message);
     if(m){

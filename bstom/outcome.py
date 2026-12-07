@@ -444,25 +444,6 @@ class Ledger:
         return [f"T{l['turn']} {l['name']}: {l['text'][:100]}" for l in lines[-limit:]]
 
 
-def idea_map(ledger, topic=""):
-    """The table as a tree for the mind-map tab, from the ledger's own links (no model call).
-
-    Root = the topic. Each user line is a branch from the root. A friend line hangs under the line it took up
-    (`links_to`); a line that took up nothing starts a new idea under the latest user line (or the root).
-    """
-    nodes, last_user = [], 0
-    for line in ledger.lines:
-        if line["speaker"] == "user":
-            parent, last_user = 0, line["turn"]
-        else:
-            parent = line["links_to"] or last_user
-        nodes.append({"turn": line["turn"], "id": line.get("id"), "speaker": line["speaker"], "name": line.get("name", ""),
-                      "text": line["text"][:200], "parent": parent,
-                      "relation": line["relation"] if line["links_to"] else None,
-                      "changes": bool(line.get("changes")), "replies": len(line["linked_by"])})
-    return {"topic": topic or ledger.topic, "nodes": nodes}
-
-
 def task_view(ledger, recent_count=7, cap=0, stall=False, body=False):
     """The short slice friends see each turn. Empty fields are dropped to keep the prompt small.
 

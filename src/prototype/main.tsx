@@ -26,6 +26,7 @@ import {
   type Idea,
   type Drift,
   ideaTitle,
+  time,
   speakerName,
   isBlank,
   dropSessions,
@@ -52,6 +53,8 @@ import './minimal.css';
 import { useDialogueStage, useMotionPreference } from './hooks/useDialogueStage';
 import {useEngineConnection} from './hooks/useEngineConnection';
 import {applyEngineEvent,fromSnapshot,importHistory,request,sendUserMessage,errorText,EngineError,SERVER_AGENT,type EngineConfig,type EngineEvent,type Snapshot} from './data/engine';
+import {StartProgress,preloadSceneArt} from './components/Progress';
+import {DevPage,isDeveloper} from './pages/DevPage';
 const routes = [
   "brainstorm",
   "topic",
@@ -60,6 +63,7 @@ const routes = [
   "ideas",
   "history",
   "profile",
+  "dev",
 ];
 const getRoute = () =>
   routes.includes(location.hash.slice(1))
@@ -89,9 +93,9 @@ function App() {
     [manageDraft, setManageDraft] = useState("");
   const session =
     store.sessions.find((s) => s.id === store.active) || store.sessions[0];
-  const hasTable=route==='brainstorm'&&!!session.engine;
+  const hasTable=route==='brainstorm'&&(!!session.engine||!!session.launching);
   const [sidebarOpen,setSidebarOpen]=useRemembered('bstom.sidebarOpen',true);
-  const showTopic=route==='topic'||route==='brainstorm'&&!session.engine;
+  const showTopic=route==='topic'||route==='brainstorm'&&!session.engine&&!session.launching;
   const paused=session.engine ? session.engine.status!=='running' : previewPaused;
   const {visible, motionOff} = useMotionPreference(store.reduceMotion);
   const stage = useDialogueStage(session.id, session.messages, session.agents, paused, visible, route === 'brainstorm',session.engine);
@@ -100,7 +104,9 @@ function App() {
     setStore(old=>({...old,sessions:old.sessions.map(s=>applyEngineEvent(s,event))}));
     if(event.type==='provider_error')setToast(['daily_quota_exhausted','credit_required','authentication_failed'].includes(event.data.code)?errorText(new EngineError(event.data.code)):'연결을 다시 확인하고 있어요.');
   };
-  const connection=useEngineConnection(session.engine?.id,onEngineEvent,setToast);
+  const {connection,sendTyping}=useEngineConnection(session.engine?.id,onEngineEvent,setToast);
+  // Fetch the table art while the user is still typing a topic, so the scene is ready when it opens.
+  useEffect(()=>{preloadSceneArt();},[]);
   useEffect(()=>{
     let cancelled=false;
     request<EngineConfig>('/api/config').then(value=>{if(!cancelled)setConfig(value);}).catch(()=>{if(!cancelled)setToast('대화 서버에 연결하지 못했어요. Bstom.cmd로 앱을 열어 주세요.');});
@@ -197,29 +203,45 @@ function App() {
     onJump:jumpToIdea,
   });
   useEffect(()=>{try{localStorage.setItem('bstom.drift',drift);}catch{}},[drift]);
-  async function createTable(title:string,project:string,ids:AgentId[],space:string,spread:Drift=drift){
+  async function createTable(title:string,project:string,ids:AgentId[],space:string,spread:Drift=drift,placeholder?:string){
     const available=config||await request<EngineConfig>('/api/config');
     if(available.default_mode==='compatible'&&!available.live_available)throw new EngineError('api_key_not_configured');
-    const snapshot=await request<Snapshot>('/api/sessions',{topic:title,mode:available.default_mode,agent_ids:ids.map(id=>SERVER_AGENT[id]),theme:'mint',replace_active:true,drift:spread});
-    const s={...fromSnapshot(snapshot,undefined,project),theme:space};
-    setStore(old=>({...old,sessions:[s,...old.sessions.filter(previous=>!isBlank(previous)).map(previous=>previous.engine&&['running','paused'].includes(previous.engine.status)?{...previous,engine:{...previous.engine,status:'ended'}}:previous)],active:s.id}));
+    const snapshot=await request<Snapshot>('/api/sessions',{topic:title,mode:available.default_mode,agent_ids:ids.map(id=>SERVER_AGENT[id]),theme:'mint',replace_active:true,drift:spread,user_name:store.name.trim().slice(0,24)});
+    const s={...fromSnapshot(snapshot,undefined,project),theme:space,id:placeholder||snapshot.id};
+    setStore(old=>{
+      const prev=placeholder?old.sessions.find(x=>x.id===placeholder):undefined;
+      // The opening line stays on screen until the server has it, so the start never looks empty.
+      const next={...fromSnapshot(snapshot,prev,project),theme:space,...(prev&&!snapshot.messages.length?{messages:prev.messages,launching:'message' as const}:{})};
+      const rest=old.sessions.filter(previous=>previous.id!==placeholder&&!isBlank(previous)).map(previous=>previous.engine&&['running','paused'].includes(previous.engine.status)?{...previous,engine:{...previous.engine,status:'ended'}}:previous);
+      return {...old,sessions:[next,...rest],active:next.id};
+    });
     setPreviewPaused(false);return s;
   }
   async function start(){
-    if(pending.current)return;
+    const title=topic.trim();
+    if(pending.current||!title)return;
     pending.current=true;setBusy(true);
+    // Show the table at once with the user's line, like a chat app; the server catches up behind it.
+    const localId=uid(),project=store.projects.some(p=>p.id===store.project)?store.project:'';
+    const placeholder:Session={id:localId,topic:title,project,created:new Date().toISOString(),agents:selected,theme,drift,
+      messages:[{id:`launch-${localId}`,speaker:'user',text:title,time:time()}],notes:'',step:0,launching:'table'};
+    setStore(old=>({...old,project:'',sessions:[placeholder,...old.sessions.filter(s=>!isBlank(s))],active:localId}));
+    setTab('Flow');location.hash='brainstorm';
     try{
-      const table=await createTable(topic.trim(),store.projects.some(p=>p.id===store.project)?store.project:'',selected,theme);
-      setStore(old=>({...old,project:''}));
-      await sendUserMessage(table.engine!.id,topic.trim(),
+      const table=await createTable(title,project,selected,theme,drift,localId);
+      await sendUserMessage(table.engine!.id,title,
         snapshot=>onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot}),
         ()=>notify('대화 기록에 다시 연결하고 있어요.'));
-      location.hash='brainstorm';
-    }catch(error){notify(errorText(error));}
+      setTopic('');
+    }catch(error){
+      // Nothing reached the server (or it refused): back to the topic box with the text kept.
+      setStore(old=>{const s=old.sessions.find(x=>x.id===localId);return s?.engine&&!s.engine.waitingForStart?old:dropSessions(old,[localId]);});
+      location.hash='topic';notify(errorText(error));
+    }
     finally{pending.current=false;setBusy(false);}
   }
   async function send(text:string){
-    if(pending.current)return false;
+    if(pending.current||session.launching)return false;
     pending.current=true;setBusy(true);
     try{
       let current=session;
@@ -328,7 +350,7 @@ function App() {
       <a className="skip-link" href="#main">
         본문으로 이동
       </a>
-      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} onFriends={()=>setFriends({})} />
+      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} developer={isDeveloper(store.name)} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} onFriends={()=>setFriends({})} />
       <div
         className={`workspace ${hasTable ? 'brainstorm-workspace panel-open' : ''} ${sidebarOpen ? '' : 'sidebar-collapsed'}`}
       >
@@ -371,6 +393,14 @@ function App() {
                     <span className="status-dot" aria-hidden="true" />
                     <span className={statusKind==='thinking'||statusKind==='closed'||statusKind==='paused'?'live-text':'sr-only'}>{statusText}</span>
                   </span>
+                  {session.engine&&['running','paused'].includes(session.engine.status)&&<div className="table-controls" role="group" aria-label="대화 조절">
+                    <Button variant="ghost" className={`table-control ${paused||session.engine.awaitingUser?'is-resume':''}`} aria-pressed={paused} disabled={busy}
+                      title={paused||session.engine.awaitingUser?'대화 이어가기':'대화 잠깐 멈추기'}
+                      onClick={() => void control(paused?'resume':session.engine?.awaitingUser?'continue':'pause')}>
+                      {paused||session.engine.awaitingUser?<><Play size={13}/>이어가기</>:<><Pause size={13}/>멈추기</>}
+                    </Button>
+                    <Button variant="ghost" className="table-control" disabled={busy} onClick={()=>void control('end')} title="대화 마치기"><Square size={12}/>마치기</Button>
+                  </div>}
                   <ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===session.project)?session.project:''} label="이 대화의 프로젝트"
                     onChange={id=>{if(id!==session.project)moveSession(session.id,id);}} onNewProject={()=>{setNewProjectFor('session');setModal('project');}} />
                 </div>
@@ -385,6 +415,7 @@ function App() {
                   <Palette size={15} />
                 </a>
               </div>
+              <StartProgress session={session} connection={connection} motionOff={motionOff} />
               <BrainstormScene
                 messages={session.messages}
                 selected={session.agents}
@@ -395,24 +426,9 @@ function App() {
                 performanceKey={stage.activeMessage?.id}
                 onRead={(id)=>{setTab('Flow');if(id)setJump({id,nonce:Date.now()});document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
               />
-              {session.engine&&['running','paused'].includes(session.engine.status)&&<div className="scene-bottom">
-                <Button
-                  variant="ghost"
-                  aria-pressed={paused}
-                  aria-label={paused||session.engine?.awaitingUser?'대화 이어가기':'대화 일시정지'}
-                  title={paused||session.engine?.awaitingUser?'대화 이어가기':'대화 일시정지'}
-                  disabled={busy}
-                  onClick={() => void control(paused?'resume':session.engine?.awaitingUser?'continue':'pause')}
-                >
-                  {paused || !session.engine || session.engine.awaitingUser ? (
-                    <Play size={14} />
-                  ) : (
-                    <Pause size={14} />
-                  )}{" "}
-                </Button>
-                <Button variant="ghost" disabled={busy} onClick={()=>void control('end')} aria-label="대화 마치기" title="대화 마치기"><Square size={14}/></Button>
-              </div>}
-              <MessageComposer onSend={send} disabled={busy} placeholder={closed?'메시지를 보내면 같은 주제로 새 테이블을 열어요':undefined} />
+              <MessageComposer onSend={send} disabled={busy||!!session.launching}
+                onTyping={session.engine?.status==='running'&&!session.engine.waitingForStart&&connection==='connected'?sendTyping:undefined}
+                placeholder={closed?'메시지를 보내면 같은 주제로 새 테이블을 열어요':undefined} />
             </>
           ) : (
             <>
@@ -465,12 +481,15 @@ function App() {
               {route === "history" && (
                 <HistoryPage store={store} onSession={chooseSession} onRename={id=>openManage("renameSession",id)} onMove={id=>openManage("moveSession",id)} onDelete={id=>openManage("deleteSession",id)} />
               )}
+              {route === "dev" && (isDeveloper(store.name) ? <DevPage /> : (
+                <div className="page"><p>개발자 모드는 프로필 이름이 '개발자'일 때만 열려요.</p></div>
+              ))}
               {route === "profile" && (
                 <ProfilePage
                   store={store}
                   onSave={(name) => {
                     setStore((old) => ({ ...old, name }));
-                    notify("프로필을 저장했어요.");
+                    notify(isDeveloper(name)?"개발자 모드가 켜졌어요. 위쪽 메뉴에서 열 수 있어요.":"프로필을 저장했어요.");
                   }}
                   onMotion={(reduceMotion) =>
                     setStore((old) => ({ ...old, reduceMotion }))

@@ -107,3 +107,33 @@ def test_static_files_are_cached_and_compressed_but_pages_and_api_are_not(shared
     assert "max-age=86400" in local.get("/static/assets/pastel/characters/mint.png").headers["cache-control"]
     assert local.get("/").headers["cache-control"] == "no-store"
     assert local.get("/api/config").headers["cache-control"] == "no-store"
+
+
+def test_open_server_needs_no_code_and_keeps_visitors_apart(shared, monkeypatch):
+    local, friend, other = shared
+    monkeypatch.setattr(settings, "share_open", True)
+    assert friend.get("/share", follow_redirects=False).headers["location"] == "/"
+    assert friend.get("/").status_code == 200
+    assert friend.get("/api/config").status_code == 200
+    theirs = friend.post("/api/sessions", json={"topic": "친구 테이블", "mode": "mock", "replace_active": True},
+                         headers={"origin": TUNNEL}).json()["id"]
+    # The same browser keeps its id; a different browser gets its own and sees nothing of the first.
+    assert [row["id"] for row in friend.get("/api/sessions").json()] == [theirs]
+    assert other.get("/api/sessions").json() == []
+    assert other.get(f"/api/sessions/{theirs}").status_code == 404
+    assert friend.get("/api/sessions/00000000-0000-0000-0000-000000000001").status_code == 404
+    # The table cap and the origin check still hold.
+    assert friend.post("/api/sessions", json={"topic": "주제", "mode": "mock"}, headers={"origin": TUNNEL}).status_code == 201
+    assert friend.post("/api/sessions", json={"topic": "주제", "mode": "mock"}, headers={"origin": TUNNEL}).status_code == 429
+    assert other.post("/api/sessions", json={"topic": "주제", "mode": "mock"},
+                      headers={"origin": "https://evil.example.com"}).status_code == 403
+
+
+def test_open_server_works_without_any_share_code(shared, monkeypatch):
+    _, friend, _ = shared
+    monkeypatch.setattr(settings, "share_open", True)
+    monkeypatch.setattr(settings, "share_code", "")
+    assert friend.get("/").status_code == 200
+    made = friend.post("/api/sessions", json={"topic": "주제", "mode": "mock"}, headers={"origin": TUNNEL})
+    assert made.status_code == 201
+    assert [row["id"] for row in friend.get("/api/sessions").json()] == [made.json()["id"]]

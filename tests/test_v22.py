@@ -226,13 +226,15 @@ def test_goal_lines_are_added_only_with_the_switch():
     assert "테이블 목표" not in turn_instructions(agent, {**view, "goal_card": False}, True)
 
 
-def test_after_one_friend_answers_the_user_the_others_keep_their_own_ideas():
+def test_after_one_friend_answers_the_user_the_others_build_on_the_user_line():
     agent = make_agents(["mio"])[0]
     base = {"goal": "축제 부스 하나 정하기", "goal_card": True}
     answering = turn_instructions(agent, {**base, "since_user": 0, "recent": [{"speaker": "user", "text": "풍선 좋다"}]}, True)
     assert "방향 신호" in answering
     after = turn_instructions(agent, {**base, "since_user": 1, "recent": [{"speaker": "sol", "text": "풍선을 키우자"}]}, True)
-    assert "네 생각을 이어가" in after and "방향 신호" not in after
+    assert "사용자 말에 대한 네 생각" in after and "방향 신호" not in after and "따라가지 말고" not in after
+    # Building on the user's line is not the same as agreeing with it.
+    assert "네 기준으로 판단" in answering and "무조건 동의하지 마" in after
 
 
 def test_user_line_sets_a_draft_goal_and_one_goal_call_revises_it(tmp_path):

@@ -77,6 +77,7 @@ class JevSelector(CompatibleLLM):
                       for m in view["early"] if m["text"]],
             "active_speaker": view["active_speaker"],
             "participants": [{"id": a.id, "name": a.name, "curiosity": a.seed_interest, "personality": a.persona,
+                              "outlook": a.outlook.get("text", ""),
                               "memory": a.memory[-2:],
                               "recent_turns": sum(m.speaker == a.id for m in session.messages[-6:])}
                              for a in session.agents],
@@ -230,12 +231,16 @@ class JevSelector(CompatibleLLM):
         """
         recent = [m.speaker for m in session.messages if m.speaker != "user"][-6:]
         latest = session.messages[-1].speaker if session.messages else None
+        # A friend the user just spoke to by name answers, whoever JEV or the balance would have picked.
+        named = JevSelector.addressed(session) if latest == "user" else None
+        if named == selected:
+            return selected
         others = [a.id for a in session.agents if a.id not in (selected, latest) and a.id in plans]
         left_out = [aid for aid in others if len(recent) >= 3 and aid not in recent[-3:]]
         fit = lambda aid: drift_fit(getattr(session, "drift", "balanced"), plans[aid].relevance, plans[aid].novelty)
         settings = getattr(session, "settings", None)
-        heir = None
-        if selected in plans and others and getattr(settings, "turn_balance", False):
+        heir = named if named in plans and selected in plans else None
+        if heir is None and selected in plans and others and getattr(settings, "turn_balance", False):
             if not recent:
                 # JEV reads 보라's "try it today" persona as the natural opener (294/330 v20 tables), so
                 # the opening is shared by table instead, unless the user named the friend to answer.
@@ -259,6 +264,14 @@ class JevSelector(CompatibleLLM):
         return heir
 
     @staticmethod
+    def addressed(session):
+        """The one friend named in the user's latest line (by their name), if exactly one is."""
+        users = [m for m in session.messages if m.speaker == "user"]
+        text = users[-1].text if users else ""
+        named = [a.id for a in session.agents if a.name and a.name in text]
+        return named[0] if len(named) == 1 else None
+
+    @staticmethod
     def opener(session, plans):
         """Who opens a table: a friend the user addressed by name, otherwise a per-table rotation."""
         import zlib
@@ -275,6 +288,9 @@ class JevSelector(CompatibleLLM):
         latest = session.messages[-1] if session.messages else None
         eligible = [a for a in session.agents if not latest or a.id != latest.speaker]
         chosen = None if session.active_agent else min(eligible or session.agents, key=lambda a: a.last_spoke)
+        named = self.addressed(session) if latest is not None and latest.speaker == "user" else None
+        if chosen and named:
+            chosen = next(a for a in session.agents if a.id == named)
         if chosen and getattr(session.settings, "turn_balance", False) and \
                 not any(m.speaker != "user" for m in session.messages):
             # Without JEV every friend has the same last_spoke, so the roster order (민트) always opened.

@@ -1,0 +1,171 @@
+import {useEffect,useState,type FormEvent} from 'react';
+import {KeyRound,LogOut,RefreshCw,Smartphone,Globe} from 'lucide-react';
+import {request,EngineError} from '../data/engine';
+import {Button,Card} from '../components/ui';
+import {PageHeading} from './Pages';
+
+/** Developer mode shows for the profile name "개발자"; the server still asks for the developer key. */
+export const isDeveloper=(name:string)=>name.trim()==='개발자';
+
+type Visitor={id:string;name:string;ip:string;device:string;first_seen:number;last_seen:number;online:boolean};
+type Table={id:string;topic:string;mode:string;status:string;source:string;visitor:string|null;user_name:string;
+  messages:number;user_lines:number;watching:number;created:number;updated_at:number};
+type Overview={now:number;visitors:Visitor[];tables:Table[];share:{open:boolean;tables:number;max_tables:number}};
+type Line={id:string;speaker:string;name:string;text:string;timestamp:number};
+type Outlook={yardstick:string;firmness:number;openness:number};
+type Talk={id:string;topic:string;status:string;user_name?:string;visitor?:string|null;messages:Line[];agents?:{id:string;name:string;outlook?:Outlook}[]};
+
+const STATUS:Record<string,string>={running:'진행 중',paused:'일시정지',ended:'끝남',archived:'보관됨',created:'준비 중'};
+const LIVE=new Set(['running','paused','created']);
+function ago(now:number,then:number){
+  const s=Math.max(0,now-then);
+  if(s<60)return '방금';
+  if(s<3600)return `${Math.floor(s/60)}분 전`;
+  if(s<86400)return `${Math.floor(s/3600)}시간 전`;
+  return new Date(then*1000).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+const who=(t:{user_name?:string;visitor?:string|null;source?:string})=>
+  t.user_name||(t.visitor?`방문자 ${t.visitor.slice(0,4)}`:t.source==='share'?'방문자':'이 PC');
+
+export function DevPage(){
+  const [view,setView]=useState<Overview|null>(null);
+  const [locked,setLocked]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const [picked,setPicked]=useState<string|null>(null);
+  const [person,setPerson]=useState<string|null>(null);
+  const [talk,setTalk]=useState<Talk|null>(null);
+  const [tick,setTick]=useState(0);
+
+  useEffect(()=>{
+    let gone=false;
+    const load=()=>request<Overview>('/api/dev/overview')
+      .then(data=>{if(!gone){setView(data);setLocked(false);setFailed(false);}})
+      .catch(error=>{if(gone)return;if(error instanceof EngineError&&error.code==='developer_only')setLocked(true);else setFailed(true);});
+    load();
+    const id=setInterval(load,5000);
+    return()=>{gone=true;clearInterval(id);};
+  },[tick]);
+
+  useEffect(()=>{
+    if(!picked||locked){setTalk(null);return;}
+    let gone=false,timer:ReturnType<typeof setTimeout>|undefined;
+    const load=()=>request<Talk>(`/api/dev/sessions/${picked}`)
+      .then(data=>{if(gone)return;setTalk(data);if(LIVE.has(data.status))timer=setTimeout(load,4000);})
+      .catch(()=>{if(!gone)setTalk(null);});
+    load();
+    return()=>{gone=true;clearTimeout(timer);};
+  },[picked,locked]);
+
+  if(locked)return <DevLogin onDone={()=>setTick(n=>n+1)}/>;
+  const now=view?.now||Date.now()/1000;
+  const tables=(view?.tables||[]).filter(t=>!person||t.visitor===person);
+  const online=view?.visitors.filter(v=>v.online).length||0;
+  const live=view?.tables.filter(t=>LIVE.has(t.status)).length||0;
+  return (
+    <div className="page dev-page">
+      <PageHeading eyebrow="개발자" title="개발자 모드" description="지금 BSTOM을 누가 어디서 쓰고 있고, 무슨 이야기를 하는지 봐요."/>
+      <div className="dev-toolbar">
+        <span className="dev-refresh">{failed?'서버에 연결하지 못했어요. 잠시 후 다시 시도해요.':'5초마다 새로고침'}</span>
+        <Button variant="ghost" onClick={()=>setTick(n=>n+1)}><RefreshCw size={15}/> 새로고침</Button>
+        <Button variant="ghost" onClick={()=>void request('/api/dev/logout',{}).then(()=>setTick(n=>n+1))}><LogOut size={15}/> 키 잠그기</Button>
+      </div>
+      <div className="stats-grid dev-stats">
+        <Card><strong>{online}</strong><span>지금 접속 중</span></Card>
+        <Card><strong>{live}</strong><span>진행 중인 테이블</span></Card>
+        <Card><strong>{view?`${view.share.tables}/${view.share.max_tables}`:'-'}</strong><span>방문자 테이블 사용량</span></Card>
+      </div>
+      <div className="dev-grid">
+        <div className="dev-col">
+          <Card className="dev-card">
+            <h2>방문자 <small>{view?.visitors.length||0}명</small></h2>
+            {!view?.visitors.length&&<p className="dev-empty">아직 들어온 방문자가 없어요. 서버를 다시 시작하면 목록이 비워져요.</p>}
+            <ul className="dev-list">
+              {view?.visitors.map(v=>(
+                <li key={v.id}>
+                  <button type="button" className={`dev-row${person===v.id?' picked':''}`} aria-pressed={person===v.id}
+                    onClick={()=>setPerson(p=>p===v.id?null:v.id)}>
+                    <span className={`dev-dot${v.online?' on':''}`} aria-label={v.online?'접속 중':'자리 비움'}/>
+                    <span className="dev-main">
+                      <strong>{v.name||`이름 없음 · ${v.id.slice(0,4)}`}</strong>
+                      <span><Smartphone size={13}/> {v.device} <Globe size={13}/> {v.ip||'-'}</span>
+                    </span>
+                    <span className="dev-meta">{ago(now,v.last_seen)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card className="dev-card">
+            <h2>테이블 <small>{person?'선택한 방문자':'전체'} {tables.length}개</small>
+              {person&&<button type="button" className="text-link" onClick={()=>setPerson(null)}>전체 보기</button>}</h2>
+            {!tables.length&&<p className="dev-empty">테이블이 없어요.</p>}
+            <ul className="dev-list">
+              {tables.map(t=>(
+                <li key={t.id}>
+                  <button type="button" className={`dev-row${picked===t.id?' picked':''}`} aria-pressed={picked===t.id} onClick={()=>setPicked(t.id)}>
+                    <span className={`dev-badge ${t.status}`}>{STATUS[t.status]||t.status}</span>
+                    <span className="dev-main">
+                      <strong>{t.topic||'(주제 없음)'}</strong>
+                      <span>{who(t)} · 대화 {t.messages}줄 · 사용자 {t.user_lines}번{t.watching?` · 보는 중 ${t.watching}`:''}{t.mode==='mock'?' · 연습':''}</span>
+                    </span>
+                    <span className="dev-meta">{ago(now,t.updated_at)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+        <Card className="dev-card dev-talk">
+          {!talk?<p className="dev-empty">왼쪽에서 테이블을 고르면 대화 내용이 여기 나와요.</p>:<>
+            <h2>{talk.topic}</h2>
+            <p className="dev-sub">{who(talk)} · {STATUS[talk.status]||talk.status}{LIVE.has(talk.status)?' · 4초마다 새로고침':''}</p>
+            {!!talk.agents?.some(a=>a.outlook?.yardstick)&&<ul className="dev-outlooks" aria-label="이번 테이블 친구들의 기준">
+              {talk.agents.filter(a=>a.outlook?.yardstick).map(a=>(
+                <li key={a.id}><b>{a.name}</b><span>{a.outlook!.yardstick}</span>
+                  <span className="dev-dials">고집 <meter min={0} max={1} value={a.outlook!.firmness}/> {a.outlook!.firmness.toFixed(2)}
+                    {' · '}엉뚱함 수용 <meter min={0} max={1} value={a.outlook!.openness}/> {a.outlook!.openness.toFixed(2)}</span></li>
+              ))}
+            </ul>}
+            <ol className="dev-lines">
+              {talk.messages.filter(m=>m.text).map(m=>(
+                <li key={m.id} className={m.speaker==='user'?'user':''}>
+                  <b>{m.speaker==='user'?(talk.user_name||'사용자'):m.name}</b>
+                  <span>{m.text}</span>
+                  <time>{new Date(m.timestamp*1000).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}</time>
+                </li>
+              ))}
+            </ol>
+            {!talk.messages.some(m=>m.text)&&<p className="dev-empty">아직 대화가 없어요.</p>}
+          </>}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function DevLogin({onDone}:{onDone:()=>void}){
+  const [key,setKey]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [wrong,setWrong]=useState(false);
+  async function submit(event:FormEvent){
+    event.preventDefault();
+    if(!key.trim()||busy)return;
+    setBusy(true);setWrong(false);
+    try{await request('/api/dev/login',{key:key.trim()});setKey('');onDone();}
+    catch{setWrong(true);}
+    finally{setBusy(false);}
+  }
+  return (
+    <div className="page dev-page">
+      <PageHeading eyebrow="개발자" title="개발자 모드" description="이 서버의 개발자 키를 한 번 넣으면 이 브라우저에서 30일 동안 열려요."/>
+      <Card className="dev-card dev-login">
+        <form onSubmit={submit}>
+          <label htmlFor="dev-key"><KeyRound size={16}/> 개발자 키</label>
+          <input id="dev-key" type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} maxLength={200}/>
+          {wrong&&<p className="dev-error" role="alert">키가 맞지 않아요.</p>}
+          <Button variant="primary" disabled={busy||!key.trim()}>{busy?'확인 중…':'열기'}</Button>
+        </form>
+      </Card>
+    </div>
+  );
+}

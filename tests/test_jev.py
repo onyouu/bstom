@@ -49,6 +49,7 @@ async def test_batch_one_jev_call_and_one_speech_call_with_separate_keys(tmp_pat
         assert "x-goog-api-key" not in request.headers
         body = json.loads(request.content)
         assert len(body["state"]["participants"]) == 3
+        assert all("고집" in p["outlook"] for p in body["state"]["participants"])
         assert set(body["questions"]["speaker"]["criteria"]) == {"naru", "sol", "mio", "wait"}
         seen.append("decision")
         return httpx.Response(200, json=response_for(body))
