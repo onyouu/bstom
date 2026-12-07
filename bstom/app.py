@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qs, urlparse
 
+import httpx
+
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -488,6 +490,41 @@ async def dev_overview(request: Request):
             "stats": visit_stats(people, now),
             "tables": sorted(tables.values(), key=lambda item: item["updated_at"], reverse=True),
             "share": {"open": settings.share_open, "tables": shared_tables, "max_tables": settings.share_max_tables}}
+
+
+OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/key"
+USAGE_TTL = 60  # seconds; the developer page refreshes often, OpenRouter does not need to be asked that often
+usage_cache: dict = {"at": 0.0, "data": None}
+usage_transport = None  # tests swap in a fake OpenRouter
+
+
+async def openrouter_usage():
+    """Spend and limit of the server's OpenRouter key, in US dollars. Never returns the key itself."""
+    key = settings.openrouter_api_key
+    if not key:
+        return {"available": False, "reason": "no_key"}
+    async with httpx.AsyncClient(timeout=10, transport=usage_transport) as client:
+        response = await client.get(OPENROUTER_KEY_URL, headers={"Authorization": f"Bearer {key}"})
+    if response.status_code != 200:
+        return {"available": False, "reason": f"http_{response.status_code}"}
+    data = response.json().get("data") or {}
+    return {"available": True, "limit": data.get("limit"), "used": data.get("usage"),
+            "remaining": data.get("limit_remaining"), "resets": data.get("limit_reset"),
+            "today": data.get("usage_daily"), "week": data.get("usage_weekly"), "month": data.get("usage_monthly")}
+
+
+@app.get("/api/dev/usage")
+async def dev_usage(request: Request, fresh: bool = False):
+    require_developer(request)
+    now = time.time()
+    if fresh or usage_cache["data"] is None or now - usage_cache["at"] > USAGE_TTL:
+        try:
+            data = await openrouter_usage()
+        except (httpx.HTTPError, ValueError):
+            data = {"available": False, "reason": "unreachable"}
+        usage_cache.update(at=now, data=data)
+    calls = sum(value.calls for value in sessions.values())
+    return {**usage_cache["data"], "checked_at": usage_cache["at"], "open_table_calls": calls}
 
 
 @app.get("/api/dev/sessions/{session_id}")

@@ -1,5 +1,5 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {KeyRound,LogOut,RefreshCw,Smartphone,Globe} from 'lucide-react';
+import {KeyRound,LogOut,RefreshCw,Smartphone,Globe,Wallet} from 'lucide-react';
 import {request,EngineError} from '../data/engine';
 import {Button,Card} from '../components/ui';
 import {PageHeading} from './Pages';
@@ -12,6 +12,8 @@ type Stats={visitors:number;consented:number;returning:number;return_rate:number
 type Table={id:string;topic:string;mode:string;status:string;source:string;visitor:string|null;user_name:string;
   messages:number;user_lines:number;watching:number;created:number;updated_at:number};
 type Overview={now:number;visitors:Visitor[];tables:Table[];stats?:Stats;share:{open:boolean;tables:number;max_tables:number}};
+type Usage={available:boolean;reason?:string;limit?:number|null;used?:number;remaining?:number|null;resets?:string|null;
+  today?:number;week?:number;month?:number;checked_at:number;open_table_calls:number};
 type Line={id:string;speaker:string;name:string;text:string;timestamp:number};
 type Outlook={yardstick:string;firmness:number;openness:number};
 type Talk={id:string;topic:string;status:string;user_name?:string;visitor?:string|null;messages:Line[];agents?:{id:string;name:string;outlook?:Outlook}[]};
@@ -36,6 +38,17 @@ export function DevPage(){
   const [person,setPerson]=useState<string|null>(null);
   const [talk,setTalk]=useState<Talk|null>(null);
   const [tick,setTick]=useState(0);
+  const [usage,setUsage]=useState<Usage|null>(null);
+  const [usageTick,setUsageTick]=useState(0);
+
+  useEffect(()=>{
+    let gone=false;
+    const load=(fresh=false)=>request<Usage>(`/api/dev/usage${fresh?'?fresh=true':''}`)
+      .then(data=>{if(!gone)setUsage(data);}).catch(()=>{});
+    load(usageTick>0);
+    const id=setInterval(()=>load(),60000);
+    return()=>{gone=true;clearInterval(id);};
+  },[usageTick,tick]);
 
   useEffect(()=>{
     let gone=false;
@@ -84,6 +97,7 @@ export function DevPage(){
         <Card><strong>{view.stats.today}</strong><span>오늘 온 기기</span></Card>
         <Card><strong>{view.stats.week}</strong><span>최근 7일</span></Card>
       </div>}
+      <UsagePanel usage={usage} now={now} onRefresh={()=>setUsageTick(n=>n+1)}/>
       <div className="dev-grid">
         <div className="dev-col">
           <Card className="dev-card">
@@ -150,6 +164,38 @@ export function DevPage(){
         </Card>
       </div>
     </div>
+  );
+}
+
+const usd=(value?:number|null)=>value==null?'-':`$${value.toFixed(2)}`;
+const USAGE_WHY:Record<string,string>={no_key:'이 서버에 OpenRouter 키가 없어요.',unreachable:'OpenRouter에 연결하지 못했어요.'};
+
+/** What the server's OpenRouter key has spent. When the limit runs out the friends stop talking. */
+function UsagePanel({usage,now,onRefresh}:{usage:Usage|null;now:number;onRefresh:()=>void}){
+  if(!usage)return null;
+  const heading=<h2><Wallet size={16}/> API 사용량 <small>OpenRouter · {usage.checked_at?ago(now,usage.checked_at):''}</small>
+    <button type="button" className="text-link" onClick={onRefresh}>지금 확인</button></h2>;
+  if(!usage.available)return <Card className="dev-card dev-usage">{heading}<p className="dev-empty">{USAGE_WHY[usage.reason||'']||`사용량을 가져오지 못했어요 (${usage.reason}).`}</p></Card>;
+  const limited=usage.limit!=null&&usage.remaining!=null;
+  const left=limited?usage.remaining!/usage.limit!:1;
+  const low=limited&&(left<.2||usage.remaining!<10);
+  return (
+    <Card className={`dev-card dev-usage${low?' is-low':''}`}>
+      {heading}
+      {limited&&<div className="dev-budget">
+        <span><strong>{usd(usage.remaining)}</strong> 남음 / 한도 {usd(usage.limit)}</span>
+        <meter min={0} max={usage.limit!} low={usage.limit!*.2} high={usage.limit!*.5} optimum={usage.limit!} value={usage.remaining!} aria-label="남은 한도"/>
+        {low&&<p className="dev-error" role="alert">한도가 얼마 안 남았어요. 다 쓰면 친구들이 말을 못 해요. OpenRouter 키 설정에서 한도를 올려 주세요.</p>}
+      </div>}
+      <div className="stats-grid dev-stats">
+        <Card><strong>{usd(usage.today)}</strong><span>오늘 (UTC 기준)</span></Card>
+        <Card><strong>{usd(usage.week)}</strong><span>이번 주</span></Card>
+        <Card><strong>{usd(usage.month)}</strong><span>이번 달</span></Card>
+        <Card><strong>{usd(usage.used)}</strong><span>이 키로 쓴 전체</span></Card>
+        <Card><strong>{usage.open_table_calls}</strong><span>열린 테이블의 모델 호출</span></Card>
+      </div>
+      <p className="dev-sub">OpenRouter의 하루는 한국 시간 오전 9시에 바뀌어요. 1분마다 다시 확인해요.</p>
+    </Card>
   );
 }
 

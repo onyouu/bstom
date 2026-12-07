@@ -475,3 +475,14 @@ body,.app {background:#fff;}
 .notice-agree {width:100%;margin-top:18px;justify-content:center;}
 .notice-foot {margin:8px 0 0;font-size:12px;color:var(--muted,#7d7387);text-align:center;}
 .notice-again {display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:0;cursor:pointer;font:inherit;}
+
+.dev-usage {margin-bottom:16px;}
+.dev-usage h2 {display:flex;align-items:center;gap:6px;}
+.dev-usage h2 .text-link {margin-left:auto;font-size:12.5px;}
+.dev-budget {display:grid;gap:6px;margin:4px 0 12px;}
+.dev-budget strong {font-size:20px;}
+.dev-budget meter {width:100%;height:10px;}
+.dev-usage.is-low {box-shadow:inset 0 0 0 2px #f2b8b5;}
+.dev-usage .stats-grid {grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:8px 0;}
+.dev-usage .stats-grid .card {min-width:0;padding:12px 8px;}
+.dev-usage .stats-grid strong {font-size:20px;}
