@@ -47,6 +47,9 @@ def context(agent, view):
                                  for m in view.get("recent", []) if m["text"]][-7:],
                "early": [{"name": m["name"], "text": m["text"][:80]} for m in view.get("early", []) if m["text"]]}
     bounded.pop("drift", None)
+    bounded.pop("memory_cue", None)  # said in the turn instructions instead
+    if not bounded.get("past_tables"):
+        bounded.pop("past_tables", None)
     if not bounded.get("user_questions"):
         bounded.pop("user_questions", None)
     if view.get("conversation_style", "free") == "free":
@@ -173,6 +176,13 @@ def turn_instructions(agent, view, focused):
         recent_lines = [m for m in view.get("recent", []) if m.get("text")]
         hints += goal_hint(view["goal"], bool(recent_lines) and recent_lines[-1].get("speaker") == "user",
                            view.get("since_user", 0))
+    past = view.get("past_tables")
+    if past:
+        hints.append("past_tables는 이 사용자와 예전 테이블에서 실제로 나눈 말이야. 지금 이야기와 이어지면 '그때 ~했잖아'처럼 "
+                     "자연스럽게 알아채고, 상관없으면 꺼내지 마. 거기 없는 일은 기억하는 척 지어내지 마.")
+    if view.get("memory_cue"):
+        hints.append("사용자가 예전에 나눈 이야기를 꺼냈어. past_tables에서 맞는 걸 알아채서 이어 가." if past else
+                     "사용자가 예전 이야기를 꺼냈는데 남은 기억이 없어. 아는 척하지 말고 어떤 얘기였는지 짧게 물어봐.")
     if task.get("conditions"):
         hints.append("지켜야 할 조건: " + " / ".join(task["conditions"])
                      + ". 작품을 쓰는 중이면 다음 문장을 실제로 쓰고, 조건 위반을 짚을 땐 어긴 단어를 정확히 짚어.")

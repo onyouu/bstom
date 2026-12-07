@@ -53,7 +53,9 @@ export const isFriend=(id:string):id is AgentId=>agents.some(a=>a.id===id);
 /** Display name for any speaker, including friends who have since left the roster. */
 export const speakerName=(id:string,me:string)=>id==='user'?me:friendOf(id)?.name||pastFriends[id as PastId]?.name||'이전 친구';
 /** Original friends keep their own seat; new friends fill the remaining seats left → right → back. */
-export const themes=[{id:'default',name:'기본 공간',caption:'가볍게 생각을 펼치는 곳'},{id:'forest',name:'숲',caption:'싱그러운 영감의 산책'},{id:'lab',name:'연구실',caption:'호기심이 실험이 되는 곳'},{id:'space',name:'우주',caption:'상상의 경계 너머로'},{id:'cafe',name:'카페',caption:'커피 한 잔, 새로운 생각'},{id:'library',name:'도서관',caption:'차분하게 깊어지는 생각'}];
+/** tone: the colour the table frame and theme marks take on; the picture itself sits softly behind the round table. */
+export const themes=[{id:'default',name:'기본 공간',caption:'가볍게 생각을 펼치는 곳',tone:'#8b6ab0'},{id:'forest',name:'숲',caption:'싱그러운 영감의 산책',tone:'#4f9a6a'},{id:'lab',name:'연구실',caption:'호기심이 실험이 되는 곳',tone:'#4b8db5'},{id:'space',name:'우주',caption:'상상의 경계 너머로',tone:'#7764c8'},{id:'cafe',name:'카페',caption:'커피 한 잔, 새로운 생각',tone:'#b27b4c'},{id:'library',name:'도서관',caption:'차분하게 깊어지는 생각',tone:'#a0744f'}];
+export const themeOf=(id?:string)=>themes.find(t=>t.id===id)||themes[0];
 export const uid=()=>crypto.randomUUID();
 export const time=()=>new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false});
 /** A first visit starts empty: no example table or idea, so nothing in the sidebar looks like someone else's chat. */

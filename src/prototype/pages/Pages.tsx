@@ -75,7 +75,11 @@ export function TopicPage({
   const full=selected.length>=MAX_FRIENDS;
   return (
     <div className="page topic-page">
-      <h1>무엇을 생각해 볼까요?</h1>
+      <div className="topic-intro">
+        <img className="topic-logo" src={asset("branding/bstom-logo.webp")} alt="BSTOM · Brainstorm Together with AI Agents"
+          width={760} height={384} draggable={false} />
+        <h1>무엇을 생각해 볼까요?</h1>
+      </div>
       <InputField id="topic" className="topic-form" value={topic} onChange={setTopic} onSubmit={onNext}
         label="브레인스토밍 주제" placeholder="주제를 입력하세요" maxLength={500} submitLabel="브레인스토밍 시작"
         disabled={!selected.length||busy} sending={busy}>
@@ -157,7 +161,7 @@ export function ThemesPage({
       <PageHeading
         eyebrow="생각이 머무는 공간"
         title="테마"
-        description="마음에 드는 분위기를 골라 보세요. 지금은 기본 공간에서 대화를 시작해요."
+        description="마음에 드는 분위기를 골라 보세요. 고른 공간이 원탁 뒤에 펼쳐져요."
       />
       <div className="theme-grid">
         {themes.map((t) => (
@@ -177,11 +181,9 @@ export function ThemesPage({
                   <Check size={18} />
                 </span>
               )}
-              <span className="theme-status">
-                {t.id === "default" ? "기본 공간" : "미리보기"}
-              </span>
             </div>
             <h3>{t.name}</h3>
+            <p>{t.caption}</p>
           </button>
         ))}
       </div>
@@ -255,6 +257,10 @@ export function HistoryPage({
   onDelete?: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
+  const q = search.trim().toLowerCase();
+  const shown = store.sessions.filter((s) => !isBlank(s) && s.topic.toLowerCase().includes(q));
+  const about = (s: Session) => [store.projects.find((p) => p.id === s.project)?.name,
+    new Date(s.created).toLocaleDateString("ko-KR"), s.messages.length ? `${s.messages.length}개의 발언` : ""].filter(Boolean).join(" · ");
   return (
     <div className="page">
       <PageHeading
@@ -272,8 +278,7 @@ export function HistoryPage({
         />
       </div>
       <div className="history-list">
-        {store.sessions
-          .filter((s) => !isBlank(s) && s.topic.includes(search))
+        {shown
           .map((s) => (
             <div className="history-item" key={s.id}>
             <button
@@ -285,11 +290,7 @@ export function HistoryPage({
               </span>
               <div>
                 <h3>{s.topic}</h3>
-                <p>
-                  {store.projects.find((p) => p.id === s.project)?.name} ·{" "}
-                  {new Date(s.created).toLocaleDateString("ko-KR")} ·{" "}
-                  {s.messages.length}개의 발언
-                </p>
+                <p>{about(s)}</p>
               </div>
               <span className="history-avatars">
                 {s.agents.map((a) => (
@@ -306,7 +307,7 @@ export function HistoryPage({
             </div>
           ))}
       </div>
-      {!store.sessions.some((s) => !isBlank(s) && s.topic.includes(search)) && (
+      {!shown.length && (
         <p className="empty">검색 결과가 없어요.</p>
       )}
     </div>
@@ -324,6 +325,7 @@ export function ProfilePage({
   onNotice?: () => void;
 }) {
   const [name, setName] = useState(store.name);
+  const real = store.sessions.filter((s) => !isBlank(s));
   return (
     <div className="page">
       <PageHeading
@@ -340,7 +342,7 @@ export function ProfilePage({
       <div className="stats-grid">
         <Card>
           <MessageCircle />
-          <strong>{store.sessions.length}</strong>
+          <strong>{real.length}</strong>
           <span>브레인스토밍</span>
         </Card>
         <Card>
@@ -351,7 +353,7 @@ export function ProfilePage({
         <Card>
           <CalendarDays />
           <strong>
-            {new Set(store.sessions.map((s) => s.created.slice(0, 10))).size}
+            {new Set(real.map((s) => s.created.slice(0, 10))).size}
           </strong>
           <span>활동일</span>
         </Card>
@@ -396,7 +398,7 @@ export function ProfilePage({
         </Card>
         <Card>
           <h2>최근 활동</h2>
-          {store.sessions.slice(0, 3).map((s) => (
+          {real.slice(0, 3).map((s) => (
             <div className="activity" key={s.id}>
               <span className="status-dot" />
               <div>

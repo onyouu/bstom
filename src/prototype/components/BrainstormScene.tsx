@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
-import {friendOf,type AgentId,type Message} from '../data/model';
+import {friendOf,asset,themeOf,type AgentId,type Message} from '../data/model';
+import type {CSSProperties} from 'react';
 import {FriendAvatar} from './FriendAvatar';
 import {SCENE,INITIAL_LAYOUT,ANCHORS,nodeSize,type ScenePart} from '../data/scene-layout';
 import {SpriteImage} from './AgentSprite';
@@ -13,13 +14,17 @@ export function Agent({id,className=''}:{id:AgentId|'user-front';className?:stri
  return <FriendAvatar id={id==='user-front'?'user':id} className={`agent-art ${className}`}/>;
 }
 
-type Props={selected:AgentId[];activeMessage?:Message;messages?:Message[];stateFor:(id:Participant)=>AgentState;paused:boolean;motionOff:boolean;performanceKey?:string;onRead?:(messageId?:string)=>void};
+type Props={selected:AgentId[];activeMessage?:Message;messages?:Message[];stateFor:(id:Participant)=>AgentState;paused:boolean;motionOff:boolean;performanceKey?:string;onRead?:(messageId?:string)=>void;theme?:string};
 
 /** The round table: each friend has a fixed seat, so a node is shown only when its friend joined. */
-export function BrainstormScene({selected,activeMessage,messages=[],stateFor,paused,motionOff,performanceKey,onRead}:Props){
+export function BrainstormScene({selected,activeMessage,messages=[],stateFor,paused,motionOff,performanceKey,onRead,theme}:Props){
+ const space=themeOf(theme);
  const host=useRef<HTMLDivElement>(null),[unitScale,setScale]=useState(1);
  const [reading,setReading]=useState<Participant>();
  useEffect(()=>setReading(undefined),[activeMessage?.id]);
+ // The newest friend line gets a "새 말" mark until it is opened or another line takes its place.
+ const [opened,setOpened]=useState<string>();
+ const newest=activeMessage&&activeMessage.speaker!=='user'?activeMessage:[...messages].reverse().find(m=>m.speaker!=='user'&&m.text);
  useEffect(()=>{const el=host.current;if(!el)return;const resize=()=>setScale(el.clientWidth/SCENE.width);resize();const o=new ResizeObserver(resize);o.observe(el);return()=>o.disconnect();},[]);
  const seated=(p:ScenePart)=>p==='user'||selected.includes(p);
  const nameOf=(p:Participant)=>p==='user'?'나':friendOf(p)?.name||'';
@@ -30,7 +35,8 @@ export function BrainstormScene({selected,activeMessage,messages=[],stateFor,pau
  const live=activeMessage?.speaker,readId:Participant=reading&&seated(reading)?reading:live&&seated(live as ScenePart)?live as Participant:'user';
  const readMessage=lastOf(readId);
  return <section className="scene-presentation assembled-presentation" aria-label="착석한 친구들과 함께하는 원탁">
-  <div ref={host} className="assembled-scene" style={{aspectRatio:`${SCENE.width}/${SCENE.height}`}}>
+  <div ref={host} className="assembled-scene" data-theme={space.id}
+   style={{aspectRatio:`${SCENE.width}/${SCENE.height}`,'--theme-tone':space.tone,'--theme-bg':`url(${asset(`themes/${space.id}.webp`)})`} as CSSProperties}>
    {nodes.map(n=>{
     const size=nodeSize(n),who=n.participant;
     const style={left:`${n.x/SCENE.width*100}%`,top:`${n.y/SCENE.height*100}%`,width:`${size.width/SCENE.width*100}%`,height:`${size.height/SCENE.height*100}%`,zIndex:n.z};
@@ -42,8 +48,11 @@ export function BrainstormScene({selected,activeMessage,messages=[],stateFor,pau
      const message=lastOf(who);
      if(!message)return null;
      // Narrow screens open the full line in the reading card; wide ones jump to that line in the log.
-     const open=onRead||unitScale*SCENE.width<=550?()=>{if(compact())setReading(who);else onRead?.(message.id);}:undefined;
-     body=<SceneSpeech node={n} name={nameOf(who)} message={message} active={activeMessage?.speaker===who} paused={paused} onRead={open}/>;
+     const open=onRead||unitScale*SCENE.width<=550?()=>{setOpened(message.id);if(compact())setReading(who);else onRead?.(message.id);}:undefined;
+     const isNewest=message.id===newest?.id;
+     // Keyed by the line, so a new line remounts the bubble and plays its arrival once.
+     body=<SceneSpeech key={message.id} node={n} name={nameOf(who)} message={message} active={activeMessage?.speaker===who} paused={paused} onRead={open}
+      fresh={isNewest&&who!=='user'&&opened!==message.id} older={!!newest&&!isNewest&&who!=='user'}/>;
     }else body=<SpriteImage name={n.sprite}/>;
     return <div key={n.id} className={`scene-node node-${n.id} ${n.kind==='shadow'?'ground-art':''}`} data-node={n.id} data-occupant={who} style={style}>{body}</div>;
    })}

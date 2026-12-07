@@ -19,6 +19,7 @@ import {
   uid,
   agents,
   themes,
+  themeOf,
   STORAGE_KEY,
   type Store,
   type Session,
@@ -36,7 +37,7 @@ import {
   dropProject,
 } from "./data/model";
 import type { IdeaActions } from "./components/IdeaKit";
-import { Header, Sidebar, RightPanel, ProjectPicker, useRemembered } from "./components/Layout";
+import { Header, Sidebar, RightPanel, ProjectPicker, ThemePicker, useRemembered } from "./components/Layout";
 import { BrainstormScene } from "./components/BrainstormScene";
 import { MessageComposer } from "./components/MessageComposer";
 import { FriendsOverlay } from "./components/FriendsOverlay";
@@ -79,7 +80,7 @@ function App() {
     [tab, setTab] = useState("Flow"),
     [topic, setTopic] = useState(""),
     [selected, setSelected] = useState<AgentId[]>(["mint", "purple", "pink"]),
-    [theme, setTheme] = useState("default"),
+    [theme, setTheme] = useState(()=>{try{return themeOf(localStorage.getItem('bstom.theme')||'').id;}catch{return 'default';}}),
     [drift, setDrift] = useState<Drift>(()=>{try{const v=localStorage.getItem('bstom.drift');return v==='deep'||v==='wild'?v:'balanced';}catch{return 'balanced';}}),
     [speed, setSpeed] = useState<Speed>(()=>{try{const v=localStorage.getItem('bstom.speed');return v==='slow'||v==='fast'?v:'normal';}catch{return 'normal';}}),
     [previewPaused, setPreviewPaused] = useState(false),
@@ -115,7 +116,7 @@ function App() {
   useEffect(()=>{preloadSceneArt();},[]);
   useEffect(()=>{
     let cancelled=false;
-    request<EngineConfig>('/api/config').then(value=>{if(!cancelled)setConfig(value);}).catch(()=>{if(!cancelled)setToast('대화 서버에 연결하지 못했어요. Bstom.cmd로 앱을 열어 주세요.');});
+    request<EngineConfig>('/api/config').then(value=>{if(!cancelled)setConfig(value);}).catch(()=>{if(!cancelled)setToast(['localhost','127.0.0.1','[::1]'].includes(location.hostname)?'대화 서버에 연결하지 못했어요. Bstom.cmd로 앱을 열어 주세요.':'대화 서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.');});
     request<Parameters<typeof importHistory>[1]>('/api/sessions').then(rows=>{if(!cancelled)setStore(old=>importHistory(old,rows));}).catch(()=>{});
     return()=>{cancelled=true;};
   },[]);
@@ -209,6 +210,7 @@ function App() {
     onJump:jumpToIdea,
   });
   useEffect(()=>{try{localStorage.setItem('bstom.drift',drift);}catch{}},[drift]);
+  useEffect(()=>{try{localStorage.setItem('bstom.theme',theme);}catch{}},[theme]);
   useEffect(()=>{try{localStorage.setItem('bstom.speed',speed);}catch{}},[speed]);
   /** The speed is the user's own preference: it applies to the open table at once and to every new one. */
   async function changeSpeed(next:Speed){
@@ -444,6 +446,7 @@ function App() {
                 paused={paused || !visible}
                 motionOff={motionOff}
                 performanceKey={stage.activeMessage?.id}
+                theme={session.theme}
                 onRead={(id)=>{setTab('Flow');if(id)setJump({id,nonce:Date.now()});document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
               />
               <MessageComposer onSend={send} disabled={busy||!!session.launching}
@@ -457,8 +460,8 @@ function App() {
               </a>}
               {showTopic && (
                 <TopicPage
-                  projectSlot={<ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===store.project)?store.project:''} label="저장할 프로젝트"
-                    onChange={id=>setStore(old=>({...old,project:id}))} onNewProject={()=>{setNewProjectFor('start');setModal('project');}} />}
+                  projectSlot={<><ThemePicker value={theme} onChange={setTheme} /><ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===store.project)?store.project:''} label="저장할 프로젝트"
+                    onChange={id=>setStore(old=>({...old,project:id}))} onNewProject={()=>{setNewProjectFor('start');setModal('project');}} /></>}
                   topic={topic}
                   setTopic={setTopic}
                   selected={selected}
@@ -560,7 +563,7 @@ function App() {
       {modal === 'topic' && <Modal title="주제 수정" onClose={()=>setModal(null)}>
         <form onSubmit={e=>{e.preventDefault();void editTopic();}}>
           <label htmlFor="topic-edit">함께 나눌 주제</label>
-          <input id="topic-edit" autoFocus required maxLength={120} value={topicDraft} onChange={e=>setTopicDraft(e.target.value)} />
+          <input id="topic-edit" autoFocus required maxLength={500} value={topicDraft} onChange={e=>setTopicDraft(e.target.value)} />
           <Button variant="primary">수정 내용 저장</Button>
         </form>
       </Modal>}

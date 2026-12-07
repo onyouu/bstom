@@ -15,6 +15,7 @@ from .characters import make_agents
 from .variety import DRIFT, drift_fit, has_sentence_end, tidy_cut, turn_shape
 from .goal import draft_goal, goal_messages, parse_goal
 from .outcome import Ledger, assemble_messages, fallback_outcome, finish_outcome, task_view
+from .memory import PastTables
 
 
 class Session:
@@ -67,6 +68,8 @@ class Session:
         # Who opened the table: "local" (this PC) or "share" with the visitor's random cookie id (no name).
         self.source, self.visitor = "local", None
         self.user_name = ""  # the name the visitor set in their profile, for the developer view
+        # Earlier tables with the same person that fit what they last said (memory.py; no model call).
+        self.past, self.recalled, self.memory_cue = None, [], False
         self.outcome = None
         self.outcome_task = None
         self.outcome_lock = asyncio.Lock()
@@ -132,6 +135,8 @@ class Session:
                 "reflection": reflection}
         if self.conversation_style == "focused":
             view["dialogue"] = dialogue_context(self.messages, self.agents, self.retained_message_ids)
+        if (self.recalled or self.memory_cue) and view["since_user"] < 4:  # the first few answers to the user
+            view["past_tables"], view["memory_cue"] = self.recalled, self.memory_cue
         return view
 
     def ledger(self):
@@ -649,6 +654,7 @@ class Session:
                     self.paused_at = self.started
             self.messages.append(message)
             self.emit("user_spoke", "user", message=message.public())
+            await self.recall(text)
             if self.settings.goal_card:
                 self.start_goal_revision(text)
             self.last_finished_at = time.monotonic()
@@ -670,6 +676,19 @@ class Session:
             elif first_input and self.status == "running" and not self.tasks:
                 self.start_loops()
             self.save()
+
+    async def recall(self, text):
+        """Look through this person's earlier tables for what they just said, before the friends answer."""
+        try:
+            if self.past is None:  # read once per table, off the event loop
+                owner = self.visitor if self.source == "share" and self.visitor else "local"
+                self.past = await asyncio.to_thread(PastTables.load, self.settings.data_dir, owner, self.id)
+            self.recalled, self.memory_cue = self.past.recall(text)
+        except Exception:
+            self.recalled, self.memory_cue = [], False
+            return
+        if self.recalled:
+            self.emit("memory_recalled", topics=[table["topic"] for table in self.recalled])
 
     def start_goal_revision(self, text):
         """Placeholder goal at once (no model), then one call to set or revise it from the user's line."""

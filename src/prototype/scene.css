@@ -25,8 +25,17 @@
 .caption-text:focus-visible{outline:2px solid #8b6ab0;outline-offset:4px;border-radius:8px;}
 .assembled-caption.is-speaking{animation:caption-arrive 210ms cubic-bezier(.16,.7,.3,1) both;filter:drop-shadow(0 2px 3px #75549f33);}
 @keyframes caption-arrive{from{opacity:.45;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
-.reduce-motion .assembled-caption{animation:none;}
-@media(prefers-reduced-motion:reduce){.assembled-caption{animation:none!important;}}
+/* The newest friend line: a small neon-green dot floats just above the bubble until it is read;
+   other lines step back a little so the eye lands on the new one. */
+.assembled-caption.is-older .caption-text{opacity:.62;transition:opacity .4s ease;}
+.assembled-caption.is-older .caption-text:hover,.assembled-caption.is-older .caption-text:focus-visible{opacity:1;}
+.caption-new{position:absolute;top:-3%;right:12%;width:14px;height:14px;border-radius:50%;pointer-events:none;
+ background:radial-gradient(circle at 35% 35%,#eaffef 0 18%,#4dff88 42%,#16d65f 100%);
+ box-shadow:0 0 6px 1px #3dff7acc,0 0 14px 3px #3dff7a66;animation:dot-in .35s ease-out both,dot-float 2.2s ease-in-out .35s infinite;}
+@keyframes dot-in{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+@keyframes dot-float{0%,100%{translate:0 0;box-shadow:0 0 6px 1px #3dff7acc,0 0 14px 3px #3dff7a66}50%{translate:0 -4px;box-shadow:0 0 8px 2px #3dff7aee,0 0 20px 6px #3dff7a55}}
+.reduce-motion .caption-new{animation:none;}
+@media(prefers-reduced-motion:reduce){.assembled-caption,.caption-new{animation:none!important;}}
 @media(min-width:1101px) and (max-height:880px){.assembled-presentation{max-width:700px;}}
 .caption-text .caption-mobile-cue,.scene-reading-card{display:none;}
 .scene-reading-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;}
@@ -40,9 +49,18 @@
  .caption-text strong{display:block;font-size:12px;margin-bottom:3px;}
  .caption-text .caption-excerpt{display:none;}
  .caption-text .caption-mobile-cue{display:block;font-size:10px;line-height:1.4;color:#73677e;}
+ .caption-new{width:9px;height:9px;top:-6%;right:8%;}
  .scene-reading-card{display:block;margin-top:12px;padding:12px 16px;background:white;border:1px solid #e9e2ef;border-radius:16px;}
 }
 @media(max-width:760px){
  .brainstorm-workspace .topic-banner p{display:none;}.brainstorm-workspace .topic-banner{min-height:94px;}.brainstorm-workspace .topic-banner h1{word-break:keep-all;overflow-wrap:anywhere;}
  .assembled-scene{border-radius:14px;}
 }
+/* Themes: the chosen space sits softly behind the round table (veiled and lightly blurred so the friends stay
+   in front), and the table frame takes the theme's colour. The default space keeps the clean white room. */
+.assembled-scene{--theme-tone:#8b6ab0;box-shadow:0 0 0 1px color-mix(in srgb,var(--theme-tone) 16%,transparent);transition:box-shadow .4s ease;}
+.assembled-scene:not([data-theme=default])::before{content:"";position:absolute;inset:-12px;z-index:-1;pointer-events:none;
+ background:linear-gradient(#ffffff73,#ffffff8c),var(--theme-bg) center 42%/cover no-repeat;filter:blur(2.5px) saturate(1.08);animation:theme-in .6s ease both;}
+.assembled-scene:not([data-theme=default]){background:#fbfaf8;box-shadow:0 0 0 1px color-mix(in srgb,var(--theme-tone) 26%,transparent),0 10px 30px -16px color-mix(in srgb,var(--theme-tone) 45%,transparent);}
+@keyframes theme-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.assembled-scene::before{animation:none!important;}}

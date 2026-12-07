@@ -43,6 +43,8 @@ import {
   isFriend,
   isBlank,
   speakerName,
+  themes,
+  themeOf,
 } from "../data/model";
 import { Button, Tabs } from "./ui";
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
@@ -167,6 +169,13 @@ export function ProjectPicker({ projects, value, onChange, onNewProject, label =
       ...projects.map((p, i) => ({ label: p.name, icon: <Folder size={15} className={`color-${i % 3}`} />, checked: p.id === value, onSelect: () => onChange(p.id) })),
       ...(onNewProject ? [{ label: "새 프로젝트 만들기", icon: <FolderPlus size={15} />, divider: true, onSelect: onNewProject }] : []),
     ]} />;
+}
+/** The space a new table opens in, chosen right on the start screen. */
+export function ThemePicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const current = themeOf(value);
+  return <RowMenu label="테마" align="left" className="theme-picker"
+    trigger={<><img className="theme-thumb" src={asset(`themes/${current.id}.webp`)} alt="" /><span>{current.name}</span><ChevronDown size={13} /></>}
+    items={themes.map(t => ({ label: t.name, icon: <img className="theme-thumb" src={asset(`themes/${t.id}.webp`)} alt="" />, checked: t.id === current.id, onSelect: () => onChange(t.id) }))} />;
 }
 const DRAG_TYPE = "application/x-bstom-session";
 function useOpenFolders() {
@@ -373,13 +382,16 @@ export function RightPanel({
 }) {
   useEffect(() => {
     if (!jump || tab !== "Flow") return;
-    const frame = requestAnimationFrame(() => {
+    // Opening another table or its saved lines takes a moment, so look for the line a few times before giving up.
+    let tries = 0, timer: ReturnType<typeof setTimeout>;
+    const look = () => {
       const el = document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(jump.id)}"]`);
-      if (!el) { notify("원래 메시지를 찾지 못했어요."); return; }
+      if (!el) { if (++tries < 20) timer = setTimeout(look, 100); else notify("원래 메시지를 찾지 못했어요."); return; }
       el.scrollIntoView({ block: "center", behavior: "smooth" });
       el.classList.remove("is-flash"); void el.offsetWidth; el.classList.add("is-flash");
-    });
-    return () => cancelAnimationFrame(frame);
+    };
+    timer = setTimeout(look, 0);
+    return () => clearTimeout(timer);
   }, [jump?.nonce, tab]);
   const savedIds = new Set(ideas.map((i) => i.messageId).filter(Boolean));
   const savedTexts = new Set(ideas.map((i) => i.text));
@@ -451,7 +463,7 @@ export function RightPanel({
               <a className="text-link" href="#ideas" aria-label="아이디어 보관함" title="아이디어 보관함"><BookOpen size={19} /></a>
             </>
           )}
-          {tab === "Notes" && <NotesTab session={session} ideas={ideas} me={name} onNote={onNote} notify={notify} />}
+          {tab === "Notes" && <NotesTab key={session.id} session={session} ideas={ideas} me={name} onNote={onNote} notify={notify} />}
         </section>
       </div>
     </aside>

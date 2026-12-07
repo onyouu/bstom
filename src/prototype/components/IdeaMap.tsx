@@ -148,6 +148,7 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
     const el = box.current;
     if (!el) return;
     const wheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest(".map-detail")) return;  // the detail panel scrolls itself
       e.preventDefault();
       touched.current = true;
       const rect = el.getBoundingClientRect(), px = e.clientX - rect.left, py = e.clientY - rect.top;
@@ -163,7 +164,9 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
     setView(v => { const k = Math.min(2.5, Math.max(0.15, v.k * factor)); return { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k }; });
   };
   const down = (e: ReactPointerEvent) => {
-    if ((e.target as Element).closest(".map-node-g")) return;
+    // Cards, the detail panel and the tool buttons keep their own clicks; capturing the pointer for a drag
+    // would send the click to the stage instead (that is how "대화에서 보기" stopped working).
+    if ((e.target as Element).closest(".map-node-g, .map-detail, .map-tools, .map-legend")) return;
     drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
   };
@@ -230,6 +233,13 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
             })}
           </g>
         </svg>
+        {/* What the lines mean; only the kinds this map actually draws. */}
+        <ul className="map-legend" aria-label="선 읽는 법">
+          <li><svg width="26" height="8" aria-hidden="true"><path d="M2 4H24" className="map-edge" /></svg>이어진 생각</li>
+          {placed.some(n => n.relation === "object") && <li><svg width="26" height="8" aria-hidden="true"><path d="M2 4H24" className="map-edge object" /></svg>반대 의견</li>}
+          {graph.links.some(l => byId.has(l.from) && byId.has(l.to)) && <li><svg width="26" height="8" aria-hidden="true"><path d="M2 4H24" className="map-edge cross" /></svg>다른 가지와 연결</li>}
+          {placed.some(n => n.lines.length > 1) && <li><span className="map-legend-stack" aria-hidden="true" />여러 번 나온 생각</li>}
+        </ul>
         <div className="map-tools" role="toolbar" aria-label="지도 보기">
           <button type="button" onClick={() => zoom(1.25)} aria-label="확대" title="확대"><Plus size={17} /></button>
           <button type="button" onClick={() => zoom(0.8)} aria-label="축소" title="축소"><Minus size={17} /></button>
