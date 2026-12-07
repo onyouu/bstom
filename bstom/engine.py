@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from .llm import BudgetExceeded, ProviderError
 from .models import Agent, Decision, Message, Request, State
-from .pacing import paced_stream
+from .pacing import SPEED, breath, paced_stream, turn_gap
 from .dialogue import dialogue_context, response_target
 from .prompts import participation_kinds
 from .characters import make_agents
@@ -18,12 +18,15 @@ from .outcome import Ledger, assemble_messages, fallback_outcome, finish_outcome
 
 
 class Session:
-    def __init__(self, topic, provider, settings, mode="mock", agent_ids=None, theme="mint", conversation_style="free", goal="", drift="balanced"):
+    def __init__(self, topic, provider, settings, mode="mock", agent_ids=None, theme="mint", conversation_style="free", goal="", drift="balanced", speed="normal"):
         if conversation_style not in ("free", "focused"):
             raise ValueError("unknown_conversation_style")
         if drift not in DRIFT:
             raise ValueError("unknown_drift")
+        if speed not in SPEED:
+            raise ValueError("unknown_speed")
         self.drift = drift
+        self.speed = speed
         self.id = str(uuid4())
         self.topic, self.provider, self.settings, self.mode = topic, provider, settings, mode
         self.agents = make_agents(agent_ids)
@@ -95,7 +98,7 @@ class Session:
         return {"id": self.id, "topic": self.topic, "mode": self.mode, "status": self.status,
                 "theme": self.theme,
                 "conversation_style": self.conversation_style, "goal": self.goal, "goal_source": self.goal_source,
-                "drift": self.drift,
+                "drift": self.drift, "speed": self.speed,
                 "source": self.source, "visitor": self.visitor, "user_name": self.user_name,
                 "retained_message_ids": list(self.retained_message_ids),
                 "provider_wait": self.provider.gate.wait_status() if hasattr(self.provider, "gate") else None,
@@ -298,11 +301,12 @@ class Session:
                                 thought=thought,
                                 reply_to=latest.id if latest and latest.text and self.conversation_style == "focused" else None,
                                 interest=chosen.interest or chosen.seed_interest)
-                self.continuation_at = time.monotonic() + self.settings.brainstorm_pause_seconds
+                pause = breath(self.settings, self.speed)
+                self.continuation_at = time.monotonic() + pause
                 chosen.pending = plan
                 self.requests[chosen.id] = Request(chosen, plan, revision, epoch)
                 self.state(chosen, State.WANTS_TO_SPEAK, "agent_wants_to_speak", decision=plan.model_dump())
-                self.emit("conversation_breath", seconds=self.settings.brainstorm_pause_seconds)
+                self.emit("conversation_breath", seconds=round(pause, 2))
 
     def bridge_speaker(self, plans):
         """Who carries on when nobody asked to speak: a good fit, but not the same friend every other turn."""
@@ -504,9 +508,7 @@ class Session:
         action_error = None
         started = time.monotonic()
         try:
-            gap = 0 if self.last_finished_speaker == "user" else self.settings.turn_pause_seconds
-            if gap and self.settings.turn_reading_chars_per_second:
-                gap = max(gap, min(12, len(self.last_finished_text) / self.settings.turn_reading_chars_per_second))
+            gap = 0 if self.last_finished_speaker == "user" else turn_gap(self.settings, self.speed, self.last_finished_text)
             initial_delay = max(0, max(self.last_finished_at + gap, self.continuation_at) - time.monotonic())
             self.continuation_at = 0
             if initial_delay:
@@ -695,6 +697,17 @@ class Session:
         self.goal, self.goal_source = goal, "model"
         self.emit("goal_updated", goal=goal, source="model", changed=changed)
         self.save()
+
+    def set_speed(self, speed):
+        """Takes effect from the next line; a line already waiting keeps its pause."""
+        if speed not in SPEED:
+            raise ValueError("unknown_speed")
+        if self.status not in ("running", "paused", "created"):
+            raise ValueError("session_ended")
+        if speed != self.speed:
+            self.speed = speed
+            self.emit("session_updated", speed=speed)
+            self.save()
 
     async def update_topic(self, topic):
         async with self.control:

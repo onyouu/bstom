@@ -316,10 +316,12 @@ export function ProfilePage({
   store,
   onSave,
   onMotion,
+  onNotice,
 }: {
   store: Store;
   onSave: (v: string) => void;
   onMotion: (v: boolean) => void;
+  onNotice?: () => void;
 }) {
   const [name, setName] = useState(store.name);
   return (
@@ -385,6 +387,12 @@ export function ProfilePage({
             <Palette size={17} />
             공간 테마 선택
           </a>
+          {onNotice && (
+            <button type="button" className="text-link notice-again" onClick={onNotice}>
+              <Info size={17} />
+              이용 안내 다시 보기
+            </button>
+          )}
         </Card>
         <Card>
           <h2>최근 활동</h2>

@@ -26,18 +26,50 @@ mock = MockLLM(settings)
 live = make_provider(settings, gate)
 sessions: dict[str, Session] = {}
 owners: dict[str, str] = {}  # session id -> "local" or a share visitor id
-# Share visitor id -> where they connect from, for the developer view. Memory only, never saved.
+# Share visitor id (one per phone or PC browser, kept in a cookie) -> visit counts for the developer view.
+# Counts, device label and name are saved in data/meta/visitors.json; the IP address stays in memory only.
 visitors: dict[str, dict] = {}
-MAX_VISITORS = 500
+MAX_VISITORS = 5000
+VISIT_GAP = 30 * 60  # coming back after this long counts as a new visit
+COOKIE_DAYS = 365  # how long a phone or PC is remembered without a login
 shared_tables = 0
 session_creation_lock = asyncio.Lock()
 STATIC = Path(__file__).resolve().parent.parent / "static"
 WORKSPACE_ID = hashlib.sha256(str(STATIC.parent).casefold().encode("utf-8")).hexdigest()[:16]
 
 
+def visitors_path():
+    return Path(settings.data_dir) / "meta" / "visitors.json"
+
+
+def load_visitors():
+    try:
+        saved = json.loads(visitors_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        saved = {}
+    visitors.clear()
+    if isinstance(saved, dict):
+        visitors.update({key: value for key, value in saved.items() if isinstance(value, dict) and "last_seen" in value})
+
+
+def save_visitors():
+    path = visitors_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Only browsers that came back with their cookie are kept; one-shot requests never reach the disk.
+        keep = {key: {k: v for k, v in value.items() if k != "ip"} for key, value in visitors.items() if value.get("real")}
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(keep, ensure_ascii=False), encoding="utf-8")
+        temp.replace(path)
+    except OSError:
+        pass
+
+
 @asynccontextmanager
 async def lifespan(app):
+    load_visitors()
     yield
+    save_visitors()
     await asyncio.gather(*(session.end("server_shutdown") for session in sessions.values()))
     await live.close()
 
@@ -75,7 +107,7 @@ def share_sign(visitor):
 
 
 def give_visitor_cookie(response, request, visitor):
-    response.set_cookie(SHARE_COOKIE, f"{visitor}.{share_sign(visitor)}", max_age=7 * 24 * 3600,
+    response.set_cookie(SHARE_COOKIE, f"{visitor}.{share_sign(visitor)}", max_age=COOKIE_DAYS * 24 * 3600,
                         httponly=True, secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
                         samesite="lax")
 
@@ -101,19 +133,47 @@ def device_of(agent):
     return " · ".join(part for part in (system, browser) if part) or (agent[:40] or "알 수 없음")
 
 
-def note_visitor(conn, who):
+def korea_day(timestamp):
+    return time.strftime("%Y-%m-%d", time.gmtime(timestamp + 9 * 3600))
+
+
+def is_developer_conn(conn):
+    return bool(settings.dev_key) and hmac.compare_digest(conn.cookies.get(DEV_COOKIE, ""), dev_sign())
+
+
+def note_visitor(conn, who, newcomer=False):
+    """Count visits per remembered phone or PC. Returns True when a new visit starts (the cookie is then renewed).
+
+    A brand-new id only counts once its browser sends the cookie back, so one-shot scanners never become visitors."""
     ip = conn.client.host if conn.client else ""
     # The proxy passes each visitor's real address; a loopback one is the server checking itself.
     if who in (None, "local") or ip.startswith("127.") or ip == "::1":
-        return
-    now = time.time()
+        return False
+    now, changed, started = time.time(), False, False
+    day = korea_day(now)
     seen = visitors.get(who)
     if seen is None:
         if len(visitors) >= MAX_VISITORS:  # forget whoever has been away longest
             visitors.pop(min(visitors, key=lambda key: visitors[key]["last_seen"]))
-        seen = visitors[who] = {"first_seen": now, "name": ""}
-    seen.update(last_seen=now, ip=ip,
-                device=device_of(conn.headers.get("user-agent") or ""))
+        seen = visitors[who] = {"first_seen": now, "last_seen": now, "name": "", "visits": 1, "days": 1,
+                                "last_day": day, "real": False}
+        started = not newcomer
+    else:
+        if now - seen.get("last_seen", 0) > VISIT_GAP:
+            seen["visits"] = seen.get("visits", 1) + 1
+            started = True
+        if seen.get("last_day") != day:
+            seen["days"] = seen.get("days", 1) + 1
+            seen["last_day"] = day
+            changed = True
+    if not newcomer and not seen.get("real"):
+        seen["real"] = changed = True
+    if not seen.get("developer") and is_developer_conn(conn):
+        seen["developer"] = changed = True
+    seen.update(last_seen=now, ip=ip, device=device_of(conn.headers.get("user-agent") or ""))
+    if (started or changed) and seen.get("real"):
+        save_visitors()
+    return started
 
 
 @app.middleware("http")
@@ -125,7 +185,7 @@ async def origin_guard(request: Request, call_next):
     if request.state.visitor is None and settings.share_open:
         # Open server: every new browser gets its own visitor id, so it still sees only its own tables.
         newcomer = request.state.visitor = secrets.token_hex(8)
-    note_visitor(request, request.state.visitor)
+    renew = note_visitor(request, request.state.visitor, newcomer=bool(newcomer))
     if request.state.visitor is None and request.url.path != "/share":
         if not settings.share_code:
             return JSONResponse({"detail": "sharing_off"}, status_code=403)
@@ -133,8 +193,8 @@ async def origin_guard(request: Request, call_next):
             return RedirectResponse("/share", status_code=303)
         return JSONResponse({"detail": "share_code_required"}, status_code=401)
     response = await call_next(request)
-    if newcomer:
-        give_visitor_cookie(response, request, newcomer)
+    if newcomer or renew:  # a returning phone or PC is remembered for another year
+        give_visitor_cookie(response, request, request.state.visitor)
     response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.path.startswith("/static/"):
         # Versioned bundles (?v=) never change under the same URL; images and fonts change rarely.
@@ -213,6 +273,7 @@ class NewSession(BaseModel):
     conversation_style: Literal["free", "focused"] = "focused"
     goal: str = Field(default="", max_length=500)
     drift: Literal["deep", "balanced", "wild"] = "balanced"
+    speed: Literal["slow", "normal", "fast"] = "normal"
 
 
 class UserInput(BaseModel):
@@ -221,6 +282,10 @@ class UserInput(BaseModel):
 
 class TopicUpdate(BaseModel):
     topic: str = Field(min_length=1, max_length=500)
+
+
+class SpeedUpdate(BaseModel):
+    speed: Literal["slow", "normal", "fast"]
 
 
 def owns(session_id, who):
@@ -261,10 +326,12 @@ async def create_session(body: NewSession, request: Request):
                 owners.pop(key, None)
         session = Session(body.topic.strip(), live if body.mode == "compatible" else mock, settings, body.mode,
                           agent_ids=list(dict.fromkeys(body.agent_ids)), theme=body.theme,
-                          conversation_style=body.conversation_style, goal=body.goal, drift=body.drift)
+                          conversation_style=body.conversation_style, goal=body.goal, drift=body.drift,
+                          speed=body.speed)
         session.user_name = body.user_name.strip()
-        if who in visitors and session.user_name:
+        if who in visitors and session.user_name and visitors[who].get("name") != session.user_name:
             visitors[who]["name"] = session.user_name
+            save_visitors()
         sessions[session.id] = session
         owners[session.id] = who
         shared_tables += who != "local"
@@ -274,19 +341,27 @@ async def create_session(body: NewSession, request: Request):
         return session.snapshot()
 
 
+def saved_owner_matches(text, who):
+    """This PC reads every saved record; a remembered phone or PC reads only the records it opened."""
+    return who == "local" or f'"visitor": "{who}"' in text
+
+
 @app.get("/api/sessions")
 async def list_sessions(request: Request):
     who = visitor(request)
     items = {key: {"id": key, "topic": value.topic, "status": value.status, "mode": value.mode,
                    "updated_at": value.events[-1]["timestamp"] if value.events else 0}
              for key, value in sessions.items() if owns(key, who)}
-    if who != "local":  # saved records in data/ stay private to this PC
-        return sorted(items.values(), key=lambda item: item["updated_at"], reverse=True)
     for path in Path(settings.data_dir).glob("*.json"):
         if path.stem in items:
             continue
         try:
-            saved = json.loads(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            if not saved_owner_matches(text, who):
+                continue
+            saved = json.loads(text)
+            if who != "local" and saved.get("visitor") != who:
+                continue
             items[path.stem] = {"id": saved["id"], "topic": saved["topic"], "status": "archived", "mode": saved["mode"],
                                 "updated_at": path.stat().st_mtime}
         except (ValueError, KeyError, OSError):
@@ -296,8 +371,9 @@ async def list_sessions(request: Request):
 
 @app.get("/api/sessions/{session_id}")
 async def history(session_id: str, request: Request):
-    if session_id in sessions or visitor(request) != "local":
-        return get_session(session_id, visitor(request)).snapshot()
+    who = visitor(request)
+    if session_id in sessions:
+        return get_session(session_id, who).snapshot()
     # UUID validation avoids path traversal for archived files.
     from uuid import UUID
     try:
@@ -308,8 +384,25 @@ async def history(session_id: str, request: Request):
     if not path.exists():
         raise HTTPException(404, "session_not_found")
     saved = json.loads(path.read_text(encoding="utf-8"))
+    if who != "local" and saved.get("visitor") != who:  # a phone or PC reads only its own saved records
+        raise HTTPException(404, "session_not_found")
     saved["status"] = "archived"
     return saved
+
+
+class Consent(BaseModel):
+    version: str = Field(min_length=1, max_length=40)
+
+
+@app.post("/api/consent")
+async def consent(body: Consent, request: Request):
+    """The visitor agreed to the entry notice; kept next to this phone's or PC's visit counts."""
+    who = visitor(request)
+    if who in visitors:
+        visitors[who]["consent"] = {"version": body.version, "at": time.time()}
+        visitors[who]["real"] = True
+        save_visitors()
+    return {"ok": True}
 
 
 DEV_COOKIE = "bstom_dev"
@@ -359,6 +452,20 @@ def dev_row(data, live_session=None, updated=0.0):
             "created": messages[0]["timestamp"] if messages else updated, "updated_at": updated}
 
 
+def visit_stats(people, now):
+    """Return visits from phones and PCs other than the developer's own."""
+    outside = [p for p in people if not p.get("developer")]
+    today, week_ago = korea_day(now), now - 7 * 24 * 3600
+    returning = sum(p.get("visits", 1) >= 2 for p in outside)
+    return {"visitors": len(outside), "returning": returning,
+            "return_rate": round(returning / len(outside), 3) if outside else 0,
+            "multi_day": sum(p.get("days", 1) >= 2 for p in outside),
+            "consented": sum(bool(p.get("consent")) for p in outside),
+            "today": sum(p.get("last_day") == today for p in outside),
+            "week": sum(p["last_seen"] >= week_ago for p in outside),
+            "visits": sum(p.get("visits", 1) for p in outside)}
+
+
 @app.get("/api/dev/overview")
 async def dev_overview(request: Request):
     require_developer(request)
@@ -375,8 +482,10 @@ async def dev_overview(request: Request):
             tables[path.stem] = dev_row(json.loads(path.read_text(encoding="utf-8")), updated=path.stat().st_mtime)
         except (ValueError, KeyError, OSError, TypeError):
             continue
-    people = [{"id": key, **value, "online": now - value["last_seen"] < 90} for key, value in visitors.items()]
-    return {"now": now, "visitors": sorted(people, key=lambda item: item["last_seen"], reverse=True),
+    people = [{"id": key, "ip": "", "visits": 1, "days": 1, **value, "online": now - value["last_seen"] < 90}
+              for key, value in visitors.items() if value.get("real")]
+    return {"now": now, "visitors": sorted(people, key=lambda item: item["last_seen"], reverse=True)[:300],
+            "stats": visit_stats(people, now),
             "tables": sorted(tables.values(), key=lambda item: item["updated_at"], reverse=True),
             "share": {"open": settings.share_open, "tables": shared_tables, "max_tables": settings.share_max_tables}}
 
@@ -422,10 +531,20 @@ async def update_topic(session_id: str, body: TopicUpdate, request: Request):
     return session.snapshot()
 
 
+@app.post("/api/sessions/{session_id}/speed")
+async def update_speed(session_id: str, body: SpeedUpdate, request: Request):
+    session = get_session(session_id, visitor(request))
+    try:
+        session.set_speed(body.speed)
+    except ValueError:
+        raise HTTPException(409, "session_ended")
+    return {"ok": True, "speed": session.speed}
+
+
 @app.post("/api/sessions/{session_id}/result")
 async def result(session_id: str, request: Request):
     """The user's take-away for this table; assembled once per new line, never adds dialogue."""
-    if session_id in sessions or visitor(request) != "local":
+    if session_id in sessions:
         return await get_session(session_id, visitor(request)).assemble_result()
     saved = await history(session_id, request)
     if saved.get("outcome"):
@@ -438,7 +557,7 @@ async def result(session_id: str, request: Request):
 @app.get("/api/sessions/{session_id}/map")
 async def mind_map(session_id: str, request: Request):
     """The idea map: lines grouped into idea nodes and linked by the ledger's relations, no model call."""
-    if session_id in sessions or visitor(request) != "local":
+    if session_id in sessions:
         session = get_session(session_id, visitor(request))
         topic, messages = session.topic, [m.public() for m in session.messages]
     else:
@@ -464,21 +583,20 @@ async def delete_session(session_id: str, request: Request):
             task.cancel()
         del sessions[session_id]
         owners.pop(session_id, None)
-    elif who != "local":
+    else:
+        await history(session_id, request)  # 404 unless the saved record exists and is the caller's own
+    from uuid import UUID
+    try:
+        UUID(session_id)
+    except ValueError:
         raise HTTPException(404, "session_not_found")
-    if who == "local":
-        from uuid import UUID
-        try:
-            UUID(session_id)
-        except ValueError:
-            raise HTTPException(404, "session_not_found")
-        directory = Path(settings.data_dir)
-        trash = directory / "trash"
-        for suffix in (".json", ".jsonl"):
-            path = directory / f"{session_id}{suffix}"
-            if path.exists():
-                trash.mkdir(exist_ok=True)
-                path.replace(trash / path.name)
+    directory = Path(settings.data_dir)
+    trash = directory / "trash"
+    for suffix in (".json", ".jsonl"):
+        path = directory / f"{session_id}{suffix}"
+        if path.exists():
+            trash.mkdir(exist_ok=True)
+            path.replace(trash / path.name)
     return {"ok": True}
 
 

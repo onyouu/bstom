@@ -7,10 +7,11 @@ import {PageHeading} from './Pages';
 /** Developer mode shows for the profile name "개발자"; the server still asks for the developer key. */
 export const isDeveloper=(name:string)=>name.trim()==='개발자';
 
-type Visitor={id:string;name:string;ip:string;device:string;first_seen:number;last_seen:number;online:boolean};
+type Visitor={id:string;name:string;ip:string;device:string;first_seen:number;last_seen:number;online:boolean;visits:number;days:number;developer?:boolean;consent?:{version:string;at:number}};
+type Stats={visitors:number;consented:number;returning:number;return_rate:number;multi_day:number;today:number;week:number;visits:number};
 type Table={id:string;topic:string;mode:string;status:string;source:string;visitor:string|null;user_name:string;
   messages:number;user_lines:number;watching:number;created:number;updated_at:number};
-type Overview={now:number;visitors:Visitor[];tables:Table[];share:{open:boolean;tables:number;max_tables:number}};
+type Overview={now:number;visitors:Visitor[];tables:Table[];stats?:Stats;share:{open:boolean;tables:number;max_tables:number}};
 type Line={id:string;speaker:string;name:string;text:string;timestamp:number};
 type Outlook={yardstick:string;firmness:number;openness:number};
 type Talk={id:string;topic:string;status:string;user_name?:string;visitor?:string|null;messages:Line[];agents?:{id:string;name:string;outlook?:Outlook}[]};
@@ -74,11 +75,20 @@ export function DevPage(){
         <Card><strong>{live}</strong><span>진행 중인 테이블</span></Card>
         <Card><strong>{view?`${view.share.tables}/${view.share.max_tables}`:'-'}</strong><span>방문자 테이블 사용량</span></Card>
       </div>
+      {view?.stats&&<div className="stats-grid dev-stats dev-return" aria-label="재방문 통계 (내 방문 제외)">
+        <Card><strong>{view.stats.visitors}</strong><span>기억된 기기 (나 제외)</span></Card>
+        <Card><strong>{view.stats.consented}</strong><span>안내에 동의한 기기</span></Card>
+        <Card><strong>{view.stats.returning}</strong><span>다시 온 기기</span></Card>
+        <Card><strong>{Math.round(view.stats.return_rate*100)}%</strong><span>재방문율</span></Card>
+        <Card><strong>{view.stats.multi_day}</strong><span>이틀 이상 온 기기</span></Card>
+        <Card><strong>{view.stats.today}</strong><span>오늘 온 기기</span></Card>
+        <Card><strong>{view.stats.week}</strong><span>최근 7일</span></Card>
+      </div>}
       <div className="dev-grid">
         <div className="dev-col">
           <Card className="dev-card">
             <h2>방문자 <small>{view?.visitors.length||0}명</small></h2>
-            {!view?.visitors.length&&<p className="dev-empty">아직 들어온 방문자가 없어요. 서버를 다시 시작하면 목록이 비워져요.</p>}
+            {!view?.visitors.length&&<p className="dev-empty">아직 들어온 방문자가 없어요.</p>}
             <ul className="dev-list">
               {view?.visitors.map(v=>(
                 <li key={v.id}>
@@ -86,8 +96,8 @@ export function DevPage(){
                     onClick={()=>setPerson(p=>p===v.id?null:v.id)}>
                     <span className={`dev-dot${v.online?' on':''}`} aria-label={v.online?'접속 중':'자리 비움'}/>
                     <span className="dev-main">
-                      <strong>{v.name||`이름 없음 · ${v.id.slice(0,4)}`}</strong>
-                      <span><Smartphone size={13}/> {v.device} <Globe size={13}/> {v.ip||'-'}</span>
+                      <strong>{v.name||`이름 없음 · ${v.id.slice(0,4)}`}{v.developer&&<small className="dev-me"> 나</small>}</strong>
+                      <span><Smartphone size={13}/> {v.device} <Globe size={13}/> {v.ip||'-'} · 방문 {v.visits}번 · {v.days}일{v.consent?' · 안내 동의':' · 동의 전'}</span>
                     </span>
                     <span className="dev-meta">{ago(now,v.last_seen)}</span>
                   </button>

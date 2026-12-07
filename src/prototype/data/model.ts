@@ -11,6 +11,9 @@ export const pastFriends:Record<PastId,{name:string;color:string;ink:string}> = 
 export type Message = {id:string; speaker:Speaker; text:string; time:string};
 /** How far friends may wander from the topic and the user's questions. */
 export type Drift = 'deep' | 'balanced' | 'wild';
+/** How fast friends pass lines to each other; a reply to the user never waits. */
+export type Speed = 'slow' | 'normal' | 'fast';
+export const SPEEDS:{id:Speed;name:string;hint:string}[] = [{id:'slow',name:'느리게',hint:'한 마디마다 9초쯤 쉬어요'},{id:'normal',name:'보통',hint:'한 마디마다 3초쯤 쉬어요'},{id:'fast',name:'빠르게',hint:'거의 쉬지 않고 이어 말해요'}];
 export const DRIFTS:{id:Drift;name:string;caption:string}[] = [
  {id:'deep',name:'파고들기',caption:'주제와 내 질문에 붙어서 깊게'},
  {id:'balanced',name:'적당히',caption:'가끔 옆길로 새도 다시 돌아와요'},

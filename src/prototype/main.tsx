@@ -12,6 +12,7 @@ import {
   PencilLine,
   Folder,
   ChevronRight,
+  Gauge,
 } from "lucide-react";
 import {
   load,
@@ -25,6 +26,8 @@ import {
   type Message,
   type Idea,
   type Drift,
+  type Speed,
+  SPEEDS,
   ideaTitle,
   time,
   speakerName,
@@ -55,6 +58,7 @@ import {useEngineConnection} from './hooks/useEngineConnection';
 import {applyEngineEvent,fromSnapshot,importHistory,request,sendUserMessage,errorText,EngineError,SERVER_AGENT,type EngineConfig,type EngineEvent,type Snapshot} from './data/engine';
 import {StartProgress,preloadSceneArt} from './components/Progress';
 import {DevPage,isDeveloper} from './pages/DevPage';
+import {NoticeDialog,noticeAgreed,rememberNotice} from './components/Notice';
 const routes = [
   "brainstorm",
   "topic",
@@ -77,10 +81,12 @@ function App() {
     [selected, setSelected] = useState<AgentId[]>(["mint", "purple", "pink"]),
     [theme, setTheme] = useState("default"),
     [drift, setDrift] = useState<Drift>(()=>{try{const v=localStorage.getItem('bstom.drift');return v==='deep'||v==='wild'?v:'balanced';}catch{return 'balanced';}}),
+    [speed, setSpeed] = useState<Speed>(()=>{try{const v=localStorage.getItem('bstom.speed');return v==='slow'||v==='fast'?v:'normal';}catch{return 'normal';}}),
     [previewPaused, setPreviewPaused] = useState(false),
     [config, setConfig] = useState<EngineConfig>(),
     [busy, setBusy] = useState(false),
     [toast, setToast] = useState(""),
+    [notice, setNotice] = useState<'first'|'again'|null>(()=>noticeAgreed()?null:'first'),
     [storageError, setStorageError] = useState(false),
     [modal, setModal] = useState<"project" | "topic" | null>(null),
     [topicDraft, setTopicDraft] = useState(''),
@@ -203,10 +209,20 @@ function App() {
     onJump:jumpToIdea,
   });
   useEffect(()=>{try{localStorage.setItem('bstom.drift',drift);}catch{}},[drift]);
+  useEffect(()=>{try{localStorage.setItem('bstom.speed',speed);}catch{}},[speed]);
+  /** The speed is the user's own preference: it applies to the open table at once and to every new one. */
+  async function changeSpeed(next:Speed){
+    if(next===speed)return;
+    const previous=speed;setSpeed(next);
+    const id=session.engine&&['running','paused'].includes(session.engine.status)?session.engine.id:'';
+    if(!id)return;
+    try{await request(`/api/sessions/${id}/speed`,{speed:next});}
+    catch(error){setSpeed(previous);notify(errorText(error));}
+  }
   async function createTable(title:string,project:string,ids:AgentId[],space:string,spread:Drift=drift,placeholder?:string){
     const available=config||await request<EngineConfig>('/api/config');
     if(available.default_mode==='compatible'&&!available.live_available)throw new EngineError('api_key_not_configured');
-    const snapshot=await request<Snapshot>('/api/sessions',{topic:title,mode:available.default_mode,agent_ids:ids.map(id=>SERVER_AGENT[id]),theme:'mint',replace_active:true,drift:spread,user_name:store.name.trim().slice(0,24)});
+    const snapshot=await request<Snapshot>('/api/sessions',{topic:title,mode:available.default_mode,agent_ids:ids.map(id=>SERVER_AGENT[id]),theme:'mint',replace_active:true,drift:spread,speed,user_name:store.name.trim().slice(0,24)});
     const s={...fromSnapshot(snapshot,undefined,project),theme:space,id:placeholder||snapshot.id};
     setStore(old=>{
       const prev=placeholder?old.sessions.find(x=>x.id===placeholder):undefined;
@@ -401,6 +417,10 @@ function App() {
                     </Button>
                     <Button variant="ghost" className="table-control" disabled={busy} onClick={()=>void control('end')} title="대화 마치기"><Square size={12}/>마치기</Button>
                   </div>}
+                  {session.engine&&['running','paused'].includes(session.engine.status)&&<div className="speed-picker" role="radiogroup" aria-label="대화 속도" title="친구들이 말을 주고받는 속도예요. 내 말에는 언제나 바로 답해요.">
+                    <Gauge size={14} aria-hidden="true"/>
+                    {SPEEDS.map(s=><button type="button" role="radio" key={s.id} aria-checked={speed===s.id} title={s.hint} onClick={()=>void changeSpeed(s.id)}>{s.name}</button>)}
+                  </div>}
                   <ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===session.project)?session.project:''} label="이 대화의 프로젝트"
                     onChange={id=>{if(id!==session.project)moveSession(session.id,id);}} onNewProject={()=>{setNewProjectFor('session');setModal('project');}} />
                 </div>
@@ -494,6 +514,7 @@ function App() {
                   onMotion={(reduceMotion) =>
                     setStore((old) => ({ ...old, reduceMotion }))
                   }
+                  onNotice={() => setNotice('again')}
                 />
               )}
             </>
@@ -528,6 +549,8 @@ function App() {
         <FriendsOverlay initial={friends.initial} onClose={()=>setFriends(null)}
           {...(!hasTable&&showTopic?{selected,onSelected:setSelected}:{})} />
       )}
+      {notice==='first'&&<NoticeDialog onAgree={()=>{rememberNotice();setNotice(null);}}/>}
+      {notice==='again'&&<NoticeDialog onClose={()=>setNotice(null)}/>}
       {toast && (
         <div className="toast" role="status">
           <Check size={17} />
