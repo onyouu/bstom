@@ -2,11 +2,13 @@ import asyncio
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -516,8 +518,8 @@ async def send_feedback(body: FeedbackIn, request: Request):
     if feedback_sent.get(key, 0) >= FEEDBACK_PER_DAY:
         raise HTTPException(429, "feedback_limit")
     feedback_sent[key] = feedback_sent.get(key, 0) + 1
-    row = {"at": time.time(), "visitor": who, "name": str(visitors.get(who, {}).get("name", ""))[:40],
-           "kind": body.kind.strip()[:20], "text": text}
+    row = {"id": uuid4().hex[:12], "at": time.time(), "visitor": who,
+           "name": str(visitors.get(who, {}).get("name", ""))[:40], "kind": body.kind.strip()[:20], "text": text}
     path = feedback_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as out:
@@ -525,18 +527,50 @@ async def send_feedback(body: FeedbackIn, request: Request):
     return {"ok": True}
 
 
+def feedback_done_path():
+    return Path(settings.data_dir) / "feedback_done.json"
+
+
+def feedback_done():
+    try:
+        return set(json.loads(feedback_done_path().read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
 @app.get("/api/dev/feedback")
 async def dev_feedback(request: Request):
+    """Every note visitors sent, newest first, with whether the developer marked it handled."""
     require_developer(request)
     path = feedback_path()
     rows = []
     if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines()[-300:]:
+        for line in path.read_text(encoding="utf-8").splitlines()[-1000:]:
             try:
-                rows.append(json.loads(line))
+                row = json.loads(line)
             except ValueError:
                 continue
-    return {"items": list(reversed(rows))}
+            if isinstance(row, dict) and row.get("text"):
+                row.setdefault("id", f"t{int(row.get('at', 0) * 1000)}")  # notes saved before ids existed
+                rows.append(row)
+    done = feedback_done()
+    return {"items": [{**row, "done": row["id"] in done} for row in reversed(rows)]}
+
+
+class FeedbackDone(BaseModel):
+    done: bool = True
+
+
+@app.post("/api/dev/feedback/{note_id}/done")
+async def dev_feedback_done(note_id: str, body: FeedbackDone, request: Request):
+    """The developer marks a note handled (or not); kept beside the notes in data/feedback_done.json."""
+    require_developer(request)
+    if not re.fullmatch(r"[0-9a-zA-Z]{1,24}", note_id):
+        raise HTTPException(404, "feedback_not_found")
+    done = feedback_done()
+    (done.add if body.done else done.discard)(note_id)
+    feedback_done_path().write_text(json.dumps(sorted(done)), encoding="utf-8")
+    return {"ok": True, "done": body.done}
 
 
 OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/key"

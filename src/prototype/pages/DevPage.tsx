@@ -97,8 +97,8 @@ export function DevPage(){
         <Card><strong>{view.stats.today}</strong><span>오늘 온 기기</span></Card>
         <Card><strong>{view.stats.week}</strong><span>최근 7일</span></Card>
       </div>}
+      <FeedbackPanel now={now} tick={tick} onPerson={id=>{setPerson(id);document.querySelector('.dev-grid')?.scrollIntoView({block:'start',behavior:'smooth'});}}/>
       <UsagePanel usage={usage} now={now} onRefresh={()=>setUsageTick(n=>n+1)}/>
-      <FeedbackPanel now={now} tick={tick}/>
       <div className="dev-grid">
         <div className="dev-col">
           <Card className="dev-card">
@@ -227,30 +227,64 @@ function DevLogin({onDone}:{onDone:()=>void}){
   );
 }
 
-type Note={at:number;visitor:string;name?:string;kind?:string;text:string};
+type Note={id:string;at:number;visitor:string;name?:string;kind?:string;text:string;done?:boolean};
 const KIND:Record<string,string>={good:'좋았어요',idea:'이랬으면 해요',bug:'이상해요'};
+const SEEN_KEY='bstom.dev.feedbackSeen';
 
-/** Notes visitors sent from the 의견 보내기 page, newest first. */
-function FeedbackPanel({now,tick}:{now:number;tick:number}){
+/** The notes visitors sent from 의견 보내기: newest first, filter by kind, mark handled, jump to the visitor. */
+function FeedbackPanel({now,tick,onPerson}:{now:number;tick:number;onPerson:(id:string)=>void}){
   const [items,setItems]=useState<Note[]|null>(null);
+  const [kind,setKind]=useState('all');
+  const [openOnly,setOpenOnly]=useState(false);
+  const [open,setOpen]=useState(true);
+  // What was new when this page opened stays marked until the next visit, so a glance does not wipe it.
+  const [seen]=useState(()=>{try{return Number(localStorage.getItem(SEEN_KEY))||0;}catch{return 0;}});
   useEffect(()=>{
     let gone=false;
-    request<{items:Note[]}>('/api/dev/feedback').then(data=>{if(!gone)setItems(data.items);}).catch(()=>{});
-    return()=>{gone=true;};
+    const load=()=>request<{items:Note[]}>('/api/dev/feedback').then(data=>{if(!gone)setItems(data.items);}).catch(()=>{});
+    load();
+    const id=setInterval(load,30000);
+    return()=>{gone=true;clearInterval(id);};
   },[tick]);
+  useEffect(()=>{if(items?.length)try{localStorage.setItem(SEEN_KEY,String(items[0].at));}catch{}},[items?.[0]?.at]);
   if(!items)return null;
+  const fresh=items.filter(n=>n.at>seen).length;
+  const count=(k:string)=>items.filter(n=>k==='all'||(n.kind||'')===k).length;
+  const shown=items.filter(n=>(kind==='all'||(n.kind||'')===kind)&&(!openOnly||!n.done));
+  const toggle=async(note:Note)=>{
+    setItems(list=>list&&list.map(n=>n.id===note.id?{...n,done:!note.done}:n));
+    try{await request(`/api/dev/feedback/${note.id}/done`,{done:!note.done});}
+    catch{setItems(list=>list&&list.map(n=>n.id===note.id?{...n,done:note.done}:n));}
+  };
   return (
     <Card className="dev-card dev-feedback">
-      <h2><MessageSquareHeart size={16}/> 받은 의견 <small>{items.length}개</small></h2>
-      {items.length?<ol className="dev-lines">
-        {items.slice(0,100).map((n,i)=>(
-          <li key={`${n.at}-${i}`}>
-            <b>{KIND[n.kind||'']||'의견'} · {n.name||(n.visitor==='local'?'이 PC':`방문자 ${n.visitor.slice(0,4)}`)}</b>
-            <span>{n.text}</span>
-            <time>{ago(now,n.at)}</time>
-          </li>
-        ))}
-      </ol>:<p className="dev-empty">아직 받은 의견이 없어요.</p>}
+      <h2><MessageSquareHeart size={16}/> 받은 의견 <small>{items.length}개 · 처리 안 함 {items.filter(n=>!n.done).length}개</small>
+        {fresh>0&&<span className="dev-new">새 의견 {fresh}</span>}
+        <button type="button" className="text-link" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>{open?'접기':'펼치기'}</button></h2>
+      {open&&<>
+        <div className="dev-feedback-filters" role="toolbar" aria-label="의견 거르기">
+          {['all','good','idea','bug'].map(k=><button key={k} type="button" aria-pressed={kind===k} className={`dev-chip is-${k}`} onClick={()=>setKind(k)}>
+            {k==='all'?'전체':KIND[k]} {count(k)}</button>)}
+          <label className="dev-check"><input type="checkbox" checked={openOnly} onChange={e=>setOpenOnly(e.target.checked)}/> 처리 안 한 것만</label>
+        </div>
+        {shown.length?<ul className="dev-notes">
+          {shown.slice(0,200).map(n=>(
+            <li key={n.id} className={`dev-note is-${n.kind||'other'}${n.done?' is-done':''}${n.at>seen?' is-new':''}`}>
+              <div className="dev-note-head">
+                <span className={`dev-chip is-${n.kind||'other'}`}>{KIND[n.kind||'']||'의견'}</span>
+                <b>{n.name||(n.visitor==='local'?'이 PC':`방문자 ${n.visitor.slice(0,4)}`)}</b>
+                <time title={new Date(n.at*1000).toLocaleString('ko-KR')}>{ago(now,n.at)}</time>
+                {n.at>seen&&<span className="dev-new">새</span>}
+              </div>
+              <p>{n.text}</p>
+              <div className="dev-note-actions">
+                <button type="button" className="text-link" onClick={()=>void toggle(n)}>{n.done?'처리 취소':'처리함'}</button>
+                {n.visitor&&n.visitor!=='local'&&<button type="button" className="text-link" onClick={()=>onPerson(n.visitor)}>이 방문자의 테이블 보기</button>}
+              </div>
+            </li>
+          ))}
+        </ul>:<p className="dev-empty">{items.length?'조건에 맞는 의견이 없어요.':'아직 받은 의견이 없어요.'}</p>}
+      </>}
     </Card>
   );
 }

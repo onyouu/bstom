@@ -75,3 +75,18 @@ def test_feedback_is_kept_for_the_developer_only(tmp_path, monkeypatch):
         items = client.get("/api/dev/feedback").json()["items"]  # this PC counts as the developer
         assert items[0]["text"] == "지도 글씨가 조금 작아요" and items[0]["kind"] == "bug"
         assert (tmp_path / "feedback.jsonl").exists()
+
+
+def test_the_developer_can_mark_a_note_handled_and_old_notes_get_an_id(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "data_dir", str(tmp_path))
+    (tmp_path / "feedback.jsonl").write_text(json.dumps({"at": 1.5, "visitor": "abcd", "kind": "good", "text": "예전 의견"},
+                                                        ensure_ascii=False) + "\n", encoding="utf-8")
+    with TestClient(app) as client:
+        client.post("/api/feedback", json={"text": "새 의견", "kind": "idea"})
+        items = client.get("/api/dev/feedback").json()["items"]
+        assert [i["text"] for i in items] == ["새 의견", "예전 의견"] and all(i["id"] and not i["done"] for i in items)
+        assert client.post(f"/api/dev/feedback/{items[1]['id']}/done", json={"done": True}).json()["done"] is True
+        assert [i["done"] for i in client.get("/api/dev/feedback").json()["items"]] == [False, True]
+        client.post(f"/api/dev/feedback/{items[1]['id']}/done", json={"done": False})
+        assert not any(i["done"] for i in client.get("/api/dev/feedback").json()["items"])
+        assert client.post("/api/dev/feedback/../x/done", json={"done": True}).status_code == 404
