@@ -19,7 +19,6 @@ import {
   uid,
   agents,
   themes,
-  themeOf,
   STORAGE_KEY,
   type Store,
   type Session,
@@ -37,7 +36,7 @@ import {
   dropProject,
 } from "./data/model";
 import type { IdeaActions } from "./components/IdeaKit";
-import { Header, Sidebar, RightPanel, ProjectPicker, ThemePicker, useRemembered } from "./components/Layout";
+import { Header, Sidebar, RightPanel, ProjectPicker, useRemembered } from "./components/Layout";
 import { BrainstormScene } from "./components/BrainstormScene";
 import { MessageComposer } from "./components/MessageComposer";
 import { FriendsOverlay } from "./components/FriendsOverlay";
@@ -74,13 +73,36 @@ const getRoute = () =>
   routes.includes(location.hash.slice(1))
     ? location.hash.slice(1)
     : "topic";
+/** The build this tab is running, read from its own script tag (index.html stamps every deploy with ?v=…). */
+const BUILD = (document.querySelector('script[src*="prototype/app.js"]') as HTMLScriptElement | null)?.src.match(/[?&]v=([\w.-]+)/)?.[1];
+/** A tab left open across a deploy keeps the old code; notice the new build and offer a reload. */
+function useNewBuild() {
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (!BUILD) return;
+    const check = async () => {
+      if (document.hidden) return;
+      try {
+        const page = await (await fetch('/', { cache: 'no-store' })).text();
+        const live = page.match(/prototype\/app\.js\?v=([\w.-]+)/)?.[1];
+        if (live && live !== BUILD) setFresh(true);
+      } catch { /* offline or restarting: try again later */ }
+    };
+    const timer = setInterval(check, 5 * 60_000);
+    document.addEventListener('visibilitychange', check);
+    void check();
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, []);
+  return fresh;
+}
 function App() {
+  const newBuild = useNewBuild();
   const [store, setStore] = useState<Store>(load),
     [route, setRoute] = useState(getRoute),
     [tab, setTab] = useState("Flow"),
     [topic, setTopic] = useState(""),
     [selected, setSelected] = useState<AgentId[]>(["mint", "purple", "pink"]),
-    [theme, setTheme] = useState(()=>{try{return themeOf(localStorage.getItem('bstom.theme')||'').id;}catch{return 'default';}}),
+    [theme, setTheme] = useState("default"),
     [drift, setDrift] = useState<Drift>(()=>{try{const v=localStorage.getItem('bstom.drift');return v==='deep'||v==='wild'?v:'balanced';}catch{return 'balanced';}}),
     [speed, setSpeed] = useState<Speed>(()=>{try{const v=localStorage.getItem('bstom.speed');return v==='slow'||v==='fast'?v:'normal';}catch{return 'normal';}}),
     [previewPaused, setPreviewPaused] = useState(false),
@@ -210,7 +232,6 @@ function App() {
     onJump:jumpToIdea,
   });
   useEffect(()=>{try{localStorage.setItem('bstom.drift',drift);}catch{}},[drift]);
-  useEffect(()=>{try{localStorage.setItem('bstom.theme',theme);}catch{}},[theme]);
   useEffect(()=>{try{localStorage.setItem('bstom.speed',speed);}catch{}},[speed]);
   /** The speed is the user's own preference: it applies to the open table at once and to every new one. */
   async function changeSpeed(next:Speed){
@@ -446,7 +467,6 @@ function App() {
                 paused={paused || !visible}
                 motionOff={motionOff}
                 performanceKey={stage.activeMessage?.id}
-                theme={session.theme}
                 onRead={(id)=>{setTab('Flow');if(id)setJump({id,nonce:Date.now()});document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
               />
               <MessageComposer onSend={send} disabled={busy||!!session.launching}
@@ -460,8 +480,8 @@ function App() {
               </a>}
               {showTopic && (
                 <TopicPage
-                  projectSlot={<><ThemePicker value={theme} onChange={setTheme} /><ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===store.project)?store.project:''} label="저장할 프로젝트"
-                    onChange={id=>setStore(old=>({...old,project:id}))} onNewProject={()=>{setNewProjectFor('start');setModal('project');}} /></>}
+                  projectSlot={<ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===store.project)?store.project:''} label="저장할 프로젝트"
+                    onChange={id=>setStore(old=>({...old,project:id}))} onNewProject={()=>{setNewProjectFor('start');setModal('project');}} />}
                   topic={topic}
                   setTopic={setTopic}
                   selected={selected}
@@ -554,6 +574,12 @@ function App() {
       )}
       {notice==='first'&&<NoticeDialog onAgree={()=>{rememberNotice();setNotice(null);}}/>}
       {notice==='again'&&<NoticeDialog onClose={()=>setNotice(null)}/>}
+      {newBuild && (
+        <div className="update-bar" role="status">
+          <span>새 버전이 나왔어요</span>
+          <button type="button" onClick={() => location.reload()}>새로고침</button>
+        </div>
+      )}
       {toast && (
         <div className="toast" role="status">
           <Check size={17} />

@@ -43,8 +43,6 @@ import {
   isFriend,
   isBlank,
   speakerName,
-  themes,
-  themeOf,
 } from "../data/model";
 import { Button, Tabs } from "./ui";
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
@@ -169,13 +167,6 @@ export function ProjectPicker({ projects, value, onChange, onNewProject, label =
       ...projects.map((p, i) => ({ label: p.name, icon: <Folder size={15} className={`color-${i % 3}`} />, checked: p.id === value, onSelect: () => onChange(p.id) })),
       ...(onNewProject ? [{ label: "새 프로젝트 만들기", icon: <FolderPlus size={15} />, divider: true, onSelect: onNewProject }] : []),
     ]} />;
-}
-/** The space a new table opens in, chosen right on the start screen. */
-export function ThemePicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const current = themeOf(value);
-  return <RowMenu label="테마" align="left" className="theme-picker"
-    trigger={<><img className="theme-thumb" src={asset(`themes/${current.id}.webp`)} alt="" /><span>{current.name}</span><ChevronDown size={13} /></>}
-    items={themes.map(t => ({ label: t.name, icon: <img className="theme-thumb" src={asset(`themes/${t.id}.webp`)} alt="" />, checked: t.id === current.id, onSelect: () => onChange(t.id) }))} />;
 }
 const DRAG_TYPE = "application/x-bstom-session";
 function useOpenFolders() {

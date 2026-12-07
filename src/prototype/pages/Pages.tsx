@@ -161,7 +161,7 @@ export function ThemesPage({
       <PageHeading
         eyebrow="생각이 머무는 공간"
         title="테마"
-        description="마음에 드는 분위기를 골라 보세요. 고른 공간이 원탁 뒤에 펼쳐져요."
+        description="마음에 드는 분위기를 골라 보세요. 지금은 기본 공간에서 대화를 시작해요."
       />
       <div className="theme-grid">
         {themes.map((t) => (
@@ -181,9 +181,11 @@ export function ThemesPage({
                   <Check size={18} />
                 </span>
               )}
+              <span className="theme-status">
+                {t.id === "default" ? "기본 공간" : "미리보기"}
+              </span>
             </div>
             <h3>{t.name}</h3>
-            <p>{t.caption}</p>
           </button>
         ))}
       </div>
