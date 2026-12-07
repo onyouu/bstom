@@ -30,6 +30,7 @@ export type Session = {id:string; topic:string; project:string; created:string; 
  /** The shared goal the friends keep in view; set from the user's opening line and revised by the user's lines. */
  goal?:string};
 export type Outcome = {source:string; status:string; upto_turn:number; end_reason?:string|null; text:string;
+ deliverable?:string; open?:string[]; next_steps?:string[]; to_verify?:string[]; highlights?:{turn:string;name:string;text:string}[];
  checks?:{constraint:string; outcome:string; scope?:string; evidence:string}[]};
 export type Idea = {id:string; title:string; text:string; tags:string[]; sessionId:string; speaker?:Speaker; messageId?:string; picked?:boolean; createdAt?:string};
 export const ideaTitle=(text:string)=>text.length>30?text.slice(0,30)+'…':text;

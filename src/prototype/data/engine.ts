@@ -66,7 +66,7 @@ export class EngineError extends Error {
 export const errorText=(error:unknown) => {
   const code=error instanceof EngineError?error.code:'';
   return ({api_key_not_configured:'대화 연결 설정을 먼저 확인해 주세요.',session_ended:'이미 마친 대화예요. 새 테이블을 열어 주세요.',
-    session_not_found:'서버가 다시 시작돼 이 대화는 기록으로 보관돼요.',active_session_limit:'다른 테이블의 대화를 마친 뒤 다시 열어 주세요.',share_limit:'체험용으로 열 수 있는 테이블을 모두 썼어요. 고마워요!',share_code_required:'입장 코드를 다시 입력해 주세요. 새로고침하면 입력 화면이 나와요.',
+    session_not_found:'서버가 다시 시작돼 이 대화는 기록으로 보관돼요.',active_session_limit:'다른 테이블의 대화를 마친 뒤 다시 열어 주세요.',share_limit:'체험용으로 열 수 있는 테이블을 모두 썼어요. 고마워요!',feedback_limit:'오늘은 의견을 충분히 보내 주셨어요. 내일 또 들려주세요!',feedback_empty:'보낼 내용을 적어 주세요.',share_code_required:'입장 코드를 다시 입력해 주세요. 새로고침하면 입력 화면이 나와요.',
     daily_quota_exhausted:'오늘의 모델 사용량을 모두 사용했어요. 대화는 보관돼요.',credit_required:'OpenRouter 크레딧을 확인해 주세요. 대화는 일시정지했어요.',authentication_failed:'OpenRouter 키를 확인해 주세요. 대화는 일시정지했어요.'} as Record<string,string>)[code]||'연결하지 못했어요. 입력한 내용은 그대로 두었으니 잠시 후 다시 보내 주세요.';
 };
 export async function request<T>(path:string,body?:unknown,method?:string):Promise<T>{

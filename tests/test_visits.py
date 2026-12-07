@@ -125,6 +125,9 @@ def test_agreeing_to_the_notice_is_kept_with_the_device(server):
 def test_the_notice_tells_what_happens_to_what_you_type():
     from pathlib import Path
     text = (Path(__file__).resolve().parent.parent / "src" / "prototype" / "components" / "Notice.tsx").read_text(encoding="utf-8")
-    for fact in ("서버에 저장", "OpenRouter", "대화 내용, 접속 기기 종류, IP 주소를 볼 수", "IP 주소는 저장하지 않아요",
-                 "쿠키로 1년", "방문했는지 세요", "서버 보관함에 남을 수", "개인정보는 적지 마세요", "동의하고 시작하기"):
+    # Friendlier wording (2026-12-07b), same facts: storage, the AI provider, what the operator sees, the cookie,
+    # visit counts, deleted tables kept on the server, and the advice to leave personal details out.
+    for fact in ("서버에 저장", "OpenRouter", "대화 내용과 접속 기기 종류, IP 주소를 볼 수", "IP 주소는 따로 저장하지 않아요",
+                 "쿠키로 1년", "방문 횟수도 함께 세요", "서버 기록에는 남아 있을 수", "개인정보는 적지 않는 게 안전해요",
+                 "시작하면 위 내용에 동의하는 거예요"):
         assert fact in text

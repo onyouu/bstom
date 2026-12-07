@@ -202,11 +202,14 @@ export function IdeasPage({
   sessions,
   me,
   actions,
+  onSession,
 }: {
   ideas: Idea[];
   sessions: Session[];
   me: string;
   actions: IdeaActions;
+  /** Opens the chat the ideas came from. */
+  onSession?: (id: string) => void;
 }) {
   const [search, setSearch] = useState(""),
     [pickedOnly, setPickedOnly] = useState(false);
@@ -233,7 +236,11 @@ export function IdeasPage({
       <IdeaQuickAdd id="page-idea-add" onAdd={actions.onAdd} />
       {[...groups].map(([sessionId, items]) => (
         <section className="idea-group" key={sessionId} aria-label={topicOf(sessionId) || "아이디어"}>
-          <h2><MessageCircle size={15} /> {topicOf(sessionId) || "직접 쓴 아이디어"}</h2>
+          <h2>{topicOf(sessionId) && onSession
+            ? <button type="button" className="idea-group-link" onClick={() => onSession(sessionId)} title="이 대화로 가기">
+                <MessageCircle size={15} /> {topicOf(sessionId)} <ChevronRight size={15} className="idea-group-go" aria-hidden="true" />
+              </button>
+            : <><MessageCircle size={15} /> {topicOf(sessionId) || "직접 쓴 아이디어"}</>}</h2>
           {items.map((i) => <IdeaItem key={i.id} idea={i} me={me} actions={actions} />)}
         </section>
       ))}

@@ -73,6 +73,8 @@ class Session:
         self.outcome = None
         self.outcome_task = None
         self.outcome_lock = asyncio.Lock()
+        self.next_topics = None  # "이건 어때요?": three topics grown out of this table, written once after it ends
+        self.next_lock = asyncio.Lock()
         self._ledger_key, self._ledger = None, None
         directory = Path(settings.data_dir)
         directory.mkdir(parents=True, exist_ok=True)
@@ -113,6 +115,7 @@ class Session:
                 "end_reason": self.end_reason,
                 "outcome": self.outcome,
                 "outcome_pending": bool(self.outcome_task and not self.outcome_task.done()),
+                "next_topics": self.next_topics,
                 "agents": [agent.public() for agent in self.agents],
                 "messages": [message.public() for message in self.messages],
                 "events": list(self.events)[-100:]}
@@ -175,6 +178,31 @@ class Session:
             self.emit("outcome_ready", outcome=outcome)
             self.save()
             return outcome
+
+    async def suggest_next(self):
+        """Three topics to brainstorm next, grown out of this table. Only after it ended, one model call at most."""
+        from .nexttopics import current, fallback_topics, next_messages, parse_topics
+        async with self.next_lock:
+            if self.next_topics is not None and (current(self.next_topics) or not self.next_topics):
+                return self.next_topics
+            if self.status != "ended":
+                return []
+            ledger = self.ledger()
+            if sum(1 for l in ledger.lines if l["speaker"] != "user") < 3:
+                return []
+            topics = None
+            if hasattr(self.provider, "complete"):
+                try:
+                    raw = await self.provider.complete(next_messages(ledger, self.goal or ""), self, kind="next_topics",
+                                                       max_tokens=1200)
+                    topics = parse_topics(raw, ledger)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    topics = None
+            self.next_topics = topics or fallback_topics(ledger)
+            self.save()
+            return self.next_topics
 
     def user_questions(self, limit=8):
         """What the user has asked so far but has scrolled out of the recent lines, oldest first.
@@ -520,10 +548,14 @@ class Session:
                 self.emit("turn_gap", request.agent.id, seconds=round(initial_delay, 2))
             view = self.view()
             # Every turn: uneven length, rotating move, no repeated tics.
+            ledger = self.ledger()
+            # Read from the published lines only: an unanswered objection, a table circling one point, ideas never
+            # checked against real conditions. Each turns into this turn's move; no extra model call.
+            signals = {"objection": ledger.open_objection(), "narrow": ledger.narrow(), "untested": ledger.untested()}
             shape = turn_shape(view["recent"], self.recent_shapes, self.recent_moves, len(self.messages),
-                               drift=self.drift, since_user=self.since_user())
+                               drift=self.drift, since_user=self.since_user(), signals=signals)
             self.recent_shapes = (self.recent_shapes + [shape["shape"]])[-4:]
-            self.recent_moves = (self.recent_moves + [shape["move"]])[-4:]
+            self.recent_moves = (self.recent_moves + [shape["move"]])[-8:]
             view["turn_shape"] = shape
             limit = min(self.settings.max_speech_chars, shape["cap"])
             # Past the shape's length a line may only finish the sentence it is in, never start another.

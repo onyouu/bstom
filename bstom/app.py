@@ -492,6 +492,53 @@ async def dev_overview(request: Request):
             "share": {"open": settings.share_open, "tables": shared_tables, "max_tables": settings.share_max_tables}}
 
 
+class FeedbackIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    kind: str = Field("", max_length=20)
+
+
+FEEDBACK_PER_DAY = 20
+feedback_sent: dict = {}
+
+
+def feedback_path():
+    return Path(settings.data_dir) / "feedback.jsonl"
+
+
+@app.post("/api/feedback", status_code=201)
+async def send_feedback(body: FeedbackIn, request: Request):
+    """A visitor's note to the operator, appended to data/feedback.jsonl. Only developer mode reads it back."""
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(422, "feedback_empty")
+    who = visitor(request)
+    key = (who, korea_day(time.time()))
+    if feedback_sent.get(key, 0) >= FEEDBACK_PER_DAY:
+        raise HTTPException(429, "feedback_limit")
+    feedback_sent[key] = feedback_sent.get(key, 0) + 1
+    row = {"at": time.time(), "visitor": who, "name": str(visitors.get(who, {}).get("name", ""))[:40],
+           "kind": body.kind.strip()[:20], "text": text}
+    path = feedback_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as out:
+        out.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return {"ok": True}
+
+
+@app.get("/api/dev/feedback")
+async def dev_feedback(request: Request):
+    require_developer(request)
+    path = feedback_path()
+    rows = []
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines()[-300:]:
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    return {"items": list(reversed(rows))}
+
+
 OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/key"
 USAGE_TTL = 60  # seconds; the developer page refreshes often, OpenRouter does not need to be asked that often
 usage_cache: dict = {"at": 0.0, "data": None}
@@ -584,11 +631,27 @@ async def result(session_id: str, request: Request):
     if session_id in sessions:
         return await get_session(session_id, visitor(request)).assemble_result()
     saved = await history(session_id, request)
-    if saved.get("outcome"):
+    if (saved.get("outcome") or {}).get("source") == "model":
         return saved["outcome"]
+    # A ledger summary is free to rebuild, so a saved table always gets the current shape of it.
     from .outcome import Ledger, fallback_outcome
     lines = [{"speaker": m["speaker"], "name": m["name"], "text": m["text"]} for m in saved.get("messages", []) if m.get("text")]
     return fallback_outcome(Ledger(lines, topic=saved.get("topic", "")), saved.get("end_reason") or "archived")
+
+
+@app.post("/api/sessions/{session_id}/next-topics")
+async def next_topics(session_id: str, request: Request):
+    """"이건 어때요?": three topics to brainstorm next, grown out of a finished table. Never adds dialogue."""
+    if session_id in sessions:
+        return {"topics": await get_session(session_id, visitor(request)).suggest_next()}
+    saved = await history(session_id, request)
+    from .nexttopics import current, fallback_topics, ledger_of
+    if current(saved.get("next_topics")):
+        return {"topics": saved["next_topics"]}
+    messages = saved.get("messages", [])
+    if sum(1 for m in messages if m.get("speaker") != "user" and m.get("text")) < 3:
+        return {"topics": []}
+    return {"topics": fallback_topics(ledger_of(messages, saved.get("topic", "")))}
 
 
 @app.get("/api/sessions/{session_id}/map")

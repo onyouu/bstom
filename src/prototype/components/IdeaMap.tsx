@@ -91,6 +91,7 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
 }) {
   const [graph, setGraph] = useState<IdeaGraph | null>(null);
   const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [full, setFull] = useState(false);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
@@ -98,18 +99,20 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
   const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
   const fitted = useRef(false);
   const touched = useRef(false);
-  // Refetch as lines arrive; a short delay batches a burst of lines into one request.
+  // Refetch as lines arrive; a short delay batches a burst of lines into one request. A request that hangs
+  // counts as failed after a while, so the panel never sits on "loading" with no way out.
   useEffect(() => {
     if (!engineId) { setGraph(null); return; }
     let gone = false;
     const timer = setTimeout(() => {
-      request<IdeaGraph>(`/api/sessions/${engineId}/map`)
+      Promise.race([request<IdeaGraph>(`/api/sessions/${engineId}/map`),
+        new Promise<never>((_, fail) => setTimeout(() => fail(new Error("timeout")), 12000))])
         .then(value => { if (!gone) { setGraph(value); setFailed(false); } })
         .catch(() => { if (!gone) setFailed(true); });
     }, graph ? 700 : 0);
     return () => { gone = true; clearTimeout(timer); };
-  }, [engineId, messageCount]);
-  useEffect(() => { fitted.current = false; setSelected(null); }, [engineId]);
+  }, [engineId, messageCount, retry]);
+  useEffect(() => { fitted.current = false; setSelected(null); setGraph(null); setFailed(false); }, [engineId]);
   useEffect(() => {
     if (!full) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
@@ -177,10 +180,22 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
   };
   const up = () => { if (drag.current && !drag.current.moved) setSelected(null); drag.current = null; };
 
-  if (!engineId || !graph || graph.nodes.length < 2) {
-    return <div className="map-empty">
+  const ideaCount = graph ? graph.nodes.filter(n => n.kind === "idea").length : 0;
+  if (!engineId || !graph || ideaCount < 1) {
+    // Say which state this is: never drawn because the table has no record, still loading, failed, or waiting
+    // for the first friend line (the one condition a map needs).
+    const state = !engineId ? "none" : failed ? "failed" : !graph ? "loading" : "waiting";
+    return <div className="map-empty" data-state={state} role="status">
       <span className="map-empty-icon"><Network size={26} /></span>
-      <p>{failed ? "지도를 불러오지 못했어요." : "대화가 쌓이면 아이디어가 가지를 뻗는 모양이 여기 그려져요."}</p>
+      <strong className="map-empty-title">{{ none: "아직 지도가 없어요", failed: "지도를 불러오지 못했어요", loading: "지도를 그리는 중이에요", waiting: "첫 아이디어를 기다리고 있어요" }[state]}</strong>
+      <p>{{
+        none: "대화를 시작하면 아이디어가 가지를 뻗는 모양이 여기 그려져요.",
+        failed: "연결이 잠깐 끊겼을 수 있어요. 대화 기록은 그대로 있으니 다시 불러와 보세요.",
+        loading: `지금까지의 발언 ${messageCount}개를 아이디어별로 묶고 있어요.`,
+        waiting: "친구가 아이디어를 하나라도 말하면 바로 가지가 뻗어요. 지도는 대화가 끝난 뒤에도 남아요.",
+      }[state]}</p>
+      {state === "loading" && <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>}
+      {state === "failed" && <button type="button" className="map-retry" onClick={() => { setFailed(false); setGraph(null); setRetry(n => n + 1); }}>다시 불러오기</button>}
     </div>;
   }
   const focus = selected ? byId.get(selected) : undefined;

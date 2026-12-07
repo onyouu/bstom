@@ -1,5 +1,5 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {KeyRound,LogOut,RefreshCw,Smartphone,Globe,Wallet} from 'lucide-react';
+import {KeyRound,LogOut,RefreshCw,Smartphone,Globe,Wallet,MessageSquareHeart} from 'lucide-react';
 import {request,EngineError} from '../data/engine';
 import {Button,Card} from '../components/ui';
 import {PageHeading} from './Pages';
@@ -98,6 +98,7 @@ export function DevPage(){
         <Card><strong>{view.stats.week}</strong><span>최근 7일</span></Card>
       </div>}
       <UsagePanel usage={usage} now={now} onRefresh={()=>setUsageTick(n=>n+1)}/>
+      <FeedbackPanel now={now} tick={tick}/>
       <div className="dev-grid">
         <div className="dev-col">
           <Card className="dev-card">
@@ -223,5 +224,33 @@ function DevLogin({onDone}:{onDone:()=>void}){
         </form>
       </Card>
     </div>
+  );
+}
+
+type Note={at:number;visitor:string;name?:string;kind?:string;text:string};
+const KIND:Record<string,string>={good:'좋았어요',idea:'이랬으면 해요',bug:'이상해요'};
+
+/** Notes visitors sent from the 의견 보내기 page, newest first. */
+function FeedbackPanel({now,tick}:{now:number;tick:number}){
+  const [items,setItems]=useState<Note[]|null>(null);
+  useEffect(()=>{
+    let gone=false;
+    request<{items:Note[]}>('/api/dev/feedback').then(data=>{if(!gone)setItems(data.items);}).catch(()=>{});
+    return()=>{gone=true;};
+  },[tick]);
+  if(!items)return null;
+  return (
+    <Card className="dev-card dev-feedback">
+      <h2><MessageSquareHeart size={16}/> 받은 의견 <small>{items.length}개</small></h2>
+      {items.length?<ol className="dev-lines">
+        {items.slice(0,100).map((n,i)=>(
+          <li key={`${n.at}-${i}`}>
+            <b>{KIND[n.kind||'']||'의견'} · {n.name||(n.visitor==='local'?'이 PC':`방문자 ${n.visitor.slice(0,4)}`)}</b>
+            <span>{n.text}</span>
+            <time>{ago(now,n.at)}</time>
+          </li>
+        ))}
+      </ol>:<p className="dev-empty">아직 받은 의견이 없어요.</p>}
+    </Card>
   );
 }

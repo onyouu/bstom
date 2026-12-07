@@ -271,6 +271,8 @@ _PROPOSE = re.compile(r"(자[.!?]?$|자\.|어때|게\s*하|해\s*보|두자|하�
 _CHECK = re.compile(r"확인|테스트|시험|실험|검증|물어보|재\s*보|세어|측정|체크|투표|대조|비교해")
 _CHANGE = re.compile(r"대신|말고|빼고|추가|더해|더하|바꿔|바꾸|줄이|줄여|늘리|늘려|나눠|나누|쪼개|섞|합치|합쳐|붙이|붙여|"
                      r"조건|라면|경우|때만|확인|검증|테스트|재보|세어")
+# Words that tie an idea to the conditions it must work under (who, when, cost, order, safety), or a check.
+_GROUND = re.compile(_CHECK.pattern + r"|조건|비용|예산|돈이|시간이|순서|담당|누가|어디서|언제|안전|위험|현실|실제로|준비물|관리|유지|규칙")
 _TEXT_DELIVERABLES = {"편지 전문": "편지", "작품 전문": "작품", "사용자에게 보여줄 문장": "안내 문장"}
 # A drafted line: a quoted sentence of 12+ characters, or text after a colon ("첫 줄: ...").
 _BODY = re.compile(r"[\"“‘'「]([^\"”’'」]{12,})[\"”’'」]|[:：]\s*(\S.{14,})")
@@ -438,6 +440,69 @@ class Ledger:
                     return None
         return _TEXT_DELIVERABLES[wanted[0]]
 
+    def thread_root(self, line):
+        """The first friend line of the run this line keeps answering (links through friend lines only)."""
+        by_turn = {l["turn"]: l for l in self.lines}
+        for _ in range(len(self.lines)):
+            target = by_turn.get(line.get("links_to"))
+            if not target or target["speaker"] == "user":
+                break
+            line = target
+        return line["turn"]
+
+    def narrow(self, window=6, need=4):
+        """The last `window` lines are all friends', answer one another in one thread, and keep using one word
+        the topic and the user never brought in: the table is circling a single point (swapping means for it).
+
+        Returns that word, so the friends know what to step back from. Calibrated on 74 saved tables: it
+        trips on ~9% of six-line windows (crispy edges of one pancake, the "timing" of one bowl of soup).
+        """
+        last = self.lines[-window:]
+        if len(last) < window or any(l["speaker"] == "user" for l in last):
+            return None
+        if sum(bool(l["links_to"]) for l in last) < window - 1 or len({self.thread_root(l) for l in last}) != 1:
+            return None
+        known = _stems(self.topic).union(*(_stems(u["text"]) for u in self.users))
+        counts = {}
+        for line in last:
+            for stem in _stems(line["text"]) - known:
+                counts[stem] = counts.get(stem, 0) + 1
+        stem, hits = max(counts.items(), key=lambda kv: kv[1], default=("", 0))
+        if hits < need:
+            return None
+        words = re.findall(r"[가-힣A-Za-z0-9]{2,}", nfc(" ".join(l["text"] for l in last)))
+        shown = [w for w in words if w.startswith(stem)]
+        return max(dict.fromkeys(shown), key=lambda w: (shown.count(w), -len(w))) if shown else stem
+
+    def open_objection(self, within=2):
+        """A friend's objection among the last `within` lines that nobody has answered with a fix yet."""
+        for line in reversed(self.lines[-within:]):
+            if line["speaker"] == "user":
+                return None
+            if line["relation"] == "object" and line.get("links_to"):
+                target = next(l for l in self.lines if l["turn"] == line["links_to"])
+                return {"name": line["name"], "objection": line["text"][:80], "idea": target["text"][:60]}
+        return None
+
+    def untested(self, window=8, after=10):
+        """Past the opening, the last `window` friend lines named no real-world condition or check."""
+        friends = [l for l in self.lines if l["speaker"] != "user"]
+        if len(self.lines) < after or len(friends) < window:
+            return False
+        return not any(_GROUND.search(l["text"]) for l in friends[-window:])
+
+    def unresolved_objections(self, limit=3):
+        """Objections no later line answered with a fix: the points still in dispute when the table ended."""
+        out = []
+        for line in self.lines:
+            if line["relation"] != "object" or not line.get("links_to"):
+                continue
+            answered = any(l["turn"] > line["turn"] and l["relation"] == "revise"
+                           and l.get("links_to") in (line["turn"], line["links_to"]) for l in self.lines)
+            if not answered:
+                out.append(f"T{line['turn']} {line['name']}: {line['text'][:100]}")
+        return out[-limit:]
+
     def open_questions(self, limit=3):
         lines = [l for l in self.lines[-15:] if l["speaker"] != "user" and l["text"].rstrip().endswith("?")
                  and not l["linked_by"]]
@@ -486,6 +551,7 @@ RESULT_SYSTEM = """사용자의 최신 요청, 원래 제약, 지금까지의 �
  "status": "complete|partial|open",
  "basis": [{"turns": [2, 3], "note": "어떤 발언이 어떻게 반영됐는지 한 줄"}],
  "open": ["아직 갈리는 점이나 남은 질문"],
+ "next_steps": ["사용자가 이 결과로 바로 해볼 다음 행동 1~3개. 대화에 나온 안과 검증 방법에서만 고른다"],
  "to_verify": ["확인이 필요한 사실과 확인 경로"]}"""
 
 
@@ -527,7 +593,7 @@ def parse_result(raw):
     except ValueError:
         data = {"deliverable": raw, "checked_text": "", "status": "partial", "basis": [], "open": [], "to_verify": []}
     data["deliverable"] = str(data.get("deliverable", "")).strip()
-    for key in ("basis", "open", "to_verify"):
+    for key in ("basis", "open", "next_steps", "to_verify"):
         data[key] = data.get(key) if isinstance(data.get(key), list) else []
     if data.get("status") not in ("complete", "partial", "open"):
         data["status"] = "partial"
@@ -567,6 +633,8 @@ def render(data, checks):
         parts.append("**근거**\n" + "\n".join(lines))
     if data["open"]:
         parts.append("**아직 갈리는 점**\n" + "\n".join(f"- {o}" for o in data["open"][:5]))
+    if data.get("next_steps"):
+        parts.append("**다음 행동**\n" + "\n".join(f"- {o}" for o in data["next_steps"][:3]))
     if data["to_verify"]:
         parts.append("**확인 필요**\n" + "\n".join(f"- {o}" for o in data["to_verify"][:5]))
     shown = [c for c in checks if c["outcome"] != "pass" or c["constraint"] != "근거 없는 구체 수치"]
@@ -581,7 +649,7 @@ def finish_outcome(ledger, raw, end_reason="", source="model"):
     checks = condition_checks(ledger, data["deliverable"], data.get("checked_text", ""))
     return {"source": source, "status": data["status"], "upto_turn": ledger.lines[-1]["turn"] if ledger.lines else 0,
             "end_reason": end_reason, "deliverable": data["deliverable"], "checks": checks,
-            "basis": data["basis"], "open": data["open"], "to_verify": data["to_verify"],
+            "basis": data["basis"], "open": data["open"], "next_steps": data["next_steps"][:3], "to_verify": data["to_verify"],
             "text": render(data, checks)}
 
 
@@ -602,6 +670,11 @@ def fallback_outcome(ledger, end_reason="", note=""):
         lines.append("입력에 없던 가정(확인 필요): " + ", ".join(f"{u['value']}({u['turn']})" for u in unverified))
     if note:
         lines.append(note)
+    disputed = ledger.unresolved_objections()
+    if disputed:
+        lines.append("아직 풀리지 않은 반론:")
+        lines += [f"- {d}" for d in disputed]
     return {"source": "ledger", "status": "open", "upto_turn": ledger.lines[-1]["turn"] if ledger.lines else 0,
-            "end_reason": end_reason, "deliverable": "", "checks": [], "basis": [], "open": ledger.open_questions(),
-            "to_verify": [], "text": "\n".join(lines)}
+            "end_reason": end_reason, "deliverable": "", "checks": [], "basis": [],
+            "highlights": [{"turn": i["turn"], "name": i["name"], "text": i["text"]} for i in ideas],
+            "open": disputed + ledger.open_questions(), "next_steps": [], "to_verify": [], "text": "\n".join(lines)}

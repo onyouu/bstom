@@ -59,6 +59,14 @@ import {applyEngineEvent,fromSnapshot,importHistory,request,sendUserMessage,erro
 import {StartProgress,preloadSceneArt} from './components/Progress';
 import {DevPage,isDeveloper} from './pages/DevPage';
 import {NoticeDialog,noticeAgreed,rememberNotice} from './components/Notice';
+import {WrapUp} from './components/WrapUp';
+import {FeedbackPage} from './pages/FeedbackPage';
+import {NextTopics} from './components/NextTopics';
+import {EndFeedback} from './components/EndFeedback';
+/** "이건 어때요?" is switched off for now (kept for later); with it off, no suggestion call is ever made. */
+const NEXT_TOPICS=false;
+/** The end-of-table wrap-up is still being tried out: it shows only when the app runs on this PC, not on the server. */
+const LOCAL_PREVIEW=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
 const routes = [
   "brainstorm",
   "topic",
@@ -68,6 +76,7 @@ const routes = [
   "history",
   "profile",
   "dev",
+  "feedback",
 ];
 const getRoute = () =>
   routes.includes(location.hash.slice(1))
@@ -256,8 +265,9 @@ function App() {
     });
     setPreviewPaused(false);return s;
   }
-  async function start(){
-    const title=topic.trim();
+  /** `next` starts a table on a suggested topic ("이건 어때요?") instead of what is in the topic box. */
+  async function start(next?:string){
+    const title=(next??topic).trim();
     if(pending.current||!title)return;
     pending.current=true;setBusy(true);
     // Show the table at once with the user's line, like a chat app; the server catches up behind it.
@@ -271,10 +281,11 @@ function App() {
       await sendUserMessage(table.engine!.id,title,
         snapshot=>onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot}),
         ()=>notify('대화 기록에 다시 연결하고 있어요.'));
-      setTopic('');
+      if(next===undefined)setTopic('');
     }catch(error){
       // Nothing reached the server (or it refused): back to the topic box with the text kept.
       setStore(old=>{const s=old.sessions.find(x=>x.id===localId);return s?.engine&&!s.engine.waitingForStart?old:dropSessions(old,[localId]);});
+      if(next!==undefined)setTopic(next);
       location.hash='topic';notify(errorText(error));
     }
     finally{pending.current=false;setBusy(false);}
@@ -469,6 +480,14 @@ function App() {
                 performanceKey={stage.activeMessage?.id}
                 onRead={(id)=>{setTab('Flow');if(id)setJump({id,nonce:Date.now()});document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
               />
+              {closed&&LOCAL_PREVIEW&&<WrapUp session={session} ideas={sessionIdeas} notify={notify} motionOff={motionOff}
+                onOutcome={outcome=>updateSession(s=>({...s,outcome,outcomePending:false}))}
+                onNote={notes=>updateSession(s=>({...s,notes}))}
+                onMap={()=>{setTab('Map');document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
+                onJump={id=>{setTab('Flow');setJump({id,nonce:Date.now()});}} />}
+              {closed&&<EndFeedback session={session} />}
+              {closed&&NEXT_TOPICS&&<NextTopics session={session} busy={busy} onStart={title=>void start(title)}
+                onMap={()=>{setTab('Map');document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}} />}
               <MessageComposer onSend={send} disabled={busy||!!session.launching}
                 onTyping={session.engine?.status==='running'&&!session.engine.waitingForStart&&connection==='connected'?sendTyping:undefined}
                 placeholder={closed?'메시지를 보내면 같은 주제로 새 테이블을 열어요':undefined} />
@@ -519,8 +538,10 @@ function App() {
                   sessions={store.sessions}
                   me={store.name}
                   actions={ideaActions(session.id)}
+                  onSession={id=>{setTab('Flow');void chooseSession(id);}}
                 />
               )}
+              {route === "feedback" && <FeedbackPage notify={notify} />}
               {route === "history" && (
                 <HistoryPage store={store} onSession={chooseSession} onRename={id=>openManage("renameSession",id)} onMove={id=>openManage("moveSession",id)} onDelete={id=>openManage("deleteSession",id)} />
               )}

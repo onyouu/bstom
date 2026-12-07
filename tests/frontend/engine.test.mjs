@@ -303,3 +303,17 @@ test('the flow has no catch-up cards, likes or ask picker; the start screen has 
   const start=renderToStaticMarkup(React.createElement(TopicPage,{topic:'',setTopic:()=>{},onNext:()=>{},selected:['mint'],onSelected:()=>{}}));
   assert.ok(!start.includes('대화 길이'));
 });
+
+test('the wrap-up shows proposals, disputed points, next steps and kept ideas when a table ends',()=>{
+  const {WrapUp}=load('src/prototype/components/WrapUp.tsx');
+  const messages=[{id:'u',speaker:'user',text:'잔반 줄이기'},{id:'m1',speaker:'mint',text:'식판 눈금'},{id:'m2',speaker:'purple',text:'세척하면 떨어져'}];
+  const outcome={source:'model',status:'partial',upto_turn:3,text:'- 식판 칸에 눈금 새기기',deliverable:'## 제안\n- 식판 칸에 **눈금** 새기기',
+    open:['T3 보라: 세척 과정에서 떨어질 수 있음'],next_steps:['한 반에서 일주일 시험하기'],to_verify:['세척기 온도']};
+  const session={id:'s',topic:'잔반',agents:['mint','purple','pink'],messages,notes:'',outcome,engine:{id:'e',status:'ended'}};
+  const ideas=[{id:'i1',text:'반별 잔반 무게 공개',picked:true,sessionId:'s',tags:[],title:''}];
+  const html=renderToStaticMarkup(React.createElement(WrapUp,{session,ideas,onOutcome:()=>{},onNote:()=>{},onMap:()=>{},onJump:()=>{},notify:()=>{},motionOff:true}));
+  for(const part of ['오늘 테이블 정리','핵심 제안','<strong>눈금</strong>','아직 갈리는 점','보라: 세척 과정','다음 행동','한 반에서 일주일','확인: 세척기 온도','반별 잔반 무게 공개','다시 정리'])assert.ok(html.includes(part),part);
+  assert.ok(!html.includes('<script'));
+  // A table where no friend spoke has nothing to sum up.
+  assert.equal(renderToStaticMarkup(React.createElement(WrapUp,{session:{...session,messages:messages.slice(0,1)},ideas:[],onOutcome:()=>{},onNote:()=>{},onMap:()=>{},onJump:()=>{},notify:()=>{},motionOff:true})),'');
+});

@@ -115,14 +115,38 @@ def repetition_notes(recent):
     return notes
 
 
-def turn_shape(recent, recent_shapes, recent_moves, message_count, rng=random, drift="wild", since_user=0):
+def steer(signals, recent_moves):
+    """A move the table's shape calls for, read from the ledger (no model call), or None.
+
+    An objection nobody has answered comes first: the idea gets fixed under real conditions instead of being
+    dropped. Then a table circling one point widens its view. Then, now and then, a promising idea is checked
+    against the conditions it would have to work under."""
+    signals = signals or {}
+    if signals.get("objection") and recent_moves[-1:] != ["refine"]:
+        o = signals["objection"]
+        return "refine", (f"{o['name']}가 ‘{o['idea']}’에 ‘{o['objection']}’라고 짚었어. 그 안을 버리거나 다른 안으로 갈아타지 말고, "
+                          "이 반론을 풀 방법을 붙여 안을 고쳐. 실제로 하려면 확인해야 할 조건(누가·언제·어디서·순서·비용·안전 등) 하나도 짚어.")
+    if signals.get("narrow") and "widen" not in recent_moves[-5:]:
+        return "widen", (f"최근 몇 마디가 ‘{signals['narrow']}’ 언저리에서 방법만 바꿔 가며 맴돌았어. 지금 안을 깎아내리지 말고 한 걸음 물러서서, "
+                         "아직 안 본 쪽 하나를 주제에 맞게 꺼내: 이 일이 생기는 다른 원인, 다른 대상·시간·장소, 결과를 어떻게 재고 확인할지 같은 것. "
+                         "'다른 원인도 볼까?'처럼 자연스럽게 시야를 넓혀.")
+    if signals.get("untested") and "refine" not in recent_moves[-6:]:
+        return "refine", ("지금까지 나온 안 중 가장 해볼 만한 하나를 골라, 실제로 적용하려면 확인해야 할 조건(사람·순서·시간·비용·안전 등) 하나를 짚고 "
+                          "그에 맞게 안을 다듬어. 새 후보를 하나 더 대는 건 이번엔 하지 마.")
+    return None
+
+
+def turn_shape(recent, recent_shapes, recent_moves, message_count, rng=random, drift="wild", since_user=0, signals=None):
     shape = pick_shape(recent_shapes, rng)
     following = any(m.get("speaker") == "user" for m in recent) and 1 <= since_user <= FOLLOW_USER
-    move = "follow" if following else pick_move(recent_moves, message_count, rng, drift)
+    steered = None if following else steer(signals, recent_moves)
+    move = "follow" if following else steered[0] if steered else pick_move(recent_moves, message_count, rng, drift)
+    hint = FOLLOW_HINT if following else steered[1] if steered else MOVES[move]
     anchor_after = DRIFT.get(drift, DRIFT["balanced"])["anchor_after"]
-    anchor = ANCHOR.get(drift) if not following and anchor_after is not None and since_user >= anchor_after else None
+    # Widening already says where to look; pulling back to the user's question in the same turn would undo it.
+    anchor = ANCHOR.get(drift) if not following and move != "widen" and anchor_after is not None and since_user >= anchor_after else None
     return {"shape": shape, "move": move, "length": SHAPES[shape][0], "cap": SHAPES[shape][1],
-            "move_hint": FOLLOW_HINT if following else MOVES[move], "anchor": anchor, "avoid": repetition_notes(recent)}
+            "move_hint": hint, "anchor": anchor, "avoid": repetition_notes(recent)}
 
 
 def has_sentence_end(text, minimum=8):

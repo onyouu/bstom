@@ -2,7 +2,7 @@ import {useEffect,useRef} from 'react';
 import {Button} from './ui';
 
 /** Bump when the notice text changes, so everyone sees and agrees to the new wording once. */
-export const NOTICE_VERSION='2026-12-07';
+export const NOTICE_VERSION='2026-12-07b';  // b: friendlier wording, friends now remember earlier talks
 const KEY='bstom.notice';
 
 export function noticeAgreed(){
@@ -22,18 +22,18 @@ export function NoticeDialog({onAgree,onClose}:{onAgree?:()=>void;onClose?:()=>v
   return (
     <dialog ref={ref} className="modal notice-dialog" aria-labelledby="notice-title"
       onCancel={event=>{if(blocking)event.preventDefault();else onClose?.();}}>
-      <h2 id="notice-title">BSTOM을 쓰기 전에</h2>
-      <p className="modal-lead">BSTOM은 AI 친구 셋(민트·보라·핑크)과 수다 떨듯 아이디어를 나누는 브레인스토밍 공간이에요. 친구들은 맞장구만 치지 않고 저마다 자기 생각을 말해요.</p>
+      <h2 id="notice-title">반가워요! 시작하기 전에 잠깐만요</h2>
+      <p className="modal-lead">BSTOM은 AI 친구 셋(민트·보라·핑크)과 수다 떨듯 아이디어를 키워 가는 곳이에요. 친구들은 맞장구만 치지 않고 저마다 자기 생각을 꺼내요. 편하게 쓰실 수 있게 몇 가지만 알려 드릴게요.</p>
       <ul className="notice-list">
-        <li>대화 내용은 이 서버에 저장되고, AI 친구의 말을 만들기 위해 외부 AI 서비스(OpenRouter)로 보내져요.</li>
-        <li>운영자는 서비스를 살펴보려고 대화 내용, 접속 기기 종류, IP 주소를 볼 수 있어요. IP 주소는 저장하지 않아요.</li>
-        <li>로그인 대신 이 브라우저를 쿠키로 1년 동안 기억하고, 몇 번 방문했는지 세요. 쿠키를 지우면 새 방문자가 돼요.</li>
-        <li>목록에서 지운 대화도 서버 보관함에 남을 수 있어요.</li>
-        <li>이름·연락처·비밀번호 같은 개인정보는 적지 마세요.</li>
+        <li><strong>가입 없이 바로</strong>이 브라우저를 쿠키로 1년 동안 기억해서, 다시 와도 대화가 이어지고 친구들이 지난 이야기를 떠올려요. 방문 횟수도 함께 세요. 쿠키를 지우면 처음부터 새로 시작해요.</li>
+        <li><strong>대화는 이렇게 쓰여요</strong>나눈 대화는 BSTOM 서버에 저장되고, 친구들의 말을 만들 때 AI 서비스(OpenRouter)를 거쳐요.</li>
+        <li><strong>더 좋아지도록</strong>운영자가 서비스를 다듬기 위해 대화 내용과 접속 기기 종류, IP 주소를 볼 수 있어요. IP 주소는 따로 저장하지 않아요.</li>
+        <li><strong>지운 대화</strong>목록에서 지워도 서버 기록에는 남아 있을 수 있어요.</li>
+        <li><strong>한 가지 부탁</strong>이름·연락처·비밀번호 같은 개인정보는 적지 않는 게 안전해요.</li>
       </ul>
       {blocking
-        ?<><Button variant="primary" className="notice-agree" onClick={onAgree}>동의하고 시작하기</Button>
-          <p className="notice-foot">동의하지 않으면 이 창을 닫고 나가 주세요.</p></>
+        ?<><Button variant="primary" className="notice-agree" onClick={onAgree}>좋아요, 시작할게요</Button>
+          <p className="notice-foot">시작하면 위 내용에 동의하는 거예요. 원하지 않으면 그냥 창을 닫으면 돼요.</p></>
         :<Button variant="primary" className="notice-agree" onClick={onClose}>확인</Button>}
     </dialog>
   );

@@ -20,6 +20,7 @@ import {
   Quote,
   Star,
   UsersRound,
+  MessageSquareHeart,
   Network,
   Check,
   MoreHorizontal,
@@ -94,6 +95,9 @@ export function Header({
           </a>
         ))}
         <button type="button" className="nav-button" aria-label="친구 소개" title="친구 소개" onClick={onFriends}><UsersRound size={20}/></button>
+        <a aria-label="의견 보내기" title="의견 보내기" aria-current={route === "feedback" ? "page" : undefined} className={route === "feedback" ? "active" : ""} href="#feedback">
+          <MessageSquareHeart size={20}/>
+        </a>
       </nav>
       <div className="header-right">
         <Button className="mobile-new" variant="ghost" aria-label="새 브레인스토밍" title="새 브레인스토밍" onClick={onNewBrainstorm}><SquarePen size={21}/></Button>
