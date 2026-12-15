@@ -91,7 +91,7 @@ class Dialogue:
 @pytest.mark.asyncio
 async def test_user_supersedes_slow_judgment_and_has_no_reading_delay(tmp_path):
     provider = Dialogue()
-    session = Session("학교", provider, cfg(tmp_path, turn_pause_seconds=10, max_autonomous_turns=1))
+    session = Session("학교", provider, cfg(tmp_path, turn_pause_seconds=10, max_autonomous_turns=1, quiet=False))  # fixed cap
     await session.start()
     await until(lambda: provider.calls == 1)
     await session.user_message("내 말부터 들어 줘")

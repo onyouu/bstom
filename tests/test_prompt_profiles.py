@@ -28,7 +28,9 @@ def test_goal_survives_long_conversation_and_reaches_both_model_contexts(tmp_pat
     assert data['topic'] == session.topic and data['goal'] == session.goal
     first = prompts.speech_aliases(view)[session.messages[0].id]
     assert data['early'][0] == first
-    assert next(m for m in data['dialogue']['sources'] if m['id'] == first)['text'] == '첫 의도'
+    # The first intent is still there, said once: in task.request, which its source points to.
+    assert data['task']['request'] == '첫 의도'
+    assert next(m for m in data['dialogue']['sources'] if m['id'] == first)['text'] == '(task.request와 같음)'
     assert session.snapshot()['conversation_style'] == 'focused'
     assert session.snapshot()['goal'] == session.goal
 
@@ -124,5 +126,48 @@ async def test_new_table_defaults_to_focused_and_can_explicitly_preserve_free(tm
             assert focused['calls'] == free['calls'] == 0
             assert (await client.post('/api/sessions', json={'topic':'주제','conversation_style':'anything'})).status_code == 422
             assert (await client.get('/api/sessions/' + free['id'])).json()['conversation_style'] == 'free'
+        finally:
+            await asyncio.gather(*(s.end() for s in module.sessions.values()))
+
+
+def test_friends_are_told_they_cannot_open_a_link_the_user_sent(tmp_path):
+    session = make_session(tmp_path, 'focused')
+    session.messages.append(Message('user', '나', '내 사이트 홍보 방법 알려줘', finished=True))
+    decision = Decision(desire=.8, relevance=.8, novelty=.8, thought='의견', interest='관심')
+    last = lambda: prompts.speech_messages(session.agents[0], session.view(), decision)[-1]['content']
+    assert '링크' not in last()
+    session.messages.append(Message('user', '나', 'https://www.example.com', finished=True))
+    assert '열어 볼 수 없어' in last()
+    assert '링크·파일·사진을 열어 볼 수 없다' in prompts.conversation_style({'conversation_style': 'focused'})
+
+
+def test_english_table_names_friends_in_english_and_asks_for_english_output(tmp_path):
+    cfg = Settings(_env_file=None, data_dir=str(tmp_path))
+    english = Session('topic', None, cfg, conversation_style='focused', language='en')
+    korean = Session('주제', None, cfg, conversation_style='focused')
+    assert [a.name for a in english.agents] == ['Mint', 'Violet', 'Pink']
+    assert [a.name for a in korean.agents] == ['민트', '보라', '핑크']
+    assert english.snapshot()['language'] == 'en' and 'language' not in korean.view()
+    decision = Decision(desire=.8, relevance=.8, novelty=.8, thought='idea', interest='')
+    assert prompts.ENGLISH_RULE in prompts.speech_messages(english.agents[0], english.view(), decision)[0]['content']
+    assert prompts.ENGLISH_RULE not in prompts.speech_messages(korean.agents[0], korean.view(), decision)[0]['content']
+    messages = [{'role': 'system', 'content': 'write'}, {'role': 'user', 'content': '{}'}]
+    assert prompts.in_language(messages, 'ko') is messages
+    assert prompts.in_language(messages, 'en')[0]['content'].endswith(prompts.WRITE_ENGLISH)
+    with pytest.raises(ValueError):
+        Session('topic', None, cfg, language='fr')
+
+
+@pytest.mark.asyncio
+async def test_new_table_accepts_english(tmp_path, monkeypatch):
+    module = importlib.import_module('bstom.app')
+    monkeypatch.setattr(module, 'sessions', {})
+    monkeypatch.setattr(module, 'session_creation_lock', asyncio.Lock())
+    monkeypatch.setattr(module.settings, 'data_dir', str(tmp_path))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=module.app), base_url='http://testserver') as client:
+        made = (await client.post('/api/sessions', json={'topic': 'topic', 'language': 'en'})).json()
+        try:
+            assert made['language'] == 'en'
+            assert (await client.post('/api/sessions', json={'topic': 'x', 'language': 'fr'})).status_code == 422
         finally:
             await asyncio.gather(*(s.end() for s in module.sessions.values()))

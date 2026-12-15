@@ -28,7 +28,12 @@ import {
   Trash2,
   FolderInput,
   SquareTerminal,
+  ArrowDown,
+  Languages,
+  Gauge,
 } from "lucide-react";
+import { DevInsight, LineMetaRow, lineMetaOf } from "./DevInsight";
+import type { EngineEvent } from "../data/engine";
 import { FriendAvatar } from "./FriendAvatar";
 import { IdeaMap } from "./IdeaMap";
 import { startSteps } from "./Progress";
@@ -44,9 +49,10 @@ import {
   isFriend,
   isBlank,
   speakerName,
+  displayName,
 } from "../data/model";
 import { Button, Tabs } from "./ui";
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 function remembered(key:string,fallback:boolean){try{const v=localStorage.getItem(key);return v===null?fallback:v==="1";}catch{return fallback;}}
 export function useRemembered(key:string,fallback:boolean){
@@ -55,6 +61,9 @@ export function useRemembered(key:string,fallback:boolean){
   return [value,setValue] as const;
 }
 import { BrandMark } from './BrandMark';
+import { CreditChip } from './Credits';
+import type { Credits } from '../data/engine';
+import { tr, lang, setLang } from '../i18n';
 export function Header({
   route,
   onNewBrainstorm,
@@ -63,7 +72,9 @@ export function Header({
   onToggleSidebar,
   onFriends,
   developer = false,
+  credits,
 }: {
+  credits?: Credits;
   route: string;
   onNewBrainstorm: () => void;
   name: string;
@@ -72,37 +83,42 @@ export function Header({
   onToggleSidebar: () => void;
   onFriends: () => void;
 }) {
-  const label = sidebarOpen ? "사이드바 닫기" : "사이드바 열기";
+  const label = sidebarOpen ? tr('사이드바 닫기','Close sidebar') : tr('사이드바 열기','Open sidebar');
   return (
     <header className="header">
       <div className="brand-side">
         <Button className="sidebar-toggle" variant="ghost" aria-label={label} title={label} aria-expanded={sidebarOpen} aria-controls="app-sidebar" onClick={onToggleSidebar}>
           {sidebarOpen ? <PanelLeftClose size={20}/> : <PanelLeftOpen size={20}/>}
         </Button>
-        <a href="#topic" className="brand" aria-label="BSTOM 홈">
+        <a href="#topic" className="brand" aria-label={tr('BSTOM 홈','BSTOM home')}>
           <BrandMark />
         </a>
       </div>
-      <nav aria-label="주 메뉴">
+      <nav aria-label={tr('주 메뉴','Main menu')}>
         {[
-          {id:"brainstorm",label:"브레인스토밍",icon:MessageCircle},
-          {id:"ideas",label:"아이디어 보관함",icon:Lightbulb},
-          {id:"history",label:"기록",icon:BookOpen},
-          ...(developer ? [{id:"dev",label:"개발자 모드",icon:SquareTerminal}] : []),
+          {id:"brainstorm",label:tr('브레인스토밍','Brainstorm'),icon:MessageCircle},
+          {id:"ideas",label:tr('아이디어 보관함','Idea box'),icon:Lightbulb},
+          {id:"history",label:tr('기록','History'),icon:BookOpen},
+          ...(developer ? [{id:"dev",label:tr('개발자 모드','Developer mode'),icon:SquareTerminal}] : []),
         ].map(({id,label,icon:Icon}) => (
           <a key={id} aria-label={label} title={label} aria-current={route === id ? 'page' : undefined} className={route === id ? "active" : ""} href={`#${id}`}>
             <Icon size={20}/>
           </a>
         ))}
-        <button type="button" className="nav-button" aria-label="친구 소개" title="친구 소개" onClick={onFriends}><UsersRound size={20}/></button>
-        <a aria-label="의견 보내기" title="의견 보내기" aria-current={route === "feedback" ? "page" : undefined} className={route === "feedback" ? "active" : ""} href="#feedback">
+        <button type="button" className="nav-button" aria-label={tr('친구 소개','Meet the friends')} title={tr('친구 소개','Meet the friends')} onClick={onFriends}><UsersRound size={20}/></button>
+        <a aria-label={tr('의견 보내기','Send feedback')} title={tr('의견 보내기','Send feedback')} aria-current={route === "feedback" ? "page" : undefined} className={route === "feedback" ? "active" : ""} href="#feedback">
           <MessageSquareHeart size={20}/>
         </a>
+        <button type="button" className="lang-switch" onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')}
+          aria-label={lang === 'ko' ? 'Switch to English' : '한국어로 바꾸기'} title={lang === 'ko' ? 'English' : '한국어'}>
+          <Languages size={16} aria-hidden="true" />{lang === 'ko' ? 'EN' : '한'}
+        </button>
       </nav>
       <div className="header-right">
-        <Button className="mobile-new" variant="ghost" aria-label="새 브레인스토밍" title="새 브레인스토밍" onClick={onNewBrainstorm}><SquarePen size={21}/></Button>
-        <a className="avatar" href="#profile" aria-label="프로필">
-          <img src={asset("characters/user-front.png")} alt={name} />
+        <CreditChip credits={credits} />
+        <Button className="mobile-new" variant="ghost" aria-label={tr('새 브레인스토밍','New brainstorm')} title={tr('새 브레인스토밍','New brainstorm')} onClick={onNewBrainstorm}><SquarePen size={21}/></Button>
+        <a className="avatar" href="#profile" aria-label={tr('프로필','Profile')}>
+          <img src={asset("characters/user-front.png")} alt={displayName(name)} />
         </a>
       </div>
     </header>
@@ -160,16 +176,16 @@ export function RowMenu({ label, items, trigger, className = "", align = "right"
   );
 }
 /** Where a table lives: no project (the chat list) or one folder. Used in the start box and the table's title bar. */
-export function ProjectPicker({ projects, value, onChange, onNewProject, label = "프로젝트 선택" }: {
+export function ProjectPicker({ projects, value, onChange, onNewProject, label = tr('프로젝트 선택','Choose project') }: {
   projects: { id: string; name: string }[]; value: string; onChange: (id: string) => void; onNewProject?: () => void; label?: string;
 }) {
   const current = projects.find(p => p.id === value);
   return <RowMenu label={label} align="left" className={current ? "has-project" : ""}
-    trigger={<>{current ? <Folder size={14} /> : <MessageCircle size={14} />}<span>{current ? current.name : "프로젝트 없음"}</span><ChevronDown size={13} /></>}
+    trigger={<>{current ? <Folder size={14} /> : <MessageCircle size={14} />}<span>{current ? current.name : tr('프로젝트 없음','No project')}</span><ChevronDown size={13} /></>}
     items={[
-      { label: "프로젝트 없음", icon: <MessageCircle size={15} />, checked: !current, onSelect: () => onChange("") },
+      { label: tr('프로젝트 없음','No project'), icon: <MessageCircle size={15} />, checked: !current, onSelect: () => onChange("") },
       ...projects.map((p, i) => ({ label: p.name, icon: <Folder size={15} className={`color-${i % 3}`} />, checked: p.id === value, onSelect: () => onChange(p.id) })),
-      ...(onNewProject ? [{ label: "새 프로젝트 만들기", icon: <FolderPlus size={15} />, divider: true, onSelect: onNewProject }] : []),
+      ...(onNewProject ? [{ label: tr('새 프로젝트 만들기','New project'), icon: <FolderPlus size={15} />, divider: true, onSelect: onNewProject }] : []),
     ]} />;
 }
 const DRAG_TYPE = "application/x-bstom-session";
@@ -241,7 +257,7 @@ export function Sidebar({
   const chats = listed.filter(s => !filed(s));
   const more = (key: string, total: number, limit: number) => total > limit &&
     <button type="button" className="tree-more" onClick={() => setExpanded(list => list.includes(key) ? list.filter(x => x !== key) : [...list, key])}>
-      {expanded.includes(key) ? "접기" : `${total - limit}개 더 보기`}
+      {expanded.includes(key) ? tr('접기','Show less') : tr(`${total - limit}개 더 보기`,`Show ${total - limit} more`)}
     </button>;
   const row = (s: Session) => (
     <div key={s.id} className={`tree-row session-row ${store.active === s.id ? "current" : ""} ${dragging === s.id ? "is-dragging" : ""}`}
@@ -251,50 +267,50 @@ export function Sidebar({
       <button type="button" className="tree-main" aria-current={store.active === s.id ? "page" : undefined} onClick={() => onSession(s.id)}>
         <span title={s.topic}>{s.topic}</span>
       </button>
-      {(onRenameSession || onDeleteSession) && <RowMenu label={`${s.topic} 대화 메뉴`} items={[
-        ...(onRenameSession ? [{ label: "이름 바꾸기", icon: <PencilLine size={15} />, onSelect: () => onRenameSession(s.id) }] : []),
+      {(onRenameSession || onDeleteSession) && <RowMenu label={tr(`${s.topic} 대화 메뉴`,`Menu for ${s.topic}`)} items={[
+        ...(onRenameSession ? [{ label: tr('이름 바꾸기','Rename'), icon: <PencilLine size={15} />, onSelect: () => onRenameSession(s.id) }] : []),
         ...(onMoveSession && store.projects.length > 0
-          ? [{ label: filed(s) ? "프로젝트 옮기기·빼기" : "프로젝트에 넣기", icon: <FolderInput size={15} />, onSelect: () => onMoveSession(s.id) }] : []),
-        ...(onDeleteSession ? [{ label: "대화 삭제", icon: <Trash2 size={15} />, danger: true, onSelect: () => onDeleteSession(s.id) }] : []),
+          ? [{ label: filed(s) ? tr('프로젝트 옮기기·빼기','Move or remove from project') : tr('프로젝트에 넣기','Add to project'), icon: <FolderInput size={15} />, onSelect: () => onMoveSession(s.id) }] : []),
+        ...(onDeleteSession ? [{ label: tr('대화 삭제','Delete chat'), icon: <Trash2 size={15} />, danger: true, onSelect: () => onDeleteSession(s.id) }] : []),
       ]} />}
     </div>
   );
   return (
     <>
-      <aside id="app-sidebar" className="sidebar" aria-label="프로젝트와 기록">
+      <aside id="app-sidebar" className="sidebar" aria-label={tr('프로젝트와 기록','Projects and history')}>
         <div className="mobile-project-picker">
-          <select value={store.project} onChange={event=>onProject(event.target.value)} aria-label="새 브레인스토밍을 넣을 곳">
-            <option value="">프로젝트 없이</option>
+          <select value={store.project} onChange={event=>onProject(event.target.value)} aria-label={tr('새 브레인스토밍을 넣을 곳','Where new brainstorms go')}>
+            <option value="">{tr('프로젝트 없이','No project')}</option>
             {store.projects.map(project=><option key={project.id} value={project.id}>{project.name}</option>)}
           </select>
-          <Button variant="ghost" aria-label="새 프로젝트" title="새 프로젝트" onClick={onNewProject}><FolderPlus size={19}/></Button>
+          <Button variant="ghost" aria-label={tr('새 프로젝트','New project')} title={tr('새 프로젝트','New project')} onClick={onNewProject}><FolderPlus size={19}/></Button>
         </div>
         <button
           className="button primary new-session"
           type="button"
           onClick={onNewBrainstorm}
         >
-          <Plus size={18} />새 브레인스토밍
+          <Plus size={18} />{tr('새 브레인스토밍','New brainstorm')}
         </button>
         <div className="sidebar-label row between">
           <h2>
             <button type="button" className="section-toggle" aria-expanded={projectsOpen} aria-controls="project-list" onClick={() => setProjectsOpen(open => !open)}>
-              프로젝트
+              {tr('프로젝트','Projects')}
               <ChevronDown size={15} className={projectsOpen ? "" : "is-collapsed"} />
             </button>
           </h2>
           <Button
             variant="ghost"
-            aria-label="새 프로젝트"
-            title="새 프로젝트"
+            aria-label={tr('새 프로젝트','New project')}
+            title={tr('새 프로젝트','New project')}
             onClick={onNewProject}
           >
             <Plus size={17} />
           </Button>
         </div>
         <div id="project-list" className={`project-tree ${dragging ? "is-dragging-chat" : ""}`} hidden={!projectsOpen}>
-          {!store.projects.length && <button type="button" className="tree-more tree-hint" onClick={onNewProject}><FolderPlus size={15} />프로젝트 만들기</button>}
-          {dragging && store.projects.length > 0 && <p className="drag-hint">넣을 프로젝트 위에 놓으세요</p>}
+          {!store.projects.length && <button type="button" className="tree-more tree-hint" onClick={onNewProject}><FolderPlus size={15} />{tr('프로젝트 만들기','Create project')}</button>}
+          {dragging && store.projects.length > 0 && <p className="drag-hint">{tr('넣을 프로젝트 위에 놓으세요','Drop it on a project')}</p>}
           {store.projects.map((p, i) => {
             const open = openFolders.includes(p.id);
             const inside = listed.filter(s => s.project === p.id);
@@ -308,16 +324,16 @@ export function Sidebar({
                     <span title={p.name}>{p.name}</span>
                     {inside.length > 0 && <small className="tree-count">{inside.length}</small>}
                   </button>
-                  {(onRenameProject || onDeleteProject) && <RowMenu label={`${p.name} 프로젝트 메뉴`} items={[
-                    ...(onNewInProject ? [{ label: "이 프로젝트에서 새 브레인스토밍", icon: <Plus size={15} />, onSelect: () => onNewInProject(p.id) }] : []),
-                    ...(onRenameProject ? [{ label: "이름 바꾸기", icon: <PencilLine size={15} />, onSelect: () => onRenameProject(p.id) }] : []),
-                    ...(onDeleteProject ? [{ label: "프로젝트 삭제", icon: <Trash2 size={15} />, danger: true, onSelect: () => onDeleteProject(p.id) }] : []),
+                  {(onRenameProject || onDeleteProject) && <RowMenu label={tr(`${p.name} 프로젝트 메뉴`,`Menu for ${p.name}`)} items={[
+                    ...(onNewInProject ? [{ label: tr('이 프로젝트에서 새 브레인스토밍','New brainstorm in this project'), icon: <Plus size={15} />, onSelect: () => onNewInProject(p.id) }] : []),
+                    ...(onRenameProject ? [{ label: tr('이름 바꾸기','Rename'), icon: <PencilLine size={15} />, onSelect: () => onRenameProject(p.id) }] : []),
+                    ...(onDeleteProject ? [{ label: tr('프로젝트 삭제','Delete project'), icon: <Trash2 size={15} />, danger: true, onSelect: () => onDeleteProject(p.id) }] : []),
                   ]} />}
                 </div>
                 {open && <div id={`folder-${p.id}`} className="tree-children">
                   {shown.map(row)}
                   {more(p.id, inside.length, FOLDER_PREVIEW)}
-                  {!inside.length && <p className="tree-empty">아직 대화가 없어요</p>}
+                  {!inside.length && <p className="tree-empty">{tr('아직 대화가 없어요','No chats yet')}</p>}
                 </div>}
               </div>
             );
@@ -326,7 +342,7 @@ export function Sidebar({
         <div className={`sidebar-label row between chat-drop ${dropTarget === "" ? "is-drop" : ""}`} {...dropZone("")}>
           <h2>
             <button type="button" className="section-toggle" aria-expanded={chatsOpen} aria-controls="chat-list" onClick={() => setChatsOpen(open => !open)}>
-              채팅
+              {tr('채팅','Chats')}
               <ChevronDown size={15} className={chatsOpen ? "" : "is-collapsed"} />
             </button>
           </h2>
@@ -334,10 +350,10 @@ export function Sidebar({
         <div id="chat-list" className={`project-tree chat-list ${dropTarget === "" ? "is-drop" : ""}`} hidden={!chatsOpen} {...dropZone("")}>
           {(expanded.includes("chats") ? chats : chats.slice(0, CHAT_PREVIEW)).map(row)}
           {more("chats", chats.length, CHAT_PREVIEW)}
-          {!chats.length && <p className="tree-empty">프로젝트 밖의 대화가 여기에 쌓여요</p>}
+          {!chats.length && <p className="tree-empty">{tr('프로젝트 밖의 대화가 여기에 쌓여요','Chats outside projects collect here')}</p>}
         </div>
         <a className="all-history tree-link" href="#history">
-          <BookOpen size={16} /><span>모든 기록</span>
+          <BookOpen size={16} /><span>{tr('모든 기록','All history')}</span>
         </a>
       </aside>
     </>
@@ -358,7 +374,10 @@ export function RightPanel({
   jump,
   onFriend,
   onJumpTo,
+  devEvents,
 }: {
+  /** Developer mode: the table's internal events (shown in the 개발 tab and under each line). */
+  devEvents?: EngineEvent[];
   tab: string;
   onTab: (v: string) => void;
   session: Session;
@@ -381,7 +400,7 @@ export function RightPanel({
     let tries = 0, timer: ReturnType<typeof setTimeout>;
     const look = () => {
       const el = document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(jump.id)}"]`);
-      if (!el) { if (++tries < 20) timer = setTimeout(look, 100); else notify("원래 메시지를 찾지 못했어요."); return; }
+      if (!el) { if (++tries < 20) timer = setTimeout(look, 100); else notify(tr('원래 메시지를 찾지 못했어요.','Could not find the original message.')); return; }
       el.scrollIntoView({ block: "center", behavior: "smooth" });
       el.classList.remove("is-flash"); void el.offsetWidth; el.classList.add("is-flash");
     };
@@ -393,16 +412,43 @@ export function RightPanel({
   const pickedCount = ideas.filter((i) => i.picked).length;
   const lines = session.messages.filter((m) => m.text.trim());
   const waiting = startSteps(session);
+  const meta = devEvents ? lineMetaOf(devEvents) : {};
+  // Follow the conversation like a chat app: while the reader is at the bottom, new and growing lines
+  // keep it in view. Someone who scrolled up to reread stays put and gets a button back down instead.
+  const content = useRef<HTMLElement>(null);
+  const atBottom = useRef(true);
+  const [unread, setUnread] = useState(false);
+  const last = lines[lines.length - 1];
+  const toBottom = () => {
+    const el = content.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    atBottom.current = true;
+    setUnread(false);
+  };
+  useEffect(() => { atBottom.current = true; setUnread(false); }, [session.id, tab]);
+  useLayoutEffect(() => {
+    if (tab !== "Flow") return;
+    // Your own line always brings you down to it.
+    if (atBottom.current || last?.speaker === "user") toBottom();
+    else if (last) setUnread(true);
+  }, [tab, session.id, lines.length, last?.id, last?.text.length, !!waiting]);
+  const onScroll = () => {
+    const el = content.current;
+    if (!el) return;
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    if (atBottom.current) setUnread(false);
+  };
   return (
-    <aside id="right-panel" className={`right-panel open ${tab === "Map" ? "is-wide" : ""}`} aria-label="대화와 아이디어">
+    <aside id="right-panel" className={`right-panel open ${tab === "Map" ? "is-wide" : ""}`} aria-label={tr('대화와 아이디어','Chat and ideas')}>
       <div className="right-inner">
         <div className="panel-heading">
           <Tabs
-            items={["Flow", "Map", "Ideas", "Notes"]}
+            items={devEvents ? ["Flow", "Map", "Ideas", "Notes", "Dev"] : ["Flow", "Map", "Ideas", "Notes"]}
             value={tab}
             onChange={onTab}
-            labels={{ Flow: "대화", Map: "지도", Ideas: `아이디어 ${ideas.length || ""}`.trim(), Notes: "메모" }}
+            labels={{ Flow: tr('대화','Chat'), Map: tr('지도','Map'), Ideas: `${tr('아이디어','Ideas')} ${ideas.length || ""}`.trim(), Notes: tr('메모','Notes'), Dev: tr('개발','Dev') }}
             icons={{
+              Dev: <Gauge size={19} />,
               Flow: <MessageCircle size={19} />,
               Map: <Network size={19} />,
               Ideas: <span className="tab-icon-count"><Lightbulb size={19} />{ideas.length > 0 && <b aria-hidden="true">{ideas.length}</b>}</span>,
@@ -410,14 +456,14 @@ export function RightPanel({
             }}
           />
         </div>
-        <section className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        <section className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`} ref={content} onScroll={tab === "Flow" ? onScroll : undefined}>
           {tab === "Flow" && <>
             {lines.map((m) => {
               const saved = savedIds.has(m.id) || savedTexts.has(m.text);
               return (
                 <article className={`flow-message ${m.speaker} ${m.id === activeMessageId ? "is-speaking" : ""}`} key={m.id} data-message-id={m.id}>
                   {m.speaker === "user" || !isFriend(m.speaker) ? <FriendAvatar id={m.speaker} className="flow-avatar" /> : (
-                    <button type="button" className="flow-avatar-button" onClick={() => onFriend?.(m.speaker as AgentId)} aria-label={`${speakerName(m.speaker, name)} 소개`} title="소개">
+                    <button type="button" className="flow-avatar-button" onClick={() => onFriend?.(m.speaker as AgentId)} aria-label={tr(`${speakerName(m.speaker, name)} 소개`,`About ${speakerName(m.speaker, name)}`)} title={tr('소개','About')}>
                       <FriendAvatar id={m.speaker} className="flow-avatar" />
                     </button>
                   )}
@@ -427,11 +473,12 @@ export function RightPanel({
                       <time>{m.time}</time>
                     </div>
                     <p>{m.text}</p>
+                    {devEvents && meta[m.id] && <LineMetaRow meta={meta[m.id]} />}
                     <div className="message-actions">
-                      <button className="save-message" aria-label={saved ? "아이디어에 담김" : "아이디어로 담기"} title={saved ? "담김" : "아이디어로 담기"} aria-pressed={saved} onClick={() => onSave(m)}>
+                      <button className="save-message" aria-label={saved ? tr('아이디어에 담김','Saved as idea') : tr('아이디어로 담기','Save as idea')} title={saved ? tr('담김','Saved') : tr('아이디어로 담기','Save as idea')} aria-pressed={saved} onClick={() => onSave(m)}>
                         <Lightbulb size={15} />
                       </button>
-                      <button className="save-message" aria-label="메모에 인용" title="메모에 인용" onClick={() => onQuote(m)}>
+                      <button className="save-message" aria-label={tr('메모에 인용','Quote in notes')} title={tr('메모에 인용','Quote in notes')} onClick={() => onQuote(m)}>
                         <Quote size={15} />
                       </button>
                     </div>
@@ -443,6 +490,9 @@ export function RightPanel({
               <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>
               {(waiting.find(s => !s.done) || waiting[waiting.length - 1]).label}
             </div>}
+            {unread && <button type="button" className="flow-latest" onClick={toBottom}>
+              <ArrowDown size={14} aria-hidden="true" />{tr('새 메시지','New messages')}
+            </button>}
           </>}
           {tab === "Map" && <IdeaMap engineId={session.engine?.id} messageCount={session.messages.length} me={name}
             activeId={activeMessageId} onJump={id => onJumpTo?.(id)} />}
@@ -455,10 +505,12 @@ export function RightPanel({
               ) : (
                 <div className="empty-small"><Lightbulb size={32} /></div>
               )}
-              <a className="text-link" href="#ideas" aria-label="아이디어 보관함" title="아이디어 보관함"><BookOpen size={19} /></a>
+              <a className="text-link" href="#ideas" aria-label={tr('아이디어 보관함','Idea box')} title={tr('아이디어 보관함','Idea box')}><BookOpen size={19} /></a>
             </>
           )}
           {tab === "Notes" && <NotesTab key={session.id} session={session} ideas={ideas} me={name} onNote={onNote} notify={notify} />}
+          {tab === "Dev" && devEvents && <DevInsight events={devEvents} name={name}
+            settings={{ status: session.engine?.status, mode: session.engine?.mode, drift: session.drift, concluded: session.engine?.concluded, seq: session.engine?.seq }} />}
         </section>
       </div>
     </aside>

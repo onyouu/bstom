@@ -1,10 +1,12 @@
 import type {AgentId, Drift, Message, Outcome, PastId, Session, Store} from './model';
+import { tr } from '../i18n';
 
 export const SERVER_AGENT: Record<AgentId,string> = {mint:'naru',purple:'sol',pink:'mio'};
 export const UI_AGENT: Record<string,AgentId> = Object.fromEntries(Object.entries(SERVER_AGENT).map(([ui,server])=>[server,ui as AgentId]));
 export type ServerMessage = {id:string;speaker:string;text:string;timestamp:number;finished?:boolean};
-export type Snapshot = {id:string;topic:string;status:string;mode:'mock'|'compatible';seq:number;agents:{id:string;state:string;typing?:boolean}[];messages:ServerMessage[];awaiting_user?:boolean;waiting_for_start?:boolean;drift?:Drift;outcome?:Outcome|null;outcome_pending?:boolean;end_reason?:string|null;goal?:string};
+export type Snapshot = {id:string;topic:string;status:string;mode:'mock'|'compatible';seq:number;agents:{id:string;state:string;typing?:boolean}[];messages:ServerMessage[];awaiting_user?:boolean;waiting_for_start?:boolean;drift?:Drift;outcome?:Outcome|null;outcome_pending?:boolean;end_reason?:string|null;goal?:string;concluded?:string|null};
 export type EngineEvent = {type:string;seq:number;session_id:string;agent_id?:string;data:any};
+export type Credits = {enabled:boolean;remaining?:number;monthly?:number;monthly_left?:number;bonus?:number;period?:string;resets_at?:number;per_line?:number};
 export type EngineConfig = {name:string;workspace_id:string;default_mode:'mock'|'compatible';live_available:boolean;provider_name:string};
 // Archived server tables may hold lines from friends who have since left; they keep their old ids.
 const PAST_SPEAKERS = new Set<string>(['lemon','sky','cocoa']);
@@ -20,7 +22,7 @@ export function fromSnapshot(snapshot:Snapshot, existing?:Session, project='defa
     messages:snapshot.messages.map(message).filter((m):m is Message=>!!m),notes:existing?.notes||'',step:snapshot.messages.length,
     outcome:snapshot.outcome??existing?.outcome??null,launching:undefined,outcomePending:!!snapshot.outcome_pending,goal:snapshot.goal||existing?.goal||'',
     engine:{id:snapshot.id,status:snapshot.status,mode:snapshot.mode,seq:snapshot.seq,awaitingUser:!!snapshot.awaiting_user,
-      waitingForStart:!!snapshot.waiting_for_start,agents:snapshot.agents.filter(a=>UI_AGENT[a.id]).map(a=>({id:UI_AGENT[a.id],state:a.state,typing:!!a.typing}))}};
+      waitingForStart:!!snapshot.waiting_for_start,concluded:snapshot.awaiting_user?snapshot.concluded||null:null,agents:snapshot.agents.filter(a=>UI_AGENT[a.id]).map(a=>({id:UI_AGENT[a.id],state:a.state,typing:!!a.typing}))}};
 }
 export function applyEngineEvent(session:Session,event:EngineEvent):Session {
   if(!session.engine||event.session_id!==session.engine.id)return session;
@@ -34,7 +36,8 @@ export function applyEngineEvent(session:Session,event:EngineEvent):Session {
   const states:Record<string,string>={session_started:'running',session_paused:'paused',session_resumed:'running',session_ended:'ended'};
   if(states[event.type])engine.status=states[event.type];
   if(event.type==='conversation_idle')engine.awaitingUser=true;
-  if(['user_spoke','conversation_continued','session_resumed'].includes(event.type))engine.awaitingUser=false;
+  if(['user_spoke','conversation_continued','session_resumed'].includes(event.type)){engine.awaitingUser=false;engine.concluded=null;}
+  if(event.type==='conversation_concluded')engine.concluded=data.cause||'confidence';
   if(event.type==='user_spoke')engine.waitingForStart=false;
   if(['paused','ended'].includes(engine.status))engine.agents.forEach(a=>{a.typing=false;a.state='IDLE';});
   // The opening line shown while the table was being opened gives way to the server's copy.
@@ -65,9 +68,9 @@ export class EngineError extends Error {
 }
 export const errorText=(error:unknown) => {
   const code=error instanceof EngineError?error.code:'';
-  return ({api_key_not_configured:'대화 연결 설정을 먼저 확인해 주세요.',session_ended:'이미 마친 대화예요. 새 테이블을 열어 주세요.',
-    session_not_found:'서버가 다시 시작돼 이 대화는 기록으로 보관돼요.',active_session_limit:'다른 테이블의 대화를 마친 뒤 다시 열어 주세요.',share_limit:'체험용으로 열 수 있는 테이블을 모두 썼어요. 고마워요!',feedback_limit:'오늘은 의견을 충분히 보내 주셨어요. 내일 또 들려주세요!',feedback_empty:'보낼 내용을 적어 주세요.',share_code_required:'입장 코드를 다시 입력해 주세요. 새로고침하면 입력 화면이 나와요.',
-    daily_quota_exhausted:'오늘의 모델 사용량을 모두 사용했어요. 대화는 보관돼요.',credit_required:'OpenRouter 크레딧을 확인해 주세요. 대화는 일시정지했어요.',authentication_failed:'OpenRouter 키를 확인해 주세요. 대화는 일시정지했어요.'} as Record<string,string>)[code]||'연결하지 못했어요. 입력한 내용은 그대로 두었으니 잠시 후 다시 보내 주세요.';
+  return ({api_key_not_configured:tr('대화 연결 설정을 먼저 확인해 주세요.','Please check the connection settings first.'),session_ended:tr('이미 마친 대화예요. 새 테이블을 열어 주세요.','This chat has ended. Please open a new table.'),
+    session_not_found:tr('서버가 다시 시작돼 이 대화는 기록으로 보관돼요.','The server restarted, so this chat was saved to your history.'),active_session_limit:tr('다른 테이블의 대화를 마친 뒤 다시 열어 주세요.','Please finish the chat at another table, then try again.'),share_limit:tr('체험용으로 열 수 있는 테이블을 모두 썼어요. 고마워요!','All the trial tables are used up. Thank you!'),feedback_limit:tr('오늘은 의견을 충분히 보내 주셨어요. 내일 또 들려주세요!','You have sent plenty of feedback today. Tell us more tomorrow!'),feedback_empty:tr('보낼 내용을 적어 주세요.','Please write something to send.'),share_code_required:tr('입장 코드를 다시 입력해 주세요. 새로고침하면 입력 화면이 나와요.','Please enter the access code again. Refresh to see the entry screen.'),
+    daily_quota_exhausted:tr('오늘의 모델 사용량을 모두 사용했어요. 대화는 보관돼요.','Today’s model usage is used up. Your chat is saved.'),credit_required:tr('OpenRouter 크레딧을 확인해 주세요. 대화는 일시정지했어요.','Please check your OpenRouter credit. The chat is paused.'),authentication_failed:tr('OpenRouter 키를 확인해 주세요. 대화는 일시정지했어요.','Please check your OpenRouter key. The chat is paused.'),call_budget:tr('이 테이블의 사용 한도에 닿아 친구들이 멈췄어요. 대화는 그대로 남아 있고, 새 테이블에서 이어 갈 수 있어요.','This table reached its usage limit, so the friends stopped. The chat is kept; you can go on in a new table.'),cost_budget:tr('이 테이블의 사용 한도에 닿아 친구들이 멈췄어요. 대화는 그대로 남아 있고, 새 테이블에서 이어 갈 수 있어요.','This table reached its usage limit, so the friends stopped. The chat is kept; you can go on in a new table.'),credits_exhausted:tr('크레딧을 다 썼어요. 쿠폰을 등록하거나 다음 달에 다시 채워지면 이어서 이야기할 수 있어요.','You are out of credits. Redeem a coupon, or wait for next month\'s refill, to keep talking.'),credits:tr('크레딧을 다 써서 친구들이 멈췄어요. 대화는 그대로 있어요. 프로필에서 쿠폰을 등록하면 이어가기로 다시 시작해요.','Out of credits, so the friends stopped. The chat is kept. Redeem a coupon in your profile, then press Continue.'),coupon_not_found:tr('없는 쿠폰 코드예요. 다시 확인해 주세요.','That coupon code does not exist. Please check it.'),coupon_expired:tr('기간이 지난 쿠폰이에요.','That coupon has expired.'),coupon_used_up:tr('모두 사용된 쿠폰이에요.','That coupon has been used up.'),coupon_already_used:tr('이미 등록한 쿠폰이에요.','You already redeemed this coupon.'),coupon_too_many_tries:tr('잘못된 코드를 여러 번 입력했어요. 잠시 후 다시 시도해 주세요.','Too many wrong codes. Please try again later.'),credits_not_used:tr('이 기기에서는 크레딧을 쓰지 않아요.','Credits are not used on this device.'),provider_unavailable:tr('모델 연결이 계속 실패해서 잠깐 멈췄어요. 잠시 후 이어가기를 눌러 주세요.','The model kept failing, so the chat paused. Press Continue in a moment.')} as Record<string,string>)[code]||tr('연결하지 못했어요. 입력한 내용은 그대로 두었으니 잠시 후 다시 보내 주세요.','Could not connect. Your text is still there, so please send it again in a moment.');
 };
 export async function request<T>(path:string,body?:unknown,method?:string):Promise<T>{
   const response=await fetch(path,{method:method||(body===undefined?'GET':'POST'),headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});

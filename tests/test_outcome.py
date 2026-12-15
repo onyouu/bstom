@@ -188,15 +188,46 @@ async def test_limit_end_keeps_ledger_then_assembles_once(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_user_stop_generates_nothing_more(tmp_path):
+async def test_user_stop_with_a_local_summary_generates_nothing_more(tmp_path):
     provider = Writer(ALLOCATION)
-    session = seeded(tmp_path, provider)
+    session = seeded(tmp_path, provider, end_summary="local")
     session.status = "running"
     before = len(session.messages)
     await session.end("user")
     await asyncio.sleep(0.05)
     assert provider.calls == [] and session.outcome_task is None and len(session.messages) == before
     assert session.outcome["source"] == "ledger" and "T2 보라" in session.outcome["text"]
+    assert session.outcome["insights"]                       # the shape of the talk, read without a model
+
+
+INSIGHTFUL = json.dumps({"deliverable": "이번 연결: 지도 4칸, 편지 2칸, 사진 4칸.", "status": "complete",
+                         "insights": ["결국 시한이 있는 것부터 보내는 게 핵심이었다", "  ", "사진은 나눠 보내도 가치가 남는다"]},
+                        ensure_ascii=False)
+
+
+@pytest.mark.asyncio
+async def test_user_stop_sums_up_with_insights_and_adds_no_dialogue(tmp_path):
+    provider = Writer(INSIGHTFUL)
+    session = seeded(tmp_path, provider)
+    session.status = "running"
+    before = len(session.messages)
+    await session.end("user")
+    await session.outcome_task
+    assert len(provider.calls) == 1 and len(session.messages) == before
+    assert session.outcome["insights"] == ["결국 시한이 있는 것부터 보내는 게 핵심이었다", "사진은 나눠 보내도 가치가 남는다"]
+    assert "**인사이트**" in session.outcome["text"]
+    await session.end("user")                                # ending again: nothing more
+    assert len(provider.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_ending_right_after_a_concluded_round_keeps_its_summary(tmp_path):
+    provider = Writer(INSIGHTFUL)
+    session = seeded(tmp_path, provider)
+    session.status = "running"
+    await session.assemble_result()                          # the concluded round's summary
+    await session.end("user")
+    assert len(provider.calls) == 1 and session.outcome["source"] == "model" and session.outcome_task is None
 
 
 @pytest.mark.asyncio
@@ -238,3 +269,16 @@ def test_result_route_is_not_shadowed_by_controls(tmp_path, monkeypatch):
         assert result.status_code == 200 and result.json()["source"] == "ledger"
         client.post(f"/api/sessions/{session_id}/end")
         assert client.get(f"/api/sessions/{session_id}").json()["outcome"]["end_reason"] == "user"
+
+
+def test_link_or_reaction_does_not_replace_the_users_request():
+    lines = [{"speaker": "user", "name": "나", "text": "나는 앱과 게임을 만들고있어. 어떻게 홍보하는게 좋을까?"},
+             {"speaker": "sol", "name": "보라", "text": "짧은 플레이 영상부터 올려 봐."},
+             {"speaker": "user", "name": "나", "text": "https://www.example.com"},
+             {"speaker": "user", "name": "나", "text": "ㅇㅈ?"}]
+    ledger = Ledger(lines)
+    assert ledger.request.startswith("나는 앱과 게임을")
+    # Saying what you are making is not asking for it to be made.
+    assert ledger.deliverables["items"] == []
+    assert Ledger(lines + [{"speaker": "user", "name": "나", "text": "사이트 분석해줄래?"}]).request == "사이트 분석해줄래?"
+    assert extract_deliverables("게임을 만들고 싶어")["items"] == ["게임"]

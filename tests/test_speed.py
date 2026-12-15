@@ -21,7 +21,7 @@ async def first_gap(tmp_path, speed, last_speaker="mio"):
     session = Session("학교", Dialogue(), cfg(tmp_path), speed=speed)
     session.status = "running"
     session.last_finished_at = time.monotonic()
-    session.last_finished_text = "x" * 90  # five seconds of reading at 18 characters a second
+    session.last_finished_text = "x" * 90  # ten seconds of reading at 9 characters a second
     session.last_finished_speaker = last_speaker
     session.begin_speech(Request(session.agents[0], Decision(desire=.8, relevance=.9, novelty=.8, thought="반응", interest="학교"), 0, 0))
     if last_speaker == "user":
@@ -37,19 +37,19 @@ async def first_gap(tmp_path, speed, last_speaker="mio"):
 @pytest.mark.asyncio
 async def test_speed_scales_the_pause_between_friends(tmp_path):
     slow, normal, fast = [await first_gap(tmp_path / s, s) for s in ("slow", "normal", "fast")]
-    assert 4.8 <= normal <= 5
-    assert 13.8 <= slow <= 14
-    assert fast <= .5
-    # The spread must be easy to feel: slow waits several times longer than normal, fast almost not at all.
-    assert slow >= 2.5 * normal and fast <= normal / 8
+    assert 9.8 <= normal <= 10
+    assert 24.8 <= slow <= 25
+    assert 2.8 <= fast <= 3
+    # The spread must be easy to feel: slow waits well over twice as long as normal, fast a third of it.
+    assert slow >= 2.4 * normal and fast <= normal / 3
 
 
 def test_long_lines_stay_readable_but_never_stall(tmp_path):
     from bstom.pacing import turn_gap
     settings = cfg(tmp_path)
-    assert turn_gap(settings, "slow", "x" * 2000) == 20
+    assert turn_gap(settings, "slow", "x" * 2000) == 25
     assert turn_gap(settings, "normal", "x" * 2000) == 12
-    assert turn_gap(settings, "fast", "x" * 2000) == pytest.approx(1.2)
+    assert turn_gap(settings, "fast", "x" * 2000) == pytest.approx(3.6)
     assert turn_gap(cfg(tmp_path, turn_pause_seconds=0), "slow", "x" * 90) == 0
 
 
@@ -90,3 +90,12 @@ def test_a_visitor_cannot_change_someone_elses_table(client, monkeypatch):
         stranger.get("/")
         assert stranger.post(f"/api/sessions/{made['id']}/speed", json={"speed": "fast"}).status_code == 404
     client.post(f"/api/sessions/{made['id']}/end")
+
+
+def test_english_line_reads_faster_per_letter_than_korean():
+    from bstom.config import Settings
+    from bstom.pacing import turn_gap
+    cfg = Settings(_env_file=None)
+    korean, english = "가" * 100, "a" * 220
+    assert abs(turn_gap(cfg, "normal", korean) - turn_gap(cfg, "normal", english, "en")) < .2
+    assert turn_gap(cfg, "normal", english, "en") < turn_gap(cfg, "normal", english)

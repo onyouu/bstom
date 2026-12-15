@@ -9,7 +9,7 @@ from bstom.prompts import speech_aliases, speech_messages
 
 
 def table(tmp_path, style='focused'):
-    return Session('함께 생각하기', None, Settings(_env_file=None, data_dir=str(tmp_path)),
+    return Session('함께 생각하기', None, Settings(_env_file=None, data_dir=str(tmp_path), speech_context='full'),
                    conversation_style=style)
 
 

@@ -8,6 +8,7 @@ import {SceneSpeech} from './SceneSpeech';
 import {MessagesSquare} from 'lucide-react';
 import {SeatedOcclusion} from './SeatedOcclusion';
 import type {AgentState,Participant} from '../hooks/useDialogueStage';
+import { tr } from '../i18n';
 
 export function Agent({id,className=''}:{id:AgentId|'user-front';className?:string}){
  return <FriendAvatar id={id==='user-front'?'user':id} className={`agent-art ${className}`}/>;
@@ -22,14 +23,14 @@ export function BrainstormScene({selected,activeMessage,messages=[],stateFor,pau
  useEffect(()=>setReading(undefined),[activeMessage?.id]);
  useEffect(()=>{const el=host.current;if(!el)return;const resize=()=>setScale(el.clientWidth/SCENE.width);resize();const o=new ResizeObserver(resize);o.observe(el);return()=>o.disconnect();},[]);
  const seated=(p:ScenePart)=>p==='user'||selected.includes(p);
- const nameOf=(p:Participant)=>p==='user'?'나':friendOf(p)?.name||'';
+ const nameOf=(p:Participant)=>p==='user'?tr('나','Me'):friendOf(p)?.name||'';
  const lastOf=(p:Participant)=>activeMessage?.speaker===p?activeMessage:[...messages].reverse().find(m=>m.speaker===p);
  const nodes=INITIAL_LAYOUT.filter(n=>!n.participant||seated(n.participant));
  const table=nodes.find(n=>n.id==='tabletop');
  const compact=()=>!!host.current&&host.current.clientWidth<=550;
  const live=activeMessage?.speaker,readId:Participant=reading&&seated(reading)?reading:live&&seated(live as ScenePart)?live as Participant:'user';
  const readMessage=lastOf(readId);
- return <section className="scene-presentation assembled-presentation" aria-label="착석한 친구들과 함께하는 원탁">
+ return <section className="scene-presentation assembled-presentation" aria-label={tr('착석한 친구들과 함께하는 원탁','The round table with the seated friends')}>
   <div ref={host} className="assembled-scene" style={{aspectRatio:`${SCENE.width}/${SCENE.height}`}}>
    {nodes.map(n=>{
     const size=nodeSize(n),who=n.participant;
@@ -49,7 +50,7 @@ export function BrainstormScene({selected,activeMessage,messages=[],stateFor,pau
    })}
   </div>
   <div className="scene-reading-card" data-friend={readId}>
-   <div className="scene-reading-heading"><strong>{nameOf(readId)}{activeMessage?.speaker===readId&&<span className='reading-live' role='img' aria-label='지금 이야기 중' title='지금 이야기 중'/>}</strong>{onRead&&<button onClick={()=>onRead(readMessage?.id)} aria-label='전체 대화 보기' title='전체 대화'><MessagesSquare size={16} aria-hidden='true'/></button>}</div>
+   <div className="scene-reading-heading"><strong>{nameOf(readId)}{activeMessage?.speaker===readId&&<span className='reading-live' role='img' aria-label={tr('지금 이야기 중','Speaking now')} title={tr('지금 이야기 중','Speaking now')}/>}</strong>{onRead&&<button onClick={()=>onRead(readMessage?.id)} aria-label={tr('전체 대화 보기','See the whole chat')} title={tr('전체 대화','Whole chat')}><MessagesSquare size={16} aria-hidden='true'/></button>}</div>
    <p>{readMessage?.text||''}</p>
   </div>
  </section>;

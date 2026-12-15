@@ -6,7 +6,7 @@ import pytest
 from bstom.config import Settings
 from bstom.engine import Session
 from bstom.llm import CallGate, MockLLM, ProviderError
-from bstom.models import Decision, Request, State
+from bstom.models import Decision, Message, Request, State
 
 
 def config(tmp_path, **kwargs):
@@ -68,6 +68,36 @@ async def test_autonomy_order_drift_and_recall(tmp_path):
         assert all(agent.memory for agent in session.agents)
     finally:
         await session.end()
+
+
+@pytest.mark.asyncio
+async def test_message_limit_ends_table(tmp_path):
+    cfg = config(tmp_path, session_max_messages=2, result_on_end=False)
+    session = Session("길이 제한", MockLLM(cfg), cfg)
+    session.messages.extend([
+        Message("user", "나", "첫 줄", finished=True),
+        Message("naru", "민트", "둘째 줄", finished=True),
+    ])
+    await session.start()
+    await until(lambda: session.status == "ended")
+    assert session.end_reason == "message_budget"
+    assert len(session.messages) == 2
+
+
+@pytest.mark.asyncio
+async def test_user_cannot_append_after_message_limit(tmp_path):
+    cfg = config(tmp_path, session_max_messages=2, result_on_end=False)
+    session = Session("길이 제한", MockLLM(cfg), cfg)
+    session.status = "paused"
+    session.messages.extend([
+        Message("user", "나", "첫 줄", finished=True),
+        Message("naru", "민트", "둘째 줄", finished=True),
+    ])
+    with pytest.raises(ValueError, match="session_ended"):
+        await session.user_message("제한을 넘는 세 번째 줄")
+    await until(lambda: session.status == "ended")
+    assert session.end_reason == "message_budget"
+    assert len(session.messages) == 2
 
 
 @pytest.mark.asyncio
@@ -194,9 +224,14 @@ async def test_budget_and_length_bounds(tmp_path):
     cfg = config(tmp_path, session_max_calls=12, max_speech_chars=35)
     session = Session("한도", MockLLM(cfg), cfg)
     await session.start()
-    await until(lambda: session.status == "ended")
-    assert session.calls <= 12
+    # A hard limit pauses the table with its reason; the table and its lines stay, no result is written.
+    await until(lambda: session.status == "paused" and session.pause_reason == "call_budget")
+    assert session.calls <= 12 and session.end_reason is None and session.outcome is None
     assert all(len(m.text) <= 35 for m in session.messages)
+    await session.resume()  # resuming cannot go past the hard limit
+    assert session.status == "paused"
+    assert any(e["type"] == "budget_reached" and e["data"].get("on") == "resume" for e in session.events)
+    await session.end()
 
 
 @pytest.mark.asyncio

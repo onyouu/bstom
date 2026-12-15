@@ -21,6 +21,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import APP_REVISION, Settings
+from .credits import CreditBook, Wallet
 from .engine import Session
 from .llm import CallGate, make_provider, MockLLM
 
@@ -251,6 +252,32 @@ async def continue_conversation(session_id: str, request: Request):
     return session.snapshot()
 
 
+class CouponRedeem(BaseModel):
+    code: str = Field(min_length=1, max_length=64)
+
+
+@app.get("/api/credits")
+async def my_credits(request: Request):
+    """This visitor's credits: what is left this month, coupon credits, and when the month refills."""
+    return credit_view(request)
+
+
+@app.post("/api/credits/redeem")
+async def redeem_coupon(body: CouponRedeem, request: Request):
+    who = visitor(request)
+    if not metered(request):
+        raise HTTPException(400, "credits_not_used")
+    try:
+        view = credit_book().redeem(who, body.code)
+    except ValueError as error:
+        await asyncio.sleep(.5)  # slows guessing
+        raise HTTPException(400, str(error))
+    for key, session in sessions.items():
+        if owners.get(key) == who and session.status != "ended":
+            session.emit("credits", **{k: v for k, v in view.items() if k != "added"})
+    return view
+
+
 @app.get("/api/config")
 async def config():
     return {"name": "Bstom", "default_mode": settings.bstom_mode,
@@ -278,6 +305,7 @@ class NewSession(BaseModel):
     goal: str = Field(default="", max_length=500)
     drift: Literal["deep", "balanced", "wild"] = "balanced"
     speed: Literal["slow", "normal", "fast"] = "normal"
+    language: Literal["ko", "en"] = "ko"
 
 
 class UserInput(BaseModel):
@@ -303,6 +331,31 @@ def get_session(session_id, who="local"):
     return sessions[session_id]
 
 
+credit_books: dict[str, CreditBook] = {}
+
+
+def credit_book():
+    """The credit book of the current data directory (data/meta/credits.json), read once."""
+    path = str(Path(settings.data_dir) / "meta" / "credits.json")
+    book = credit_books.get(path)
+    if book is None or book.default_monthly != settings.credits_monthly:
+        book = credit_books[path] = CreditBook(path, settings.credits_monthly)
+    return book
+
+
+def metered(request):
+    """Whether this visitor's model tables use credits. This PC (unless credits_local) and a browser holding the
+    developer key are free."""
+    who = request.state.visitor
+    if not settings.credits_enabled or not who or (who == "local" and not settings.credits_local):
+        return False
+    return who == "local" or not is_developer_conn(request)
+
+
+def credit_view(request):
+    return credit_book().view(request.state.visitor) if metered(request) else {"enabled": False}
+
+
 @app.post("/api/sessions", status_code=201)
 async def create_session(body: NewSession, request: Request):
     global shared_tables
@@ -311,6 +364,8 @@ async def create_session(body: NewSession, request: Request):
         raise HTTPException(422, "topic_required")
     if body.mode == "compatible" and not settings.live_available:
         raise HTTPException(400, "api_key_not_configured")
+    if body.mode == "compatible" and metered(request) and credit_book().remaining(who) < 1:
+        raise HTTPException(402, "credits_exhausted")
     # The local UI explicitly replaces its table. Serialize cancellation and creation
     # so simultaneous submissions from different tabs cannot leave competing loops.
     if who != "local" and shared_tables >= settings.share_max_tables:
@@ -331,8 +386,10 @@ async def create_session(body: NewSession, request: Request):
         session = Session(body.topic.strip(), live if body.mode == "compatible" else mock, settings, body.mode,
                           agent_ids=list(dict.fromkeys(body.agent_ids)), theme=body.theme,
                           conversation_style=body.conversation_style, goal=body.goal, drift=body.drift,
-                          speed=body.speed)
+                          speed=body.speed, language=body.language)
         session.user_name = body.user_name.strip()
+        if body.mode == "compatible" and metered(request):
+            session.wallet = Wallet(credit_book(), who)
         if who in visitors and session.user_name and visitors[who].get("name") != session.user_name:
             visitors[who]["name"] = session.user_name
             save_visitors()
@@ -453,6 +510,12 @@ def dev_row(data, live_session=None, updated=0.0):
             "user_name": data.get("user_name") or "", "messages": len(messages),
             "user_lines": sum(m.get("speaker") == "user" for m in messages),
             "watching": len(live_session.subscribers) if live_session else 0,
+            "visible": live_session.visible_count() if live_session else 0,
+            "pause_reason": data.get("pause_reason"), "calls": data.get("calls") or 0,
+            "phase": data.get("phase"), "quiet_reason": data.get("quiet_reason") if data.get("phase") in ("quiet", "consolidating") else None,
+            # Tables saved before 2026-12-09 have no cost record (None, not 0).
+            "cost": round(usage.get("cost", 0) + usage.get("estimated_cost", 0), 4) if (usage := data.get("usage")) else None,
+            "unused_cost": round((usage.get("unused") or {}).get("cost", 0), 4) if usage else None,
             "created": messages[0]["timestamp"] if messages else updated, "updated_at": updated}
 
 
@@ -608,6 +671,65 @@ async def dev_usage(request: Request, fresh: bool = False):
     return {**usage_cache["data"], "checked_at": usage_cache["at"], "open_table_calls": calls}
 
 
+class CouponIn(BaseModel):
+    credits: int = Field(ge=1, le=1_000_000)
+    max_uses: int = Field(1, ge=0, le=1_000_000)  # 0 = any number of visitors (each still once)
+    expires_days: int = Field(0, ge=0, le=3650)   # 0 = never
+    note: str = Field("", max_length=80)
+    code: str = Field("", max_length=32)          # empty = a random code
+
+
+class CreditGrant(BaseModel):
+    visitor: str = Field(min_length=1, max_length=64)
+    credits: int = Field(ge=-1_000_000, le=1_000_000)
+
+
+class CreditConfig(BaseModel):
+    monthly: int = Field(ge=0, le=1_000_000)
+
+
+@app.get("/api/dev/credits")
+async def dev_credits(request: Request):
+    """Credit settings, every coupon and every wallet (with the visitor's name when known)."""
+    require_developer(request)
+    book = credit_book()
+    wallets = [{"visitor": key, "name": str(visitors.get(key, {}).get("name", ""))[:40], **value}
+               for key, value in book.wallets().items()]
+    wallets.sort(key=lambda row: -(row.get("last_used") or 0))
+    return {"enabled": settings.credits_enabled, "monthly": book.monthly, "local_free": not settings.credits_local,
+            "per_line": 1, "coupons": book.coupons(), "wallets": wallets}
+
+
+@app.put("/api/dev/credits/config")
+async def dev_credit_config(body: CreditConfig, request: Request):
+    require_developer(request)
+    credit_book().set_monthly(body.monthly)
+    return {"monthly": credit_book().monthly}
+
+
+@app.post("/api/dev/coupons", status_code=201)
+async def dev_create_coupon(body: CouponIn, request: Request):
+    require_developer(request)
+    try:
+        return credit_book().create_coupon(body.credits, body.max_uses, body.expires_days, body.note, body.code.strip() or None)
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+
+
+@app.post("/api/dev/coupons/{code}/disable")
+async def dev_disable_coupon(code: str, request: Request):
+    require_developer(request)
+    if not credit_book().disable_coupon(code):
+        raise HTTPException(404, "coupon_not_found")
+    return {"ok": True}
+
+
+@app.post("/api/dev/credits/grant")
+async def dev_grant_credits(body: CreditGrant, request: Request):
+    require_developer(request)
+    return credit_book().grant(body.visitor, body.credits)
+
+
 @app.get("/api/dev/sessions/{session_id}")
 async def dev_session(session_id: str, request: Request):
     require_developer(request)
@@ -755,8 +877,11 @@ async def websocket(websocket: WebSocket, session_id: str):
     await websocket.accept()
     queue = asyncio.Queue(maxsize=256)
     session.subscribers.add(queue)
-    if session.auto_paused:  # it only stopped because nobody was watching; a user pause stays paused
-        await session.resume()
+    # The page says whether it is visible (?visible=0 from a background tab); an older page that says nothing
+    # counts as visible. Only a pause for having no viewer lifts when a visible page arrives.
+    visible = websocket.query_params.get("visible") != "0"
+    if session.set_presence(queue, visible, cause="join"):
+        await session.resume("viewer_returned")
     # Subscribe before snapshot; the UI ignores seq <= snapshot.seq.
     await websocket.send_json({"type": "snapshot", "session_id": session.id, "agent_id": None,
                                "timestamp": __import__("time").time(), "seq": session.seq, "data": session.snapshot()})
@@ -779,6 +904,9 @@ async def websocket(websocket: WebSocket, session_id: str):
                 continue
             if isinstance(data, dict) and data.get("type") == "typing":
                 session.set_user_typing(bool(data.get("on")))
+            elif isinstance(data, dict) and data.get("type") == "presence" and queue in session.subscribers:
+                if session.set_presence(queue, bool(data.get("visible"))):
+                    await session.resume("viewer_returned")
 
     sender, receiver = asyncio.create_task(send()), asyncio.create_task(receive())
     try:
@@ -789,7 +917,8 @@ async def websocket(websocket: WebSocket, session_id: str):
     except WebSocketDisconnect:
         pass
     finally:
-        session.subscribers.discard(queue)
+        if queue in session.subscribers or queue in session.viewers:
+            session.set_presence(queue, left=True)
         sender.cancel()
         receiver.cancel()
         await asyncio.gather(sender, receiver, return_exceptions=True)

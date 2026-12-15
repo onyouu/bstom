@@ -26,6 +26,8 @@ class Decision(BaseModel):
     kind: str = Field(default="association", pattern="^(question|association|recall|reaction)$")
     reply_to: str | None = Field(default=None, max_length=80)
     contribution: str = Field(default="auto", pattern="^(auto|answer|clarify|develop|compare|challenge|acknowledge|connect)$")
+    # Phase 2: the thinking move JEV picked for this turn (None = draw one locally) and its reading of the table.
+    move: str | None = Field(default=None, max_length=20)
 
 
 @dataclass
@@ -64,6 +66,8 @@ class Message:
     kind: str = "reaction"
     # An intended response relation, not proof that the utterance answered it.
     reply_to: str | None = None
+    # Safety category when this friend line must not be built on (kept on screen, hidden from friends' context).
+    flag: str | None = None
 
     def public(self):
         return asdict(self)

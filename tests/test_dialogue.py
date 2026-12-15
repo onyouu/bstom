@@ -13,7 +13,7 @@ from bstom.prompts import speech_aliases, speech_messages
 
 
 def table(tmp_path, style='focused'):
-    cfg = Settings(_env_file=None, data_dir=str(tmp_path), jev_api_key='fake')
+    cfg = Settings(_env_file=None, data_dir=str(tmp_path), jev_api_key='fake', speech_context='full')  # Phase 3 prompt shape; lean: test_phase4
     return Session('테이블', None, cfg, conversation_style=style)
 
 
@@ -71,7 +71,7 @@ async def test_typed_anchor_validates_entire_batch_before_retaining(tmp_path):
     selector = JevSelector(s.settings)
     try:
         p = selector.payload_for(s)
-        assert len(p['questions']) == 21
+        assert len(p['questions']) == 25  # 21 + safety (Phase 1) + flow, move, user_intent (Phase 2)
         result = answers(p, target=m.id, carry=m.id)
         invalid_move = answers(p, target=m.id, carry=m.id)
         invalid_move['answers']['contribution']['choice'] = 'invented_plan'
@@ -113,7 +113,7 @@ async def test_one_batch_call_carries_references_and_free_mode_is_isolated(tmp_p
         assert plans['naru'].reply_to == m.id
         free = table(tmp_path, 'free')
         p = selector.payload_for(free)
-        assert len(p['questions']) == 16 and 'dialogue' not in p['state']
+        assert len(p['questions']) == 20 and 'dialogue' not in p['state']
         assert all(not key.endswith('_reply_to') for key in p['questions'])
         assert 'dialogue' not in free.view()
     finally:
@@ -145,7 +145,7 @@ async def test_live_pipeline_passes_anchor_to_speech_and_persists_visible_reply(
     import asyncio
     cfg = Settings(_env_file=None, data_dir=str(tmp_path), decision_provider='jev',
                    jev_api_key='fake-selector', gemini_api_key='fake-speech', session_max_calls=2,
-                   turn_pause_seconds=0, brainstorm_pause_seconds=.05)
+                   turn_pause_seconds=0, brainstorm_pause_seconds=.05, speech_context='full')
     provider = make_provider(cfg, CallGate(cfg))
     s = Session('새 테이블', provider, cfg, 'compatible', conversation_style='focused')
     seen = []
@@ -172,7 +172,8 @@ async def test_live_pipeline_passes_anchor_to_speech_and_persists_visible_reply(
         assert not seen
         await s.user_message('첫 사용자 조건')
         async with asyncio.timeout(4):
-            while s.status != 'ended':
+            # The call limit pauses the table (it no longer ends it).
+            while not (s.status == 'paused' and s.pause_reason == 'call_budget'):
                 await asyncio.sleep(.01)
         assert seen == ['decision','speech']
         assert s.messages[1].finished and not s.messages[1].interrupted

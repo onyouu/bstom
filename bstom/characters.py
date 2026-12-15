@@ -21,6 +21,9 @@ ROSTER = {
             "엉뚱하지만 와닿는 비유로 말한다."),
 }
 DEFAULT_IDS = ("naru", "sol", "mio")
+# Names on an English table; they match the English interface so friends address each other the same way.
+NAMES_EN = {"naru": "Mint", "sol": "Violet", "mio": "Pink"}
+LANGUAGES = ("ko", "en")
 
 # Each table draws one yardstick per friend; every entry still fits that friend's character.
 YARDSTICKS = {
@@ -62,7 +65,8 @@ def draw_outlook(agent_id, rng=random):
                     f"엉뚱함 수용 {openness:.2f}/1: {_openness_words(openness)}"}
 
 
-def make_agents(agent_ids=None, rng=random):
+def make_agents(agent_ids=None, rng=random, language="ko"):
     ids = list(agent_ids) if agent_ids is not None else list(DEFAULT_IDS)
-    return [Agent(i, ROSTER[i][0], ROSTER[i][1], persona=ROSTER[i][2], outlook=draw_outlook(i, rng))
+    return [Agent(i, NAMES_EN[i] if language == "en" else ROSTER[i][0], ROSTER[i][1], persona=ROSTER[i][2],
+                  outlook=draw_outlook(i, rng))
             for i in ids if i in ROSTER]

@@ -1,0 +1,83 @@
+import {useEffect,useState,type FormEvent} from 'react';
+import {Coins,Ticket,Copy} from 'lucide-react';
+import {request,errorText} from '../data/engine';
+import {Button,Card} from '../components/ui';
+
+type Coupon={code:string;credits:number;max_uses:number;uses:number;expires:number|null;created:number;note:string;disabled:boolean};
+type WalletRow={visitor:string;name:string;remaining:number;monthly:number;monthly_left:number;bonus:number;lines:number;last_used?:number|null};
+type CreditAdmin={enabled:boolean;monthly:number;local_free:boolean;per_line:number;coupons:Coupon[];wallets:WalletRow[]};
+
+const date=(s?:number|null)=>s?new Date(s*1000).toLocaleDateString('ko-KR',{year:'2-digit',month:'numeric',day:'numeric'}):'무기한';
+const errorOf=(e:unknown)=>{const code=(e as {code?:string})?.code||'';return ({coupon_code_invalid:'코드는 영문·숫자 4~32자로 정해 주세요.',coupon_code_taken:'이미 있는 코드예요.'} as Record<string,string>)[code]||errorText(e);};
+
+/** Credits and coupons: the monthly grant, making and stopping coupons, and each visitor's wallet. */
+export function CreditPanel({tick}:{tick:number}){
+  const [data,setData]=useState<CreditAdmin|null>(null);
+  const [reload,setReload]=useState(0);
+  const [monthly,setMonthly]=useState('');
+  const [form,setForm]=useState({credits:'100',max_uses:'1',expires_days:'0',note:'',code:''});
+  const [made,setMade]=useState<Coupon|null>(null);
+  const [message,setMessage]=useState('');
+  const [grant,setGrant]=useState<Record<string,string>>({});
+  useEffect(()=>{
+    let gone=false;
+    request<CreditAdmin>('/api/dev/credits').then(d=>{if(!gone){setData(d);setMonthly(m=>m||String(d.monthly));}}).catch(()=>{});
+    return()=>{gone=true;};
+  },[tick,reload]);
+  if(!data)return null;
+  const refresh=()=>setReload(n=>n+1);
+  const saveMonthly=async(e:FormEvent)=>{e.preventDefault();
+    try{const r=await request<{monthly:number}>('/api/dev/credits/config',{monthly:Number(monthly)},'PUT');setMessage(`월 기본 크레딧을 ${r.monthly}로 바꿨어요.`);refresh();}
+    catch(err){setMessage(errorOf(err));}};
+  const makeCoupon=async(e:FormEvent)=>{e.preventDefault();
+    try{const c=await request<Coupon>('/api/dev/coupons',{credits:Number(form.credits),max_uses:Number(form.max_uses),
+      expires_days:Number(form.expires_days),note:form.note,code:form.code});setMade(c);setMessage('');setForm(f=>({...f,note:'',code:''}));refresh();}
+    catch(err){setMessage(errorOf(err));}};
+  const stop=async(code:string)=>{try{await request(`/api/dev/coupons/${encodeURIComponent(code)}/disable`,{});refresh();}catch(err){setMessage(errorOf(err));}};
+  const give=async(visitor:string)=>{const n=Number(grant[visitor]);if(!n)return;
+    try{await request('/api/dev/credits/grant',{visitor,credits:n});setGrant(g=>({...g,[visitor]:''}));setMessage(`${n>0?'+':''}${n} 크레딧을 반영했어요.`);refresh();}
+    catch(err){setMessage(errorOf(err));}};
+  const field=(key:keyof typeof form,label:string,props:Record<string,unknown>={})=>(
+    <label>{label}<input value={form[key]} onChange={e=>setForm(f=>({...f,[key]:e.target.value}))} {...props}/></label>);
+  return (
+    <Card className="dev-card dev-credits">
+      <h2><Coins size={16}/> 크레딧 · 쿠폰 <small>친구 한 마디 = {data.per_line} 크레딧{data.local_free?' · 이 PC는 무료':''}{data.enabled?'':' · 꺼져 있음'}</small></h2>
+      {message&&<p className="dev-sub" role="status">{message}</p>}
+      <form className="dev-credit-form" onSubmit={saveMonthly}>
+        <label>모든 방문자의 월 기본 크레딧<input type="number" min={0} value={monthly} onChange={e=>setMonthly(e.target.value)}/></label>
+        <Button variant="ghost">저장</Button>
+        <span className="dev-sub">매달 1일(한국 시간)에 다시 채워지고, 남은 양은 넘어가지 않아요.</span>
+      </form>
+      <h3><Ticket size={15}/> 쿠폰 만들기</h3>
+      <form className="dev-credit-form" onSubmit={makeCoupon}>
+        {field('credits','크레딧',{type:'number',min:1,required:true})}
+        {field('max_uses','사용 인원 (0 = 제한 없음)',{type:'number',min:0})}
+        {field('expires_days','유효 기간 일수 (0 = 무기한)',{type:'number',min:0})}
+        {field('note','메모',{maxLength:80,placeholder:'예: 1차 테스터'})}
+        {field('code','코드 (비우면 자동)',{maxLength:32,placeholder:'WELCOME2026'})}
+        <Button variant="primary">쿠폰 만들기</Button>
+      </form>
+      {made&&<p className="dev-coupon-made">새 쿠폰 <b>{made.code}</b> · {made.credits} 크레딧
+        <button type="button" className="text-link" onClick={()=>void navigator.clipboard?.writeText(made.code)}><Copy size={13}/> 복사</button></p>}
+      {!!data.coupons.length&&<table className="dev-table">
+        <thead><tr><th>코드</th><th>크레딧</th><th>사용</th><th>만료</th><th>메모</th><th/></tr></thead>
+        <tbody>{data.coupons.map(c=>(
+          <tr key={c.code} className={c.disabled?'is-off':''}>
+            <td><code>{c.code}</code></td><td>{c.credits}</td><td>{c.uses}/{c.max_uses||'∞'}</td><td>{date(c.expires)}</td><td>{c.note}</td>
+            <td>{c.disabled?'중지됨':<button type="button" className="text-link" onClick={()=>void stop(c.code)}>사용 중지</button>}</td>
+          </tr>))}</tbody>
+      </table>}
+      <h3>방문자 지갑 <small>{data.wallets.length}명</small></h3>
+      {!data.wallets.length&&<p className="dev-empty">아직 크레딧을 쓴 방문자가 없어요.</p>}
+      {!!data.wallets.length&&<table className="dev-table">
+        <thead><tr><th>방문자</th><th>남음</th><th>이번 달</th><th>쿠폰</th><th>쓴 줄</th><th>지급 / 회수</th></tr></thead>
+        <tbody>{data.wallets.map(w=>(
+          <tr key={w.visitor}>
+            <td>{w.name||`방문자 ${w.visitor.slice(0,4)}`}</td><td><b>{w.remaining}</b></td><td>{w.monthly_left}/{w.monthly}</td><td>{w.bonus}</td><td>{w.lines}</td>
+            <td className="dev-grant"><input type="number" aria-label="지급할 크레딧 (음수는 회수)" value={grant[w.visitor]||''} placeholder="+50"
+              onChange={e=>setGrant(g=>({...g,[w.visitor]:e.target.value}))}/><button type="button" className="text-link" onClick={()=>void give(w.visitor)}>반영</button></td>
+          </tr>))}</tbody>
+      </table>}
+    </Card>
+  );
+}

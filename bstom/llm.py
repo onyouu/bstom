@@ -20,7 +20,23 @@ from .prompts import decision_messages, local_decision_messages, speech_messages
 
 
 class BudgetExceeded(Exception):
-    pass
+    """A table's hard call/cost budget is used up. Carries which one ("call_budget" or "cost_budget")."""
+    def __init__(self, reason="call_budget"):
+        self.reason = reason
+        super().__init__(reason)
+
+
+class Reservation(list):
+    """[start time, reserved tokens] for the per-minute window, plus the session's record of this one call."""
+    record = None
+
+
+def prompt_hash(messages):
+    """Short fingerprint of the fixed instructions a call used (system text), so a saved line can be traced
+    to the prompt that produced it even after the prompt files change on disk."""
+    system = "\n".join(m.get("content", "") if isinstance(m.get("content"), str) else json.dumps(m.get("content"), ensure_ascii=False)
+                       for m in messages if m.get("role") == "system")
+    return hashlib.sha256(system.encode("utf-8")).hexdigest()[:12] if system else None
 
 
 class ProviderError(Exception):
@@ -69,7 +85,8 @@ class CallGate:
         return {"seconds": round(seconds, 1), "reason": self.blocked_reason} if seconds else None
 
     @asynccontextmanager
-    async def call(self, session, estimated_tokens=0, kind="speech"):
+    async def call(self, session, estimated_tokens=0, kind="speech", model=None, prompt=None):
+        record = None
         async with self.semaphore:
             while True:
                 if self.blocked_reason == 'daily_quota_exhausted' and self.blocked_until > time.monotonic():
@@ -86,23 +103,50 @@ class CallGate:
                     if self.settings.api_tokens_per_minute and self.tokens and sum(tokens for _, tokens in self.tokens) + estimated_tokens > self.settings.api_tokens_per_minute:
                         delay = max(delay, self.tokens[0][0] + 60 - now)
                     if delay <= 0:
-                        if self.settings.session_max_calls and session.calls >= self.settings.session_max_calls:
-                            raise BudgetExceeded()
-                        session.calls += 1
-                        if hasattr(session, "call_counts"):
-                            session.call_counts[kind] += 1
+                        if hasattr(session, "open_call"):
+                            # The table checks and reserves its own budget (calls and cost) in one step, so
+                            # requests started together cannot all pass the same last unit of budget.
+                            record = session.open_call(kind, model or self.settings.llm_model, prompt)
+                            if hasattr(record, "sent"):
+                                record.sent = int(estimated_tokens)
+                        else:
+                            if self.settings.session_max_calls and session.calls >= self.settings.session_max_calls:
+                                raise BudgetExceeded()
+                            session.calls += 1
+                            if hasattr(session, "call_counts"):
+                                session.call_counts[kind] = session.call_counts.get(kind, 0) + 1
                         self.starts.append(now)
-                        reservation = [now, estimated_tokens]
+                        reservation = Reservation([now, estimated_tokens])
+                        reservation.record = record
                         self.tokens.append(reservation)
                         break
                 if delay >= 0.5:
                     session.emit("api_wait", seconds=round(delay, 1),
                                  reason="provider_retry" if self.blocked_until > time.monotonic() else "configured_pacing")
                 await asyncio.sleep(max(0.01, delay))
-            yield reservation
+            # Every started request is closed with what happened to it: a cancelled or failed call may still
+            # have been billed, so it is recorded (with an estimate when the provider reported no cost).
+            status, code = "ok", None
+            try:
+                yield reservation
+            except (asyncio.CancelledError, GeneratorExit):
+                status = "cancelled"
+                raise
+            except ProviderError as error:
+                status, code = "error", error.code
+                raise
+            except BudgetExceeded:
+                status = "budget"
+                raise
+            except BaseException as error:
+                status, code = "error", type(error).__name__
+                raise
+            finally:
+                if record is not None:
+                    session.close_call(record, status, code)
 
 
-def report_usage(session, agent_id, call, usage):
+def report_usage(session, agent_id, call, usage, reservation=None):
     """Log what the provider says a call cost, for per-table cost measurement."""
     if not isinstance(usage, dict) or not hasattr(session, "emit"):
         return
@@ -112,7 +156,12 @@ def report_usage(session, agent_id, call, usage):
               "cached_tokens": prompt_details.get("cached_tokens"),
               "completion_tokens": usage.get("completion_tokens", usage.get("output_tokens")),
               "reasoning_tokens": details.get("reasoning_tokens"), "cost": usage.get("cost")}
-    session.emit("usage", agent_id, call=call, **{k: v for k, v in fields.items() if isinstance(v, (int, float))})
+    fields = {k: v for k, v in fields.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    record = getattr(reservation, "record", None)
+    if record is not None:
+        record.usage = fields
+        record.agent_id = agent_id
+    session.emit("usage", agent_id, call=call, **fields)
 
 
 class CompatibleLLM:
@@ -182,7 +231,7 @@ class CompatibleLLM:
     async def decide(self, agent, view, session):
         try:
             messages = decision_messages(agent, view)
-            async with self.gate.call(session, self.estimate(messages), kind="decision") as reservation:
+            async with self.gate.call(session, self.estimate(messages), kind="decision", prompt=prompt_hash(messages)) as reservation:
                 response = await self.client.post(self.settings.llm_base_url.rstrip("/") + "/chat/completions",
                                                   headers=self.headers(),
                                                   json=self.payload(messages, decision=True))
@@ -191,7 +240,7 @@ class CompatibleLLM:
                 usage = result.get("usage", {}).get("total_tokens")
                 if isinstance(usage, int) and usage >= 0:
                     reservation[1] = usage
-                report_usage(session, agent.id, "decision", result.get("usage"))
+                report_usage(session, agent.id, "decision", result.get("usage"), reservation)
                 content = result["choices"][0]["message"]["content"]
                 return Decision.model_validate_json(content)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
@@ -207,7 +256,7 @@ class CompatibleLLM:
                 body[key] = max_tokens
         body["temperature"] = 0.4
         try:
-            async with self.gate.call(session, self.estimate(messages), kind=kind) as reservation:
+            async with self.gate.call(session, self.estimate(messages), kind=kind, prompt=prompt_hash(messages)) as reservation:
                 response = await self.client.post(self.settings.llm_base_url.rstrip("/") + "/chat/completions",
                                                   headers=self.headers(), json=body, timeout=90)
                 self.check(response)
@@ -215,7 +264,7 @@ class CompatibleLLM:
                 usage = result.get("usage", {}).get("total_tokens")
                 if isinstance(usage, int) and usage >= 0:
                     reservation[1] = usage
-                report_usage(session, None, kind, result.get("usage"))
+                report_usage(session, None, kind, result.get("usage"), reservation)
                 return result["choices"][0]["message"]["content"]
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError("invalid_response" if not isinstance(exc, httpx.HTTPError) else "network_error") from None
@@ -223,7 +272,7 @@ class CompatibleLLM:
     async def stream(self, agent, view, decision, session):
         try:
             messages = speech_messages(agent, view, decision)
-            async with self.gate.call(session, self.estimate(messages)) as reservation:
+            async with self.gate.call(session, self.estimate(messages), prompt=prompt_hash(messages)) as reservation:
                 async with self.client.stream("POST", self.settings.llm_base_url.rstrip("/") + "/chat/completions",
                                               headers=self.headers(),
                                               json=self.payload(messages, stream=True)) as response:
@@ -246,7 +295,7 @@ class CompatibleLLM:
                             chunk = choices[0].get("delta", {}).get("content")
                             if chunk:
                                 yield chunk
-                    report_usage(session, agent.id, "speech", reported)
+                    report_usage(session, agent.id, "speech", reported, reservation)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             raise ProviderError("stream_error") from None
 
@@ -265,6 +314,14 @@ class OpenRouterLLM(CompatibleLLM):
         body["max_tokens"] = body.pop("max_completion_tokens")
         body["reasoning"] = {"effort": "minimal", "exclude": True}
         body["usage"] = {"include": True}  # OpenRouter reports the real per-call cost
+        if self.settings.llm_model.startswith("google/"):
+            # The fixed system prompt (rules, examples) is the same for every friend and turn. Gemini reuses it
+            # only when asked with cache_control and when the call lands on Google AI Studio: measured
+            # 2026-12-08, Vertex cached nothing, AI Studio cached about half the prompt (~40% cheaper a line).
+            body["messages"] = [{**m, "content": [{"type": "text", "text": m["content"], "cache_control": {"type": "ephemeral"}}]}
+                                if i == 0 and m.get("role") == "system" and isinstance(m.get("content"), str) else m
+                                for i, m in enumerate(body["messages"])]
+            body["provider"] = {"order": ["google-ai-studio"], "allow_fallbacks": True}
         return body
 
     def check(self, response):
@@ -298,9 +355,15 @@ class GeminiLLM(CompatibleLLM):
 
     @staticmethod
     def content(result, reservation):
-        usage = result.get("usageMetadata", {}).get("totalTokenCount")
+        meta = result.get("usageMetadata") or {}
+        usage = meta.get("totalTokenCount")
         if isinstance(usage, int) and usage >= 0:
             reservation[1] = usage
+            if getattr(reservation, "record", None) is not None:  # tokens only; Gemini reports no price
+                reservation.record.usage = {k: v for k, v in {"prompt_tokens": meta.get("promptTokenCount"),
+                                            "completion_tokens": meta.get("candidatesTokenCount"),
+                                            "cached_tokens": meta.get("cachedContentTokenCount")}.items()
+                                            if isinstance(v, int)}
         if result.get("error"):
             raise ProviderError("provider_stream_error")
         if result.get("promptFeedback", {}).get("blockReason"):
@@ -323,7 +386,7 @@ class GeminiLLM(CompatibleLLM):
         if max_tokens:
             body["generationConfig"]["maxOutputTokens"] = max_tokens
         try:
-            async with self.gate.call(session, self.estimate(messages), kind=kind) as reservation:
+            async with self.gate.call(session, self.estimate(messages), kind=kind, prompt=prompt_hash(messages)) as reservation:
                 response = await self.client.post(self.endpoint("generateContent"), headers=self.headers(),
                                                   json=body, timeout=90)
                 self.check(response)
@@ -334,7 +397,7 @@ class GeminiLLM(CompatibleLLM):
     async def decide(self, agent, view, session):
         try:
             messages = decision_messages(agent, view)
-            async with self.gate.call(session, self.estimate(messages), kind="decision") as reservation:
+            async with self.gate.call(session, self.estimate(messages), kind="decision", prompt=prompt_hash(messages)) as reservation:
                 response = await self.client.post(self.endpoint("generateContent"), headers=self.headers(),
                                                   json=self.payload(messages, decision=True))
                 self.check(response)
@@ -346,7 +409,7 @@ class GeminiLLM(CompatibleLLM):
         try:
             messages = speech_messages(agent, view, decision)
             received = False
-            async with self.gate.call(session, self.estimate(messages)) as reservation:
+            async with self.gate.call(session, self.estimate(messages), prompt=prompt_hash(messages)) as reservation:
                 async with self.client.stream("POST", self.endpoint("streamGenerateContent"), params={"alt": "sse"},
                                               headers=self.headers(), json=self.payload(messages)) as response:
                     self.check(response)
@@ -488,12 +551,32 @@ class MockLLM:
     def __init__(self, settings):
         self.settings = settings
 
-    async def decide(self, agent, view, session):
+    @asynccontextmanager
+    async def counted(self, session, kind):
+        """The mock is free, but it passes the table's budget exactly like a real provider would."""
+        if hasattr(session, "open_call"):
+            record = session.open_call(kind, "mock", None)
+            status = "ok"
+            try:
+                yield
+            except BaseException:
+                status = "cancelled"
+                raise
+            finally:
+                session.close_call(record, status, None)
+            return
         if self.settings.session_max_calls and session.calls >= self.settings.session_max_calls:
             raise BudgetExceeded()
         session.calls += 1
-        session.call_counts["decision"] += 1
-        await asyncio.sleep(0)
+        session.call_counts[kind] = session.call_counts.get(kind, 0) + 1
+        yield
+
+    async def decide(self, agent, view, session):
+        async with self.counted(session, "decision"):
+            await asyncio.sleep(0)
+        return self._decide(agent, view)
+
+    def _decide(self, agent, view):
         messages = view["recent"]
         count = view["message_count"]
         latest = messages[-1] if messages else None
@@ -521,14 +604,11 @@ class MockLLM:
                         memory=(latest["text"][:90] if latest else view["topic"][:90]), kind=kind)
 
     async def stream(self, agent, view, decision, session):
-        if self.settings.session_max_calls and session.calls >= self.settings.session_max_calls:
-            raise BudgetExceeded()
-        session.calls += 1
-        session.call_counts["speech"] += 1
-        text = decision.thought
-        for index in range(0, len(text), 4):
-            await asyncio.sleep(self.settings.mock_chunk_delay)
-            yield text[index:index + 4]
+        async with self.counted(session, "speech"):
+            text = decision.thought
+            for index in range(0, len(text), 4):
+                await asyncio.sleep(self.settings.mock_chunk_delay)
+                yield text[index:index + 4]
 
     async def close(self):
         pass

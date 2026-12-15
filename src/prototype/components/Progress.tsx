@@ -2,6 +2,7 @@ import { Check } from "lucide-react";
 import { FriendAvatar } from "./FriendAvatar";
 import { SPRITES } from "../data/scene-layout";
 import { asset, friendOf, type Session } from "../data/model";
+import { tr } from '../i18n';
 
 let preloaded = false;
 /** Start fetching the table art and the friends' portraits once, before any table opens. */
@@ -21,14 +22,14 @@ export function startSteps(session: Session): Step[] | null {
   if (session.messages.some(m => m.speaker !== "user" && m.text.trim())) return null;
   if (engine && ["ended", "archived"].includes(engine.status)) return null;
   if (engine && !session.launching && !engine.waitingForStart && !session.messages.some(m => m.speaker === "user")) return null;
-  const names = (session.agents || []).map(id => friendOf(id)?.name).filter(Boolean).join("·");
+  const names = (session.agents || []).map(id => friendOf(id)?.name).filter(Boolean).join(tr('·',', '));
   const typing = engine?.agents.find(a => a.typing || a.state === "SPEAKING");
   const sent = !!engine && !session.launching && !engine.waitingForStart;
   return [
-    { key: "table", label: "테이블 차리는 중", done: !!engine },
-    { key: "message", label: "주제 전하는 중", done: sent },
-    { key: "think", label: `${names} 주제 읽는 중`, done: sent && !!typing },
-    { key: "speak", label: typing ? `${friendOf(typing.id)?.name || "친구"}가 첫 이야기 꺼내는 중` : "첫 이야기 꺼내는 중", done: false },
+    { key: "table", label: tr('테이블 차리는 중','Setting the table'), done: !!engine },
+    { key: "message", label: tr('주제 전하는 중','Passing on the topic'), done: sent },
+    { key: "think", label: tr(`${names} 주제 읽는 중`,`${names} reading the topic`), done: sent && !!typing },
+    { key: "speak", label: typing ? tr(`${friendOf(typing.id)?.name || "친구"}가 첫 이야기 꺼내는 중`,`${friendOf(typing.id)?.name || "A friend"} starting the first line`) : tr('첫 이야기 꺼내는 중','Starting the first line'), done: false },
   ];
 }
 
@@ -48,8 +49,8 @@ export function StartProgress({ session, connection, motionOff }: { session: Ses
           </span>
         ))}
       </div>
-      <p className="start-current">{paused ? "일시정지했어요" : offline ? "서버에 다시 연결하는 중" : current.label}<span className="dots" aria-hidden="true" /></p>
-      <ol className="start-steps" aria-label="시작 단계">
+      <p className="start-current">{paused ? tr('일시정지했어요','Paused') : offline ? tr('서버에 다시 연결하는 중','Reconnecting to the server') : current.label}<span className="dots" aria-hidden="true" /></p>
+      <ol className="start-steps" aria-label={tr('시작 단계','Start steps')}>
         {steps.map(step => (
           <li key={step.key} className={step.done ? "done" : step === current ? "now" : ""}>
             <span className="mark">{step.done ? <Check size={10} /> : null}</span>{step.label.replace(/ 중$/, "")}

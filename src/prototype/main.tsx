@@ -55,14 +55,19 @@ import './scene.css';
 import './minimal.css';
 import { useDialogueStage, useMotionPreference } from './hooks/useDialogueStage';
 import {useEngineConnection} from './hooks/useEngineConnection';
-import {applyEngineEvent,fromSnapshot,importHistory,request,sendUserMessage,errorText,EngineError,SERVER_AGENT,type EngineConfig,type EngineEvent,type Snapshot} from './data/engine';
+import {applyEngineEvent,fromSnapshot,importHistory,request,sendUserMessage,errorText,EngineError,SERVER_AGENT,type Credits,type EngineConfig,type EngineEvent,type Snapshot} from './data/engine';
 import {StartProgress,preloadSceneArt} from './components/Progress';
 import {DevPage,isDeveloper} from './pages/DevPage';
+import {DEV_KEEP,keepForDev} from './components/DevInsight';
 import {NoticeDialog,noticeAgreed,rememberNotice} from './components/Notice';
 import {WrapUp} from './components/WrapUp';
+import {Concluded} from './components/Concluded';
+import {PatchNotesDialog} from './components/PatchNotes';
+import {patchUnseen,rememberPatch} from './data/patchNotes';
 import {FeedbackPage} from './pages/FeedbackPage';
 import {NextTopics} from './components/NextTopics';
 import {EndFeedback} from './components/EndFeedback';
+import { tr, lang } from './i18n';
 /** "이건 어때요?" is switched off for now (kept for later); with it off, no suggestion call is ever made. */
 const NEXT_TOPICS=false;
 /** The end-of-table wrap-up is still being tried out: it shows only when the app runs on this PC, not on the server. */
@@ -116,9 +121,12 @@ function App() {
     [speed, setSpeed] = useState<Speed>(()=>{try{const v=localStorage.getItem('bstom.speed');return v==='slow'||v==='fast'?v:'normal';}catch{return 'normal';}}),
     [previewPaused, setPreviewPaused] = useState(false),
     [config, setConfig] = useState<EngineConfig>(),
+    [credits, setCredits] = useState<Credits>(),
     [busy, setBusy] = useState(false),
     [toast, setToast] = useState(""),
     [notice, setNotice] = useState<'first'|'again'|null>(()=>noticeAgreed()?null:'first'),
+    // What changed: opens once after an update for anyone who has agreed to the notice before (new visitors skip it).
+    [patch, setPatch] = useState(()=>{try{return patchUnseen()&&localStorage.getItem('bstom.notice')!==null;}catch{return false;}}),
     [storageError, setStorageError] = useState(false),
     [modal, setModal] = useState<"project" | "topic" | null>(null),
     [topicDraft, setTopicDraft] = useState(''),
@@ -138,16 +146,37 @@ function App() {
   const {visible, motionOff} = useMotionPreference(store.reduceMotion);
   const stage = useDialogueStage(session.id, session.messages, session.agents, paused, visible, route === 'brainstorm',session.engine);
   const pending=useRef(false);
+  // Developer mode: the table's internal events, per engine table (kept in memory only, for the 개발 tab).
+  const [devLog,setDevLog]=useState<Record<string,EngineEvent[]>>({});
+  const developer=isDeveloper(store.name);
+  const devOn=useRef(developer);devOn.current=developer;
   const onEngineEvent=(event:EngineEvent)=>{
+    if(devOn.current&&event.session_id&&keepForDev(event))
+      setDevLog(old=>({...old,[event.session_id]:[...(old[event.session_id]||[]),event].slice(-DEV_KEEP)}));
     setStore(old=>({...old,sessions:old.sessions.map(s=>applyEngineEvent(s,event))}));
-    if(event.type==='provider_error')setToast(['daily_quota_exhausted','credit_required','authentication_failed'].includes(event.data.code)?errorText(new EngineError(event.data.code)):'연결을 다시 확인하고 있어요.');
+    if(event.type==='provider_error')setToast(['daily_quota_exhausted','credit_required','authentication_failed','provider_unavailable'].includes(event.data.code)?errorText(new EngineError(event.data.code)):tr('연결을 다시 확인하고 있어요.','Checking the connection again.'));
+    // Safety limits pause a table or make the friends wait; say why, since nothing else on screen does.
+    if(event.type==='budget_reached'&&(event.data.scope==='hard'||event.data.scope==='credits'))setToast(errorText(new EngineError(event.data.reason)));
+    // One friend line on screen = one credit; the server sends what is left after each line and after a coupon.
+    if(event.type==='credits')setCredits({...event.data,enabled:true});
+    if(event.type==='budget_reached'&&event.data.credits)setCredits({...event.data.credits,enabled:true});
+    // Phase 2: a table may also go quiet because it needs the user's answer or kept circling one point.
+    // A concluded round shows its own card (Concluded) instead of a toast.
+    if(event.type==='conversation_idle'&&event.data?.reason!=='concluded')setToast(event.data?.reason==='needs_more'
+      ?tr('친구들이 더 보탤 게 없대요. 조건이나 방향을 하나 더 알려 주면 이어서 이야기해요.','The friends have nothing more to add. Tell them one more condition or direction and they will carry on.')
+      :event.data?.reason==='needs_user'
+      ?tr('친구들이 네 답을 기다리고 있어요. 물어본 것에 답해 주면 이어서 이야기해요.','The friends are waiting for your answer. Reply and they will carry on.')
+      :['stalled','saturated'].includes(event.data?.reason)
+      ?tr('지금은 더 보탤 생각이 없어서 테이블이 잠시 조용해요. 지금까지 나온 생각은 그대로 있어요. 새 방향을 말하거나 이어가기를 누르면 다시 시작해요.','Nothing new to add right now, so the table went quiet. Everything so far is kept. Suggest a direction or press Continue to go on.')
+      :tr('친구들이 한참 이야기해서 잠깐 기다리고 있어요. 말을 걸거나 이어가기를 누르면 다시 시작해요.','The friends talked for a while and are waiting. Say something or press Continue to go on.'));
   };
   const {connection,sendTyping}=useEngineConnection(session.engine?.id,onEngineEvent,setToast);
   // Fetch the table art while the user is still typing a topic, so the scene is ready when it opens.
   useEffect(()=>{preloadSceneArt();},[]);
   useEffect(()=>{
     let cancelled=false;
-    request<EngineConfig>('/api/config').then(value=>{if(!cancelled)setConfig(value);}).catch(()=>{if(!cancelled)setToast(['localhost','127.0.0.1','[::1]'].includes(location.hostname)?'대화 서버에 연결하지 못했어요. Bstom.cmd로 앱을 열어 주세요.':'대화 서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.');});
+    request<EngineConfig>('/api/config').then(value=>{if(!cancelled)setConfig(value);}).catch(()=>{if(!cancelled)setToast(['localhost','127.0.0.1','[::1]'].includes(location.hostname)?tr('대화 서버에 연결하지 못했어요. Bstom.cmd로 앱을 열어 주세요.','Could not reach the chat server. Please open the app with Bstom.cmd.'):tr('대화 서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.','Could not reach the chat server. Please refresh in a moment.'));});
+    request<Credits>('/api/credits').then(value=>{if(!cancelled)setCredits(value);}).catch(()=>{});
     request<Parameters<typeof importHistory>[1]>('/api/sessions').then(rows=>{if(!cancelled)setStore(old=>importHistory(old,rows));}).catch(()=>{});
     return()=>{cancelled=true;};
   },[]);
@@ -214,16 +243,16 @@ function App() {
     const existing=store.ideas.find(i=>i.sessionId===session.id&&(i.messageId===m.id||i.text===m.text));
     if(existing){
       setStore(old=>({...old,ideas:old.ideas.filter(i=>i.id!==existing.id)}));
-      notify("아이디어에서 뺐어요.");
+      notify(tr('아이디어에서 뺐어요.','Removed from ideas.'));
       return;
     }
     addIdea(m.text,session.id,m.speaker,m.id);
-    notify("아이디어로 담았어요.");
+    notify(tr('아이디어로 담았어요.','Saved as an idea.'));
   }
   function quote(m: Message){
     const who=speakerName(m.speaker,store.name);
     updateSession(s=>({...s,notes:(s.notes.trim()?s.notes.replace(/\s*$/,'\n\n'):'')+`> ${m.text.replace(/\s+/g,' ')} — ${who}\n`}));
-    notify("메모에 인용했어요.");
+    notify(tr('메모에 인용했어요.','Quoted in your notes.'));
   }
   const changeIdea=(id:string,change:(i:Idea)=>Idea)=>setStore(old=>({...old,ideas:old.ideas.map(i=>i.id===id?change(i):i)}));
   function jumpToIdea(idea:Idea){
@@ -234,10 +263,10 @@ function App() {
     setJump({id:idea.messageId,nonce:Date.now()});
   }
   const ideaActions=(sessionId:string):IdeaActions=>({
-    onAdd:text=>{addIdea(text,sessionId);notify("아이디어를 추가했어요.");},
+    onAdd:text=>{addIdea(text,sessionId);notify(tr('아이디어를 추가했어요.','Idea added.'));},
     onPick:id=>changeIdea(id,i=>({...i,picked:!i.picked})),
     onEdit:(id,text)=>changeIdea(id,i=>({...i,text,title:ideaTitle(text)})),
-    onDelete:id=>{setStore(old=>({...old,ideas:old.ideas.filter(i=>i.id!==id)}));notify("아이디어를 삭제했어요.");},
+    onDelete:id=>{setStore(old=>({...old,ideas:old.ideas.filter(i=>i.id!==id)}));notify(tr('아이디어를 삭제했어요.','Idea deleted.'));},
     onJump:jumpToIdea,
   });
   useEffect(()=>{try{localStorage.setItem('bstom.drift',drift);}catch{}},[drift]);
@@ -254,7 +283,7 @@ function App() {
   async function createTable(title:string,project:string,ids:AgentId[],space:string,spread:Drift=drift,placeholder?:string){
     const available=config||await request<EngineConfig>('/api/config');
     if(available.default_mode==='compatible'&&!available.live_available)throw new EngineError('api_key_not_configured');
-    const snapshot=await request<Snapshot>('/api/sessions',{topic:title,mode:available.default_mode,agent_ids:ids.map(id=>SERVER_AGENT[id]),theme:'mint',replace_active:true,drift:spread,speed,user_name:store.name.trim().slice(0,24)});
+    const snapshot=await request<Snapshot>('/api/sessions',{topic:title,mode:available.default_mode,agent_ids:ids.map(id=>SERVER_AGENT[id]),theme:'mint',replace_active:true,drift:spread,speed,language:lang,user_name:(store.name==='나'?tr('나','Me'):store.name).trim().slice(0,24)});
     const s={...fromSnapshot(snapshot,undefined,project),theme:space,id:placeholder||snapshot.id};
     setStore(old=>{
       const prev=placeholder?old.sessions.find(x=>x.id===placeholder):undefined;
@@ -280,7 +309,7 @@ function App() {
       const table=await createTable(title,project,selected,theme,drift,localId);
       await sendUserMessage(table.engine!.id,title,
         snapshot=>onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot}),
-        ()=>notify('대화 기록에 다시 연결하고 있어요.'));
+        ()=>notify(tr('대화 기록에 다시 연결하고 있어요.','Reconnecting to the chat history.')));
       if(next===undefined)setTopic('');
     }catch(error){
       // Nothing reached the server (or it refused): back to the topic box with the text kept.
@@ -295,10 +324,10 @@ function App() {
     pending.current=true;setBusy(true);
     try{
       let current=session;
-      if(!current.engine||['archived','ended'].includes(current.engine.status)){current=await createTable(session.topic,session.project,session.agents,session.theme,session.drift);if(session.engine)notify('지난 대화는 기록에 두고, 같은 주제로 새 테이블을 열었어요.');}
+      if(!current.engine||['archived','ended'].includes(current.engine.status)){current=await createTable(session.topic,session.project,session.agents,session.theme,session.drift);if(session.engine)notify(tr('지난 대화는 기록에 두고, 같은 주제로 새 테이블을 열었어요.','The last chat stays in history; a new table opened on the same topic.'));}
       await sendUserMessage(current.engine!.id,text,
         snapshot=>onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot}),
-        ()=>notify('메시지는 전달됐어요. 대화 기록을 다시 연결하고 있어요.'));
+        ()=>notify(tr('메시지는 전달됐어요. 대화 기록을 다시 연결하고 있어요.','Message sent. Reconnecting to the chat history.')));
       return true;
     }catch(error){notify(errorText(error));return false;}
     finally{pending.current=false;setBusy(false);}
@@ -323,7 +352,7 @@ function App() {
       }
       // A closed table only gets a new title here; starting a table would end whatever runs in another tab.
       else updateSession(s=>({...s,topic:topicDraft.trim(),renamed:true}));
-      setModal(null);notify('주제를 수정했어요.');
+      setModal(null);notify(tr('주제를 수정했어요.','Topic updated.'));
     }catch(error){notify(errorText(error));}
     finally{pending.current=false;setBusy(false);}
   }
@@ -362,7 +391,7 @@ function App() {
         onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot});
       }
       else setStore(old=>({...old,sessions:old.sessions.map(s=>s.id===id?{...s,topic:title.trim(),renamed:true}:s)}));
-      setManage(null);notify('대화 이름을 바꿨어요.');
+      setManage(null);notify(tr('대화 이름을 바꿨어요.','Chat renamed.'));
     }catch(error){notify(errorText(error));}
     finally{pending.current=false;setBusy(false);}
   }
@@ -370,7 +399,7 @@ function App() {
     const name=store.projects.find(p=>p.id===project)?.name;
     if(project&&!name)return;
     setStore(old=>({...old,sessions:old.sessions.map(s=>s.id===id?{...s,project}:s)}));
-    setManage(null);notify(name?`‘${name}’ 프로젝트로 옮겼어요.`:'채팅 목록으로 뺐어요.');
+    setManage(null);notify(name?tr(`‘${name}’ 프로젝트로 옮겼어요.`,`Moved to ‘${name}’.`):tr('채팅 목록으로 뺐어요.','Moved to the chat list.'));
   }
   function submitManage(){
     if(!manage)return;
@@ -378,29 +407,29 @@ function App() {
     if(kind==='renameProject'){
       if(!draft)return;
       setStore(old=>({...old,projects:old.projects.map(p=>p.id===id?{...p,name:draft}:p)}));
-      setManage(null);notify('프로젝트 이름을 바꿨어요.');
+      setManage(null);notify(tr('프로젝트 이름을 바꿨어요.','Project renamed.'));
     }else if(kind==='renameSession')void renameSession(id,draft);
     else if(kind==='moveSession')moveSession(id,draft);
     else if(kind==='deleteSession'){
       const target=store.sessions.find(s=>s.id===id);
-      if(target)void removeSessions([target],(old,done)=>dropSessions(old,done),'대화를 삭제했어요.');
+      if(target)void removeSessions([target],(old,done)=>dropSessions(old,done),tr('대화를 삭제했어요.','Chat deleted.'));
     }else if(kind==='deleteProject'){
       const moved=store.sessions.some(s=>s.project===id&&!isBlank(s));
       setStore(old=>dropProject(old,id));
-      setManage(null);notify(moved?'프로젝트를 삭제했어요. 안의 대화는 채팅 목록으로 옮겼어요.':'프로젝트를 삭제했어요.');
+      setManage(null);notify(moved?tr('프로젝트를 삭제했어요. 안의 대화는 채팅 목록으로 옮겼어요.','Project deleted. Its chats moved to the chat list.'):tr('프로젝트를 삭제했어요.','Project deleted.'));
     }
   }
   const thinking=session.engine?.agents.filter(a=>a.typing||a.state==='THINKING').map(a=>agents.find(v=>v.id===a.id)?.name).join(', ');
-  const statusText=connection==='connecting'?'연결 중':session.engine?.status==='archived'?'보관됨':session.engine?.status==='ended'?'종료됨':paused?'일시정지':session.engine?.waitingForStart?'준비됨':thinking?`${thinking} 입력 중`:'대화 중';
+  const statusText=connection==='connecting'?tr('연결 중','Connecting'):session.engine?.status==='archived'?tr('보관됨','Archived'):session.engine?.status==='ended'?tr('종료됨','Ended'):paused?tr('일시정지','Paused'):session.engine?.waitingForStart?tr('준비됨','Ready'):thinking?tr(`${thinking} 입력 중`,`${thinking} is typing`):tr('대화 중','Chatting');
   const closed=!!session.engine&&['archived','ended'].includes(session.engine.status);
   const statusKind=connection==='connecting'?'connecting':closed?'closed':paused?'paused':thinking?'thinking':'live';
   const sessionIdeas = store.ideas.filter((i) => i.sessionId === session.id);
   return (
     <div className={motionOff ? "app reduce-motion" : "app"}>
       <a className="skip-link" href="#main">
-        본문으로 이동
+        {tr('본문으로 이동','Skip to content')}
       </a>
-      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} developer={isDeveloper(store.name)} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} onFriends={()=>setFriends({})} />
+      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} developer={isDeveloper(store.name)} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} onFriends={()=>setFriends({})} credits={credits} />
       <div
         className={`workspace ${hasTable ? 'brainstorm-workspace panel-open' : ''} ${sidebarOpen ? '' : 'sidebar-collapsed'}`}
       >
@@ -426,13 +455,13 @@ function App() {
               <section className="topic-banner">
                 <div>
                   <h1>{session.topic}</h1>
-                  {session.goal && session.goal !== session.topic ? <p className="goal-line" title="세 친구가 함께 보는 목표예요. 말을 걸면 목표가 바뀔 수 있어요."><span>목표</span>{session.goal}</p> : null}
+                  {session.goal && session.goal !== session.topic ? <p className="goal-line" title={tr('세 친구가 함께 보는 목표예요. 말을 걸면 목표가 바뀔 수 있어요.','The goal the three friends keep in view. It can change when you speak.')}><span>{tr('목표','Goal')}</span>{session.goal}</p> : null}
                 </div>
                 <Button
                   className="button ghost"
                   onClick={() => {setTopicDraft(session.topic); setModal('topic');}}
-                  aria-label="주제 수정"
-                  title="주제 수정"
+                  aria-label={tr('주제 수정','Edit topic')}
+                  title={tr('주제 수정','Edit topic')}
                 >
                   <PencilLine size={18}/>
                 </Button>
@@ -443,25 +472,25 @@ function App() {
                     <span className="status-dot" aria-hidden="true" />
                     <span className={statusKind==='thinking'||statusKind==='closed'||statusKind==='paused'?'live-text':'sr-only'}>{statusText}</span>
                   </span>
-                  {session.engine&&['running','paused'].includes(session.engine.status)&&<div className="table-controls" role="group" aria-label="대화 조절">
+                  {session.engine&&['running','paused'].includes(session.engine.status)&&<div className="table-controls" role="group" aria-label={tr('대화 조절','Chat controls')}>
                     <Button variant="ghost" className={`table-control ${paused||session.engine.awaitingUser?'is-resume':''}`} aria-pressed={paused} disabled={busy}
-                      title={paused||session.engine.awaitingUser?'대화 이어가기':'대화 잠깐 멈추기'}
+                      title={paused||session.engine.awaitingUser?tr('대화 이어가기','Continue the chat'):tr('대화 잠깐 멈추기','Pause the chat')}
                       onClick={() => void control(paused?'resume':session.engine?.awaitingUser?'continue':'pause')}>
-                      {paused||session.engine.awaitingUser?<><Play size={13}/>이어가기</>:<><Pause size={13}/>멈추기</>}
+                      {paused||session.engine.awaitingUser?<><Play size={13}/>{tr('이어가기','Continue')}</>:<><Pause size={13}/>{tr('멈추기','Pause')}</>}
                     </Button>
-                    <Button variant="ghost" className="table-control" disabled={busy} onClick={()=>void control('end')} title="대화 마치기"><Square size={12}/>마치기</Button>
+                    <Button variant="ghost" className="table-control" disabled={busy} onClick={()=>void control('end')} title={tr('대화 마치기','End the chat')}><Square size={12}/>{tr('마치기','End')}</Button>
                   </div>}
-                  {session.engine&&['running','paused'].includes(session.engine.status)&&<div className="speed-picker" role="radiogroup" aria-label="대화 속도" title="친구들이 말을 주고받는 속도예요. 내 말에는 언제나 바로 답해요.">
+                  {session.engine&&['running','paused'].includes(session.engine.status)&&<div className="speed-picker" role="radiogroup" aria-label={tr('대화 속도','Chat speed')} title={tr('친구들이 말을 주고받는 속도예요. 내 말에는 언제나 바로 답해요.','How fast the friends pass lines. They always answer you right away.')}>
                     <Gauge size={14} aria-hidden="true"/>
                     {SPEEDS.map(s=><button type="button" role="radio" key={s.id} aria-checked={speed===s.id} title={s.hint} onClick={()=>void changeSpeed(s.id)}>{s.name}</button>)}
                   </div>}
-                  <ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===session.project)?session.project:''} label="이 대화의 프로젝트"
+                  <ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===session.project)?session.project:''} label={tr('이 대화의 프로젝트','Project for this chat')}
                     onChange={id=>{if(id!==session.project)moveSession(session.id,id);}} onNewProject={()=>{setNewProjectFor('session');setModal('project');}} />
                 </div>
                 <a
                   href="#themes"
-                  aria-label="테마"
-                  title="테마"
+                  aria-label={tr('테마','Theme')}
+                  title={tr('테마','Theme')}
                   onClick={() => {
                     setTheme(session.theme);
                   }}
@@ -480,26 +509,30 @@ function App() {
                 performanceKey={stage.activeMessage?.id}
                 onRead={(id)=>{setTab('Flow');if(id)setJump({id,nonce:Date.now()});document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
               />
+              {!closed&&session.engine?.status==='running'&&session.engine.awaitingUser&&session.engine.concluded&&
+                <Concluded session={session} busy={busy} motionOff={motionOff} onContinue={()=>void control('continue')} onFinish={()=>void control('end')} />}
               {closed&&LOCAL_PREVIEW&&<WrapUp session={session} ideas={sessionIdeas} notify={notify} motionOff={motionOff}
                 onOutcome={outcome=>updateSession(s=>({...s,outcome,outcomePending:false}))}
                 onNote={notes=>updateSession(s=>({...s,notes}))}
                 onMap={()=>{setTab('Map');document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
                 onJump={id=>{setTab('Flow');setJump({id,nonce:Date.now()});}} />}
+              {closed&&(session.outcomePending||session.outcome)&&session.messages.some(m=>m.speaker!=='user'&&m.text.trim())&&
+                <Concluded session={session} motionOff={motionOff} final />}
               {closed&&<EndFeedback session={session} />}
               {closed&&NEXT_TOPICS&&<NextTopics session={session} busy={busy} onStart={title=>void start(title)}
                 onMap={()=>{setTab('Map');document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}} />}
               <MessageComposer onSend={send} disabled={busy||!!session.launching}
                 onTyping={session.engine?.status==='running'&&!session.engine.waitingForStart&&connection==='connected'?sendTyping:undefined}
-                placeholder={closed?'메시지를 보내면 같은 주제로 새 테이블을 열어요':undefined} />
+                placeholder={closed?tr('메시지를 보내면 같은 주제로 새 테이블을 열어요','Send a message to open a new table on the same topic'):undefined} />
             </>
           ) : (
             <>
-              {!showTopic&&<a className="back-link" href="#brainstorm" aria-label="테이블로 돌아가기" title="테이블로 돌아가기">
+              {!showTopic&&<a className="back-link" href="#brainstorm" aria-label={tr('테이블로 돌아가기','Back to the table')} title={tr('테이블로 돌아가기','Back to the table')}>
                 <ArrowLeft size={16} />
               </a>}
               {showTopic && (
                 <TopicPage
-                  projectSlot={<ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===store.project)?store.project:''} label="저장할 프로젝트"
+                  projectSlot={<ProjectPicker projects={store.projects} value={store.projects.some(p=>p.id===store.project)?store.project:''} label={tr('저장할 프로젝트','Save to project')}
                     onChange={id=>setStore(old=>({...old,project:id}))} onNewProject={()=>{setNewProjectFor('start');setModal('project');}} />}
                   topic={topic}
                   setTopic={setTopic}
@@ -546,19 +579,23 @@ function App() {
                 <HistoryPage store={store} onSession={chooseSession} onRename={id=>openManage("renameSession",id)} onMove={id=>openManage("moveSession",id)} onDelete={id=>openManage("deleteSession",id)} />
               )}
               {route === "dev" && (isDeveloper(store.name) ? <DevPage /> : (
-                <div className="page"><p>개발자 모드는 프로필 이름이 '개발자'일 때만 열려요.</p></div>
+                <div className="page"><p>{tr("개발자 모드는 프로필 이름이 '개발자'일 때만 열려요.","Developer mode opens only when the profile name is '개발자'.")}</p></div>
               ))}
               {route === "profile" && (
                 <ProfilePage
                   store={store}
                   onSave={(name) => {
                     setStore((old) => ({ ...old, name }));
-                    notify(isDeveloper(name)?"개발자 모드가 켜졌어요. 위쪽 메뉴에서 열 수 있어요.":"프로필을 저장했어요.");
+                    notify(isDeveloper(name)?tr('개발자 모드가 켜졌어요. 위쪽 메뉴에서 열 수 있어요.','Developer mode is on. Open it from the top menu.'):tr('프로필을 저장했어요.','Profile saved.'));
                   }}
                   onMotion={(reduceMotion) =>
                     setStore((old) => ({ ...old, reduceMotion }))
                   }
                   onNotice={() => setNotice('again')}
+                  onPatchNotes={() => setPatch(true)}
+                  credits={credits}
+                  onCredits={setCredits}
+                  notify={notify}
                 />
               )}
             </>
@@ -566,7 +603,7 @@ function App() {
         </main>
         {hasTable && (
           <RightPanel
-            tab={tab}
+            tab={tab==='Dev'&&!developer?'Flow':tab}
             onTab={setTab}
             session={session}
             ideas={sessionIdeas}
@@ -580,25 +617,26 @@ function App() {
             jump={jump}
             onFriend={(id)=>setFriends({initial:id})}
             onJumpTo={(id)=>{setTab('Flow');setJump({id,nonce:Date.now()});}}
+            devEvents={developer?(devLog[session.engine?.id||'']||[]):undefined}
           />
         )}
       </div>
       {storageError && (
         <div className="storage-warning" role="alert">
-          브라우저 저장 공간을 사용할 수 없어 변경 내용이 이번 화면에만
-          유지됩니다.
+          {tr('브라우저 저장 공간을 사용할 수 없어 변경 내용이 이번 화면에만 유지됩니다.','Browser storage is unavailable, so changes last only on this screen.')}
         </div>
       )}
       {friends && (
         <FriendsOverlay initial={friends.initial} onClose={()=>setFriends(null)}
           {...(!hasTable&&showTopic?{selected,onSelected:setSelected}:{})} />
       )}
-      {notice==='first'&&<NoticeDialog onAgree={()=>{rememberNotice();setNotice(null);}}/>}
+      {notice==='first'&&<NoticeDialog onAgree={()=>{rememberNotice();if(!patch)rememberPatch();setNotice(null);}}/>}
+      {patch&&notice===null&&<PatchNotesDialog onClose={()=>{rememberPatch();setPatch(false);}}/>}
       {notice==='again'&&<NoticeDialog onClose={()=>setNotice(null)}/>}
       {newBuild && (
         <div className="update-bar" role="status">
-          <span>새 버전이 나왔어요</span>
-          <button type="button" onClick={() => location.reload()}>새로고침</button>
+          <span>{tr('새 버전이 나왔어요. 새로고침하면 바뀐 점을 보여 드려요','A new version is out. Refresh to see what changed')}</span>
+          <button type="button" onClick={() => location.reload()}>{tr('새로고침','Refresh')}</button>
         </div>
       )}
       {toast && (
@@ -607,11 +645,11 @@ function App() {
           {toast}
         </div>
       )}
-      {modal === 'topic' && <Modal title="주제 수정" onClose={()=>setModal(null)}>
+      {modal === 'topic' && <Modal title={tr('주제 수정','Edit topic')} onClose={()=>setModal(null)}>
         <form onSubmit={e=>{e.preventDefault();void editTopic();}}>
-          <label htmlFor="topic-edit">함께 나눌 주제</label>
+          <label htmlFor="topic-edit">{tr('함께 나눌 주제','Topic to talk about')}</label>
           <input id="topic-edit" autoFocus required maxLength={500} value={topicDraft} onChange={e=>setTopicDraft(e.target.value)} />
-          <Button variant="primary">수정 내용 저장</Button>
+          <Button variant="primary">{tr('수정 내용 저장','Save changes')}</Button>
         </form>
       </Modal>}
       {manage && (()=>{
@@ -620,19 +658,19 @@ function App() {
         const submit=(e:React.FormEvent)=>{e.preventDefault();submitManage();};
         if(manage.kind==='renameProject'||manage.kind==='renameSession'){
           const isProject=manage.kind==='renameProject';
-          return <Modal title={isProject?'프로젝트 이름 바꾸기':'대화 이름 바꾸기'} onClose={close}>
+          return <Modal title={isProject?tr('프로젝트 이름 바꾸기','Rename project'):tr('대화 이름 바꾸기','Rename chat')} onClose={close}>
             <form onSubmit={submit}>
-              <label htmlFor="manage-name">{isProject?'프로젝트 이름':'대화 이름'}</label>
+              <label htmlFor="manage-name">{isProject?tr('프로젝트 이름','Project name'):tr('대화 이름','Chat name')}</label>
               <input id="manage-name" autoFocus required maxLength={isProject?40:120} value={manageDraft} onChange={e=>setManageDraft(e.target.value)} />
-              <Button variant="primary" disabled={busy}>저장</Button>
+              <Button variant="primary" disabled={busy}>{tr('저장','Save')}</Button>
             </form>
           </Modal>;
         }
-        if(manage.kind==='moveSession')return <Modal title={target?.project?'프로젝트 옮기기':'프로젝트에 넣기'} onClose={close}>
-          <p className="modal-lead"><strong>{target?.topic}</strong> 대화를 둘 곳을 고르세요.</p>
+        if(manage.kind==='moveSession')return <Modal title={target?.project?tr('프로젝트 옮기기','Move project'):tr('프로젝트에 넣기','Add to project')} onClose={close}>
+          <p className="modal-lead">{tr('','Choose where to put ')}<strong>{target?.topic}</strong>{tr(' 대화를 둘 곳을 고르세요.','.')}</p>
           <div className="move-list" role="list">
             {target?.project&&<button type="button" role="listitem" className="move-option" onClick={()=>moveSession(manage.id,'')}>
-              <MessageCircle size={17} /><span>프로젝트에서 빼기 (채팅 목록)</span><ChevronRight size={15} />
+              <MessageCircle size={17} /><span>{tr('프로젝트에서 빼기 (채팅 목록)','Remove from project (chat list)')}</span><ChevronRight size={15} />
             </button>}
             {store.projects.filter(p=>p.id!==target?.project).map(p=>(
               <button key={p.id} type="button" role="listitem" className="move-option" onClick={()=>moveSession(manage.id,p.id)}>
@@ -643,35 +681,35 @@ function App() {
         </Modal>;
         if(manage.kind==='deleteProject'){
           const inside=store.sessions.filter(s=>s.project===manage.id&&!isBlank(s)).length;
-          return <Modal title="프로젝트 삭제" onClose={close}>
+          return <Modal title={tr('프로젝트 삭제','Delete project')} onClose={close}>
             <form onSubmit={submit} className="confirm-form">
-              <p><strong>{project?.name}</strong> 프로젝트를 삭제할까요?</p>
-              <p className="confirm-note">{inside?`안의 대화 ${inside}개는 지우지 않고 채팅 목록으로 옮겨요.`:'비어 있는 프로젝트예요.'}</p>
+              <p>{tr('','Delete the project ')}<strong>{project?.name}</strong>{tr(' 프로젝트를 삭제할까요?','?')}</p>
+              <p className="confirm-note">{inside?tr(`안의 대화 ${inside}개는 지우지 않고 채팅 목록으로 옮겨요.`,`Its ${inside} chat(s) will not be deleted; they move to the chat list.`):tr('비어 있는 프로젝트예요.','This project is empty.')}</p>
               <div className="confirm-actions">
-                <Button type="button" variant="ghost" onClick={close}>취소</Button>
-                <Button variant="primary" className="danger" autoFocus>삭제</Button>
+                <Button type="button" variant="ghost" onClick={close}>{tr('취소','Cancel')}</Button>
+                <Button variant="primary" className="danger" autoFocus>{tr('삭제','Delete')}</Button>
               </div>
             </form>
           </Modal>;
         }
         const sessionsInside=target?[target]:[];
         const ideaCount=store.ideas.filter(i=>sessionsInside.some(s=>s.id===i.sessionId)).length;
-        return <Modal title="대화 삭제" onClose={close}>
+        return <Modal title={tr('대화 삭제','Delete chat')} onClose={close}>
           <form onSubmit={submit} className="confirm-form">
             <p>
-              <strong>{target?.topic}</strong> 대화를 삭제할까요?
-              {ideaCount>0&&<> 여기서 담은 아이디어 {ideaCount}개도 함께 지워져요.</>}
+              {tr('','Delete the chat ')}<strong>{target?.topic}</strong>{tr(' 대화를 삭제할까요?','?')}
+              {ideaCount>0&&<>{tr(` 여기서 담은 아이디어 ${ideaCount}개도 함께 지워져요.`,` The ${ideaCount} idea(s) saved from it will be deleted too.`)}</>}
             </p>
-            <p className="confirm-note">기록 파일은 지우지 않고 이 PC의 data/trash 폴더에 보관해요.</p>
+            <p className="confirm-note">{tr('기록 파일은 지우지 않고 이 PC의 data/trash 폴더에 보관해요.','The record file is not erased; it is kept in data/trash on this PC.')}</p>
             <div className="confirm-actions">
-              <Button type="button" variant="ghost" onClick={close}>취소</Button>
-              <Button variant="primary" className="danger" disabled={busy} autoFocus>삭제</Button>
+              <Button type="button" variant="ghost" onClick={close}>{tr('취소','Cancel')}</Button>
+              <Button variant="primary" className="danger" disabled={busy} autoFocus>{tr('삭제','Delete')}</Button>
             </div>
           </form>
         </Modal>;
       })()}
       {modal === "project" && (
-        <Modal title="새 프로젝트 만들기" onClose={() => setModal(null)}>
+        <Modal title={tr('새 프로젝트 만들기','New project')} onClose={() => setModal(null)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -686,10 +724,10 @@ function App() {
               }));
               setProjectName("");
               setModal(null);setNewProjectFor(null);
-              notify(target ? `‘${name}’ 프로젝트를 만들고 이 대화를 넣었어요.` : "새 프로젝트를 만들었어요.");
+              notify(target ? tr(`‘${name}’ 프로젝트를 만들고 이 대화를 넣었어요.`,`Created ‘${name}’ and added this chat.`) : tr('새 프로젝트를 만들었어요.','New project created.'));
             }}
           >
-            <label htmlFor="project-name">프로젝트 이름</label>
+            <label htmlFor="project-name">{tr('프로젝트 이름','Project name')}</label>
             <input
               id="project-name"
               required
@@ -697,9 +735,9 @@ function App() {
               maxLength={40}
               value={projectName}
               onChange={(e) => setProjectName(e.target.value)}
-              placeholder="예: 다음 여행의 작은 발견"
+              placeholder={tr('예: 다음 여행의 작은 발견','e.g. Small finds for my next trip')}
             />
-            <Button variant="primary">프로젝트 만들기</Button>
+            <Button variant="primary">{tr('프로젝트 만들기','Create project')}</Button>
           </form>
         </Modal>
       )}

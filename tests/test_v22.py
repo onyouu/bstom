@@ -312,10 +312,12 @@ def test_branch_no_longer_asks_for_a_new_object():
     assert "같은 물건" not in MOVES["branch"] and "버리지 말고" in MOVES["branch"]
 
 
-def test_tables_have_no_length_cap_by_default_and_body_hint_still_fires():
+def test_tables_stop_at_1000_messages_by_default_and_body_hint_still_fires():
     from bstom.config import Settings
     defaults = Settings(_env_file=None)
-    assert defaults.session_max_messages == 0 and defaults.session_max_seconds == 0 and defaults.session_max_calls == 0
+    assert defaults.session_max_messages == 1000 and defaults.session_max_seconds == 0
+    # The call/cost limits are safety limits that pause a table; they never end it (2026-12-09).
+    assert defaults.session_max_calls > 0 and defaults.session_max_cost_usd > 0
     # Fix C keeps its old timing (half of the former 40-line cap) without a cap.
     assert 2 * defaults.body_hint_after_lines == 40
 

@@ -3,6 +3,7 @@ import {KeyRound,LogOut,RefreshCw,Smartphone,Globe,Wallet,MessageSquareHeart} fr
 import {request,EngineError} from '../data/engine';
 import {Button,Card} from '../components/ui';
 import {PageHeading} from './Pages';
+import {CreditPanel} from './DevCredits';
 
 /** Developer mode shows for the profile name "개발자"; the server still asks for the developer key. */
 export const isDeveloper=(name:string)=>name.trim()==='개발자';
@@ -10,7 +11,7 @@ export const isDeveloper=(name:string)=>name.trim()==='개발자';
 type Visitor={id:string;name:string;ip:string;device:string;first_seen:number;last_seen:number;online:boolean;visits:number;days:number;developer?:boolean;consent?:{version:string;at:number}};
 type Stats={visitors:number;consented:number;returning:number;return_rate:number;multi_day:number;today:number;week:number;visits:number};
 type Table={id:string;topic:string;mode:string;status:string;source:string;visitor:string|null;user_name:string;
-  messages:number;user_lines:number;watching:number;created:number;updated_at:number};
+  messages:number;user_lines:number;watching:number;visible?:number;calls?:number;cost?:number|null;unused_cost?:number|null;pause_reason?:string|null;phase?:string|null;quiet_reason?:string|null;created:number;updated_at:number};
 type Overview={now:number;visitors:Visitor[];tables:Table[];stats?:Stats;share:{open:boolean;tables:number;max_tables:number}};
 type Usage={available:boolean;reason?:string;limit?:number|null;used?:number;remaining?:number|null;resets?:string|null;
   today?:number;week?:number;month?:number;checked_at:number;open_table_calls:number};
@@ -99,6 +100,7 @@ export function DevPage(){
       </div>}
       <FeedbackPanel now={now} tick={tick} onPerson={id=>{setPerson(id);document.querySelector('.dev-grid')?.scrollIntoView({block:'start',behavior:'smooth'});}}/>
       <UsagePanel usage={usage} now={now} onRefresh={()=>setUsageTick(n=>n+1)}/>
+      <CreditPanel tick={tick}/>
       <div className="dev-grid">
         <div className="dev-col">
           <Card className="dev-card">
@@ -131,7 +133,7 @@ export function DevPage(){
                     <span className={`dev-badge ${t.status}`}>{STATUS[t.status]||t.status}</span>
                     <span className="dev-main">
                       <strong>{t.topic||'(주제 없음)'}</strong>
-                      <span>{who(t)} · 대화 {t.messages}줄 · 사용자 {t.user_lines}번{t.watching?` · 보는 중 ${t.watching}`:''}{t.mode==='mock'?' · 연습':''}</span>
+                      <span>{who(t)} · 대화 {t.messages}줄 · 사용자 {t.user_lines}번{t.watching?` · 연결 ${t.watching}(보는 중 ${t.visible??t.watching})`:''}{t.calls?` · 호출 ${t.calls}`:''}{typeof t.cost==='number'?` · ${'$'}${t.cost.toFixed(3)}`:''}{t.unused_cost?` (안 쓰인 발화 ${'$'}${t.unused_cost.toFixed(3)})`:''}{t.pause_reason?` · 멈춤: ${t.pause_reason}`:''}{t.quiet_reason?` · 조용함: ${t.quiet_reason}`:''}{t.mode==='mock'?' · 연습':''}</span>
                     </span>
                     <span className="dev-meta">{ago(now,t.updated_at)}</span>
                   </button>

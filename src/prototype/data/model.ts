@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 export type AgentId = 'mint' | 'purple' | 'pink';
 /** Seats drawn in the approved table art. New friends sit in a free seat until their own art exists. */
 export type SeatId = 'mint' | 'purple' | 'pink';
@@ -6,20 +7,22 @@ export const MAX_FRIENDS = 3;
 export type PastId = 'lemon' | 'sky' | 'cocoa';
 export type Speaker = AgentId | PastId | 'user';
 export const pastFriends:Record<PastId,{name:string;color:string;ink:string}> = {
- lemon:{name:'레몬',color:'#fddc8a',ink:'#8a5a00'},sky:{name:'하늘',color:'#a9d6fb',ink:'#1d5a93'},cocoa:{name:'코코',color:'#e3c3a4',ink:'#6b4325'},
+ lemon:{name:tr('레몬','Lemon'),color:'#fddc8a',ink:'#8a5a00'},sky:{name:tr('하늘','Sky'),color:'#a9d6fb',ink:'#1d5a93'},cocoa:{name:tr('코코','Coco'),color:'#e3c3a4',ink:'#6b4325'},
 };
 export type Message = {id:string; speaker:Speaker; text:string; time:string};
 /** How far friends may wander from the topic and the user's questions. */
 export type Drift = 'deep' | 'balanced' | 'wild';
 /** How fast friends pass lines to each other; a reply to the user never waits. */
 export type Speed = 'slow' | 'normal' | 'fast';
-export const SPEEDS:{id:Speed;name:string;hint:string}[] = [{id:'slow',name:'느리게',hint:'한 마디마다 9초쯤 쉬어요'},{id:'normal',name:'보통',hint:'한 마디마다 3초쯤 쉬어요'},{id:'fast',name:'빠르게',hint:'거의 쉬지 않고 이어 말해요'}];
+export const SPEEDS:{id:Speed;name:string;hint:string}[] = [{id:'slow',name:tr('느리게','Slow'),hint:tr('한 마디마다 17초쯤 쉬어요','About 17 seconds between lines')},{id:'normal',name:tr('보통','Normal'),hint:tr('한 마디마다 6초쯤 쉬어요','About 6 seconds between lines')},{id:'fast',name:tr('빠르게','Fast'),hint:tr('한 마디마다 2초쯤 쉬어요','About 2 seconds between lines')}];
 export const DRIFTS:{id:Drift;name:string;caption:string}[] = [
- {id:'deep',name:'파고들기',caption:'주제와 내 질문에 붙어서 깊게'},
- {id:'balanced',name:'적당히',caption:'가끔 옆길로 새도 다시 돌아와요'},
- {id:'wild',name:'마음껏',caption:'엉뚱한 곳까지 자유롭게 뻗어 가요'},
+ {id:'deep',name:tr('파고들기','Dig deep'),caption:tr('주제와 내 질문에 붙어서 깊게','Stay close to the topic and my questions')},
+ {id:'balanced',name:tr('적당히','Balanced'),caption:tr('가끔 옆길로 새도 다시 돌아와요','Wander a little, then come back')},
+ {id:'wild',name:tr('마음껏','Free'),caption:tr('엉뚱한 곳까지 자유롭게 뻗어 가요','Roam freely, even to odd places')},
 ];
-export type EngineState = {id:string; status:string; mode:'mock'|'compatible'; seq:number; awaitingUser:boolean; waitingForStart:boolean; agents:{id:AgentId;state:string;typing:boolean}[]};
+export type EngineState = {id:string; status:string; mode:'mock'|'compatible'; seq:number; awaitingUser:boolean; waitingForStart:boolean; agents:{id:AgentId;state:string;typing:boolean}[];
+ /** Why this round of talk ended (confidence / saturated / gathered); the table asks whether to go on. */
+ concluded?:string|null};
 export type Session = {id:string; topic:string; project:string; created:string; agents:AgentId[]; theme:string; drift?:Drift; messages:Message[]; notes:string; step:number; engine?:EngineState;
  /** Set when the user retitles a closed table locally; the server's archived topic no longer overrides it. */
  renamed?:boolean;
@@ -30,7 +33,7 @@ export type Session = {id:string; topic:string; project:string; created:string; 
  /** The shared goal the friends keep in view; set from the user's opening line and revised by the user's lines. */
  goal?:string};
 export type Outcome = {source:string; status:string; upto_turn:number; end_reason?:string|null; text:string;
- deliverable?:string; open?:string[]; next_steps?:string[]; to_verify?:string[]; highlights?:{turn:string;name:string;text:string}[];
+ deliverable?:string; open?:string[]; insights?:string[]; next_steps?:string[]; to_verify?:string[]; highlights?:{turn:string;name:string;text:string}[];
  checks?:{constraint:string; outcome:string; scope?:string; evidence:string}[]};
 export type Idea = {id:string; title:string; text:string; tags:string[]; sessionId:string; speaker?:Speaker; messageId?:string; picked?:boolean; createdAt?:string};
 export const ideaTitle=(text:string)=>text.length>30?text.slice(0,30)+'…':text;
@@ -42,23 +45,25 @@ export type Friend = {
  traits:string[]; voice:string; sample:string; color:string; ink:string;
 };
 export const agents:Friend[] = [
- {id:'mint',name:'민트',role:'가능성을 여는 탐험가',description:'익숙한 생각에 작은 물음표를 붙여요. 평범한 장면에서 이상한 점을 찾아 새 방향으로 살짝 틀어요.',
-  traits:['호기심','의외의 연결','방향 전환'],voice:'잘 들뜨고 빠른 말투',sample:'근데 그거 말고, 반대로 해 보면 어때?',color:'#9fe6c3',ink:'#1f6b47'},
- {id:'purple',name:'보라',role:'생각을 잇는 설계자',description:'흩어진 아이디어를 오늘 바로 해볼 수 있는 작은 실험으로 바꿔요.',
-  traits:['차분함','손이 먼저','구체적인 방법'],voice:'짧고 또박또박한 말투',sample:'일단 종이컵 세 개로 먼저 해 보자.',color:'#d7c6f7',ink:'#5a3f8c'},
- {id:'pink',name:'핑크',role:'마음을 읽는 공감가',description:'그 순간 사람이 어떤 기분일지 상상하고, 엉뚱하지만 와닿는 비유로 말해요.',
-  traits:['다정함','감정 상상','엉뚱한 비유'],voice:'따뜻하고 표현이 풍부한 말투',sample:'그거 비 오는 날 우산 빌려준 기분일 것 같아.',color:'#ffbfcb',ink:'#9b2f48'},
+ {id:'mint',name:tr('민트','Mint'),role:tr('가능성을 여는 탐험가','The explorer who opens possibilities'),description:tr('익숙한 생각에 작은 물음표를 붙여요. 평범한 장면에서 이상한 점을 찾아 새 방향으로 살짝 틀어요.','Puts a small question mark on familiar ideas. Spots the odd thing in an ordinary scene and nudges the talk somewhere new.'),
+  traits:tr('호기심|의외의 연결|방향 전환','Curiosity|Unexpected links|Changing direction').split('|'),voice:tr('잘 들뜨고 빠른 말투','Quick and easily excited'),sample:tr('근데 그거 말고, 반대로 해 보면 어때?','Wait, what if we flipped it around?'),color:'#9fe6c3',ink:'#1f6b47'},
+ {id:'purple',name:tr('보라','Violet'),role:tr('생각을 잇는 설계자','The builder who connects ideas'),description:tr('흩어진 아이디어를 오늘 바로 해볼 수 있는 작은 실험으로 바꿔요.','Turns scattered ideas into a small experiment you can try today.'),
+  traits:tr('차분함|손이 먼저|구체적인 방법','Calm|Hands-on|Concrete steps').split('|'),voice:tr('짧고 또박또박한 말투','Short and clear'),sample:tr('일단 종이컵 세 개로 먼저 해 보자.','Let\'s try it with three paper cups first.'),color:'#d7c6f7',ink:'#5a3f8c'},
+ {id:'pink',name:tr('핑크','Pink'),role:tr('마음을 읽는 공감가','The friend who reads feelings'),description:tr('그 순간 사람이 어떤 기분일지 상상하고, 엉뚱하지만 와닿는 비유로 말해요.','Imagines how people feel in the moment and says it with odd but fitting comparisons.'),
+  traits:tr('다정함|감정 상상|엉뚱한 비유','Warm|Imagining feelings|Playful comparisons').split('|'),voice:tr('따뜻하고 표현이 풍부한 말투','Warm and expressive'),sample:tr('그거 비 오는 날 우산 빌려준 기분일 것 같아.','That feels like lending someone an umbrella on a rainy day.'),color:'#ffbfcb',ink:'#9b2f48'},
 ];
 export const friendOf=(id:string)=>agents.find(a=>a.id===id);
 export const isFriend=(id:string):id is AgentId=>agents.some(a=>a.id===id);
 /** Display name for any speaker, including friends who have since left the roster. */
-export const speakerName=(id:string,me:string)=>id==='user'?me:friendOf(id)?.name||pastFriends[id as PastId]?.name||'이전 친구';
+/** The profile name as shown: the untouched default '나' reads as 'Me' in English. */
+export const displayName=(name:string)=>name==='나'?tr('나','Me'):name;
+export const speakerName=(id:string,me:string)=>id==='user'?displayName(me):friendOf(id)?.name||pastFriends[id as PastId]?.name||tr('이전 친구','Former friend');
 /** Original friends keep their own seat; new friends fill the remaining seats left → right → back. */
-export const themes=[{id:'default',name:'기본 공간',caption:'가볍게 생각을 펼치는 곳'},{id:'forest',name:'숲',caption:'싱그러운 영감의 산책'},{id:'lab',name:'연구실',caption:'호기심이 실험이 되는 곳'},{id:'space',name:'우주',caption:'상상의 경계 너머로'},{id:'cafe',name:'카페',caption:'커피 한 잔, 새로운 생각'},{id:'library',name:'도서관',caption:'차분하게 깊어지는 생각'}];
+export const themes=[{id:'default',name:tr('기본 공간','Default'),caption:tr('가볍게 생각을 펼치는 곳','A light place to spread ideas')},{id:'forest',name:tr('숲','Forest'),caption:tr('싱그러운 영감의 산책','A fresh walk for inspiration')},{id:'lab',name:tr('연구실','Lab'),caption:tr('호기심이 실험이 되는 곳','Where curiosity becomes experiments')},{id:'space',name:tr('우주','Space'),caption:tr('상상의 경계 너머로','Beyond the edge of imagination')},{id:'cafe',name:tr('카페','Cafe'),caption:tr('커피 한 잔, 새로운 생각','A cup of coffee, a new idea')},{id:'library',name:tr('도서관','Library'),caption:tr('차분하게 깊어지는 생각','Calm, deepening thoughts')}];
 export const uid=()=>crypto.randomUUID();
-export const time=()=>new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false});
+export const time=()=>new Date().toLocaleTimeString(tr('ko-KR','en-US'),{hour:'2-digit',minute:'2-digit',hour12:false});
 /** A first visit starts empty: no example table or idea, so nothing in the sidebar looks like someone else's chat. */
-export function seed():Store {const s=blankSession('');return {version:1,projects:[],project:'',unfiledChats:true,sampleRemoved:true,sessions:[s],active:s.id,ideas:[],name:'나',reduceMotion:false};}
+export function seed():Store {const s=blankSession('');return {version:1,projects:[],project:'',unfiledChats:true,sampleRemoved:true,sessions:[s],active:s.id,ideas:[],name:tr('나','Me'),reduceMotion:false};}
 /** Older builds seeded every new browser with an example table ("부산에서 보내는 느긋한 주말") and an example idea.
  *  They were never real conversations (no server table), so they are removed once; a table the user really had
  *  under that title has a server engine or lines of their own and stays. */
@@ -71,7 +76,7 @@ export function removeSamples(store:Store):Store{
  return {...(gone.length?dropSessions(cleaned,gone):cleaned),sampleRemoved:true};
 }
 /** A placeholder that keeps the store valid once every table is deleted; never listed. */
-export const blankSession=(project:string):Session=>({id:uid(),topic:'새 브레인스토밍',project,created:new Date().toISOString(),agents:agents.map(a=>a.id),theme:'default',messages:[],notes:'',step:0});
+export const blankSession=(project:string):Session=>({id:uid(),topic:tr('새 브레인스토밍','New brainstorm'),project,created:new Date().toISOString(),agents:agents.map(a=>a.id),theme:'default',messages:[],notes:'',step:0});
 export const isBlank=(s:Session)=>!s.engine&&!s.messages.length;
 /** Drop tables (and the ideas saved from them) while keeping at least one session and a valid active one. */
 export function dropSessions(store:Store,ids:string[]):Store{

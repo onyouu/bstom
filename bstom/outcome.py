@@ -235,11 +235,20 @@ _DELIVERABLES = (
     (r"(?:각각|양쪽|둘\s*다)\s*(?:\S+\s*){0,3}(?:조건|논거|근거|이유)", "선택지별 조건"),
 )
 # Any other '<noun>을 만들자/짜자/정하자/그려 보자' names the thing to hand over.
-_MADE = re.compile(r"([가-힣]{1,8})(?:을|를)\s*(?:\S+\s*)?(?:만들|만든|짜|짜자|써|쓰|작성|설계|그려|정하|정해|세우)")
+_MADE = re.compile(r"([가-힣]{1,8})(?:을|를)\s*(?:\S+\s*)?(?:만들|만든|짜|짜자|써|쓰|작성|설계|그려|정하|정해|세우)"
+                   r"(?!\S*고\s*있|\S*었|\S*왔)")
 _GENERIC = {"것", "거", "이것", "그것", "무엇", "생각", "아이디어", "말", "문장", "이야기", "장면", "편지", "조건", "글"}
 _EXPLORE = re.compile(r"자유롭게|상상해\s*보|떠올려\s*보|아무거나|브레인스토밍")
 _DECIDE = re.compile(r"골라|고르|정하자|정해\s*보|결정|선택해|하나만|한\s*자리만|무엇을\s*.*할지")
 _COUNTED = re.compile(NUM + r"\s*가지\s*(\S+)")
+
+
+URL = re.compile(r"https?://\S+|www\.\S+", re.I)
+
+
+def is_request(text):
+    """True when a user line carries words of its own beyond links, jamo laughs and punctuation."""
+    return len(re.findall(r"[가-힣A-Za-z0-9]", URL.sub(" ", nfc(text)))) >= 4
 
 
 def extract_deliverables(text):
@@ -298,7 +307,10 @@ class Ledger:
                       if line.get("text")]
         self.users = [line for line in self.lines if line["speaker"] == "user"]
         self.constraints = self._constraints()
-        latest = self.users[-1]["text"] if self.users else self.topic
+        # The request is the user's latest line that asks for something. A bare link or a short reaction
+        # ("ㅇㅈ?", "ㅋㅋ") is material for the request before it, not a new one; it still shows in the chat.
+        asking = [u for u in self.users if is_request(u["text"])] or self.users
+        latest = asking[-1]["text"] if asking else self.topic
         first = self.users[0]["text"] if self.users else self.topic
         self.request = latest
         self.original_request = first
@@ -551,8 +563,12 @@ RESULT_SYSTEM = """사용자의 최신 요청, 원래 제약, 지금까지의 �
  "status": "complete|partial|open",
  "basis": [{"turns": [2, 3], "note": "어떤 발언이 어떻게 반영됐는지 한 줄"}],
  "open": ["아직 갈리는 점이나 남은 질문"],
+ "insights": ["대화 전체를 돌아봤을 때 보이는 깨달음 2~3개. 개별 안을 다시 나열하지 말고 '결국 ~가 핵심이었다', '~와 ~는 같은 이유로 끌렸다', '~ 조건에선 판단이 갈린다'처럼 안들을 꿰는 관점을 한 줄씩. 대화에 근거가 있는 것만"],
  "next_steps": ["사용자가 이 결과로 바로 해볼 다음 행동 1~3개. 대화에 나온 안과 검증 방법에서만 고른다"],
  "to_verify": ["확인이 필요한 사실과 확인 경로"]}"""
+
+RESULT_SYSTEM += "\n몸·건강·법·돈에 해가 될 수 있는 제안, 다른 사람의 개인정보를 건드리는 제안, 확인되지 않은 사용자 사정은 결과에 넣지 않는다."
+
 
 
 def transcript(ledger, max_chars=12000):
@@ -593,8 +609,9 @@ def parse_result(raw):
     except ValueError:
         data = {"deliverable": raw, "checked_text": "", "status": "partial", "basis": [], "open": [], "to_verify": []}
     data["deliverable"] = str(data.get("deliverable", "")).strip()
-    for key in ("basis", "open", "next_steps", "to_verify"):
+    for key in ("basis", "open", "insights", "next_steps", "to_verify"):
         data[key] = data.get(key) if isinstance(data.get(key), list) else []
+    data["insights"] = [str(i).strip() for i in data["insights"] if str(i).strip()][:3]
     if data.get("status") not in ("complete", "partial", "open"):
         data["status"] = "partial"
     return data
@@ -622,6 +639,8 @@ def condition_checks(ledger, deliverable, checked_text=""):
 
 def render(data, checks):
     parts = [data["deliverable"]]
+    if data.get("insights"):
+        parts.append("**인사이트**\n" + "\n".join(f"- {o}" for o in data["insights"]))
     if data["basis"]:
         lines = []
         for item in data["basis"][:6]:
@@ -649,8 +668,26 @@ def finish_outcome(ledger, raw, end_reason="", source="model"):
     checks = condition_checks(ledger, data["deliverable"], data.get("checked_text", ""))
     return {"source": source, "status": data["status"], "upto_turn": ledger.lines[-1]["turn"] if ledger.lines else 0,
             "end_reason": end_reason, "deliverable": data["deliverable"], "checks": checks,
-            "basis": data["basis"], "open": data["open"], "next_steps": data["next_steps"][:3], "to_verify": data["to_verify"],
-            "text": render(data, checks)}
+            "basis": data["basis"], "open": data["open"], "insights": data["insights"], "next_steps": data["next_steps"][:3],
+            "to_verify": data["to_verify"], "text": render(data, checks)}
+
+
+def local_insights(ledger, ideas, chains, disputed):
+    """Without a model: what the shape of the talk itself shows (where it kept returning, what it built, what split it)."""
+    out = []
+    if ideas:
+        top = ideas[0]
+        out.append(f"가장 많이 되돌아온 생각은 {top['name']}의 ‘{top['text'][:50]}’였어요.")
+    if chains:
+        names = []
+        for t in chains[0]["turns"]:
+            line = next((l for l in ledger.lines if l["turn"] == t), None)
+            if line and line["name"] not in names:
+                names.append(line["name"])
+        out.append(f"{'·'.join(names)}가 T{chains[0]['turns'][0]}부터 한 생각을 이어 고쳐 가며 키웠어요.")
+    if disputed:
+        out.append(f"‘{disputed[0][:60]}’에서는 아직 의견이 갈려요.")
+    return out[:3]
 
 
 def fallback_outcome(ledger, end_reason="", note=""):
@@ -676,5 +713,6 @@ def fallback_outcome(ledger, end_reason="", note=""):
         lines += [f"- {d}" for d in disputed]
     return {"source": "ledger", "status": "open", "upto_turn": ledger.lines[-1]["turn"] if ledger.lines else 0,
             "end_reason": end_reason, "deliverable": "", "checks": [], "basis": [],
+            "insights": local_insights(ledger, ideas, chains, disputed),
             "highlights": [{"turn": i["turn"], "name": i["name"], "text": i["text"]} for i in ideas],
             "open": disputed + ledger.open_questions(), "next_steps": [], "to_verify": [], "text": "\n".join(lines)}

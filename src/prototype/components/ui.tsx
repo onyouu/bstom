@@ -5,6 +5,7 @@ import {
   type ReactNode,
 } from "react";
 import { X } from "lucide-react";
+import { tr } from '../i18n';
 export function Button({
   children,
   variant = "secondary",
@@ -57,7 +58,7 @@ export function Modal({
     >
       <div className="row between">
         <h2>{title}</h2>
-        <Button aria-label="닫기" variant="ghost" onClick={onClose}>
+        <Button aria-label={tr('닫기','Close')} variant="ghost" onClick={onClose}>
           <X size={20} />
         </Button>
       </div>

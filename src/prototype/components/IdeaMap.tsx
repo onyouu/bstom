@@ -3,6 +3,7 @@ import { Maximize2, Minimize2, Minus, Network, Plus, Scan, X, CornerDownRight } 
 import { FriendAvatar } from "./FriendAvatar";
 import { request, UI_AGENT } from "../data/engine";
 import { asset, friendOf, pastFriends, speakerName, type PastId, type Speaker } from "../data/model";
+import { tr } from '../i18n';
 
 /** One idea on the map: lines that say the same thing are merged (bstom/progress.py idea_graph). No model call. */
 export type MapLine = { id?: string | null; turn: number; speaker: string; name: string; text: string };
@@ -187,15 +188,15 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
     const state = !engineId ? "none" : failed ? "failed" : !graph ? "loading" : "waiting";
     return <div className="map-empty" data-state={state} role="status">
       <span className="map-empty-icon"><Network size={26} /></span>
-      <strong className="map-empty-title">{{ none: "아직 지도가 없어요", failed: "지도를 불러오지 못했어요", loading: "지도를 그리는 중이에요", waiting: "첫 아이디어를 기다리고 있어요" }[state]}</strong>
+      <strong className="map-empty-title">{{ none: tr('아직 지도가 없어요','No map yet'), failed: tr('지도를 불러오지 못했어요','Could not load the map'), loading: tr('지도를 그리는 중이에요','Drawing the map'), waiting: tr('첫 아이디어를 기다리고 있어요','Waiting for the first idea') }[state]}</strong>
       <p>{{
-        none: "대화를 시작하면 아이디어가 가지를 뻗는 모양이 여기 그려져요.",
-        failed: "연결이 잠깐 끊겼을 수 있어요. 대화 기록은 그대로 있으니 다시 불러와 보세요.",
-        loading: `지금까지의 발언 ${messageCount}개를 아이디어별로 묶고 있어요.`,
-        waiting: "친구가 아이디어를 하나라도 말하면 바로 가지가 뻗어요. 지도는 대화가 끝난 뒤에도 남아요.",
+        none: tr('대화를 시작하면 아이디어가 가지를 뻗는 모양이 여기 그려져요.','Start a chat and the ideas branch out here.'),
+        failed: tr('연결이 잠깐 끊겼을 수 있어요. 대화 기록은 그대로 있으니 다시 불러와 보세요.','The connection may have dropped. The chat is still there, so try loading again.'),
+        loading: tr(`지금까지의 발언 ${messageCount}개를 아이디어별로 묶고 있어요.`,`Grouping ${messageCount} lines by idea.`),
+        waiting: tr('친구가 아이디어를 하나라도 말하면 바로 가지가 뻗어요. 지도는 대화가 끝난 뒤에도 남아요.','As soon as a friend says an idea, a branch appears. The map stays after the chat ends.'),
       }[state]}</p>
       {state === "loading" && <span className="typing-dots" aria-hidden="true"><i /><i /><i /></span>}
-      {state === "failed" && <button type="button" className="map-retry" onClick={() => { setFailed(false); setGraph(null); setRetry(n => n + 1); }}>다시 불러오기</button>}
+      {state === "failed" && <button type="button" className="map-retry" onClick={() => { setFailed(false); setGraph(null); setRetry(n => n + 1); }}>{tr('다시 불러오기','Load again')}</button>}
     </div>;
   }
   const focus = selected ? byId.get(selected) : undefined;
@@ -208,12 +209,12 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
   };
   const parentOf = focus?.parent ? byId.get(focus.parent) : undefined;
   const said = focus?.relation && parentOf && parentOf.kind !== "root"
-    ? `‘${parentOf.label}’${focus.relation === "object" ? "에 반대했어요" : focus.relation === "revise" ? "에 대한 고친 제안이에요" : "에서 이어졌어요"}`
+    ? tr(`‘${parentOf.label}’${focus.relation === "object" ? "에 반대했어요" : focus.relation === "revise" ? "에 대한 고친 제안이에요" : "에서 이어졌어요"}`, `${focus.relation === "object" ? "Objects to" : focus.relation === "revise" ? "Revises" : "Grew from"} ‘${parentOf.label}’`)
     : "";
   return (
     <div className={`idea-map ${full ? "is-full" : ""}`}>
       <div className="idea-map-stage" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-        <svg width="100%" height="100%" role="img" aria-label={`${graph.topic} 아이디어 지도`}>
+        <svg width="100%" height="100%" role="img" aria-label={tr(`${graph.topic} 아이디어 지도`,`Idea map of ${graph.topic}`)}>
           <defs>
             <filter id="map-card-shadow" x="-20%" y="-30%" width="140%" height="170%">
               <feDropShadow dx="0" dy="3" stdDeviation="5" floodColor="#5b3d86" floodOpacity=".10" />
@@ -237,7 +238,7 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
                 <g key={n.id} className={`map-node-g ${n.kind} ${focus?.id === n.id ? "is-selected" : ""} ${activeNode === n.id ? "is-speaking" : ""}`}
                   transform={`translate(${n.x},${n.y})`} role="button" tabIndex={0}
                   style={{ ["--card" as string]: root ? "#fff" : shade(speaker), ["--ink-card" as string]: root ? "#4b3a63" : inkOf(speaker) }}
-                  aria-label={`${root ? "주제" : n.kind === "question" ? "내 생각" : `${speakerName(speaker, me)}의 아이디어`}: ${root ? graph.topic : n.label}${n.lines.length > 1 ? `, ${n.lines.length}번 나옴` : ""}`}
+                  aria-label={`${root ? tr('주제','Topic') : n.kind === "question" ? tr('내 생각','My thought') : tr(`${speakerName(speaker, me)}의 아이디어`,`${speakerName(speaker, me)}’s idea`)}: ${root ? graph.topic : n.label}${n.lines.length > 1 ? tr(`, ${n.lines.length}번 나옴`,`, said ${n.lines.length} times`) : ""}`}
                   onClick={() => setSelected(n.id)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(n.id); } }}>
                   {n.lines.length > 1 && <rect className="map-stack" x={-w / 2 + 6} y={-h / 2 + 6} width={w} height={h} rx={20} />}
                   <rect className="map-card" x={-w / 2} y={-h / 2} width={w} height={h} rx={root ? 24 : 20} filter="url(#map-card-shadow)" />
@@ -249,28 +250,28 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
           </g>
         </svg>
         {/* What the lines mean; only the kinds this map actually draws. */}
-        <ul className="map-legend" aria-label="선 읽는 법">
-          <li><svg width="26" height="8" aria-hidden="true"><path d="M2 4H24" className="map-edge" /></svg>이어진 생각</li>
-          {placed.some(n => n.relation === "object") && <li><svg width="26" height="8" aria-hidden="true"><path d="M2 4H24" className="map-edge object" /></svg>반대 의견</li>}
-          {graph.links.some(l => byId.has(l.from) && byId.has(l.to)) && <li><svg width="26" height="8" aria-hidden="true"><path d="M2 4H24" className="map-edge cross" /></svg>다른 가지와 연결</li>}
-          {placed.some(n => n.lines.length > 1) && <li><span className="map-legend-stack" aria-hidden="true" />여러 번 나온 생각</li>}
+        <ul className="map-legend" aria-label={tr('선 읽는 법','How to read the lines')}>
+          <li><svg width="26" height="8" aria-hidden="true"><path d="M2 4H24" className="map-edge" /></svg>{tr('이어진 생각','Connected thought')}</li>
+          {placed.some(n => n.relation === "object") && <li><svg width="26" height="8" aria-hidden="true"><path d="M2 4H24" className="map-edge object" /></svg>{tr('반대 의견','Objection')}</li>}
+          {graph.links.some(l => byId.has(l.from) && byId.has(l.to)) && <li><svg width="26" height="8" aria-hidden="true"><path d="M2 4H24" className="map-edge cross" /></svg>{tr('다른 가지와 연결','Linked to another branch')}</li>}
+          {placed.some(n => n.lines.length > 1) && <li><span className="map-legend-stack" aria-hidden="true" />{tr('여러 번 나온 생각','Said several times')}</li>}
         </ul>
-        <div className="map-tools" role="toolbar" aria-label="지도 보기">
-          <button type="button" onClick={() => zoom(1.25)} aria-label="확대" title="확대"><Plus size={17} /></button>
-          <button type="button" onClick={() => zoom(0.8)} aria-label="축소" title="축소"><Minus size={17} /></button>
-          <button type="button" onClick={fit} aria-label="화면에 맞추기" title="화면에 맞추기"><Scan size={16} /></button>
-          <button type="button" onClick={() => setFull(v => !v)} aria-label={full ? "작게 보기" : "크게 보기"} title={full ? "작게 보기 (Esc)" : "크게 보기"}>
+        <div className="map-tools" role="toolbar" aria-label={tr('지도 보기','Map view')}>
+          <button type="button" onClick={() => zoom(1.25)} aria-label={tr('확대','Zoom in')} title={tr('확대','Zoom in')}><Plus size={17} /></button>
+          <button type="button" onClick={() => zoom(0.8)} aria-label={tr('축소','Zoom out')} title={tr('축소','Zoom out')}><Minus size={17} /></button>
+          <button type="button" onClick={fit} aria-label={tr('화면에 맞추기','Fit to screen')} title={tr('화면에 맞추기','Fit to screen')}><Scan size={16} /></button>
+          <button type="button" onClick={() => setFull(v => !v)} aria-label={full ? tr('작게 보기','Smaller view') : tr('크게 보기','Larger view')} title={full ? tr('작게 보기 (Esc)','Smaller view (Esc)') : tr('크게 보기','Larger view')}>
             {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
         </div>
         {focus && (
-          <aside className="map-detail" aria-label="아이디어 자세히">
+          <aside className="map-detail" aria-label={tr('아이디어 자세히','Idea details')}>
             <div className="map-detail-head">
-              <strong>{focus.kind === "root" ? "주제" : focus.kind === "question" ? "내 생각" : "아이디어"}</strong>
-              <button type="button" className="icon-action" onClick={() => setSelected(null)} aria-label="닫기"><X size={17} /></button>
+              <strong>{focus.kind === "root" ? tr('주제','Topic') : focus.kind === "question" ? tr('내 생각','My thought') : tr('아이디어','Idea')}</strong>
+              <button type="button" className="icon-action" onClick={() => setSelected(null)} aria-label={tr('닫기','Close')}><X size={17} /></button>
             </div>
             {said && <p className="map-detail-note">{said}</p>}
-            {focus.lines.length > 1 && <p className="map-detail-note">비슷한 말이 {focus.lines.length}번 나와서 하나로 묶었어요.</p>}
+            {focus.lines.length > 1 && <p className="map-detail-note">{tr(`비슷한 말이 ${focus.lines.length}번 나와서 하나로 묶었어요.`,`Similar lines came up ${focus.lines.length} times, so they are grouped.`)}</p>}
             <ol className="map-detail-lines">
               {(focus.kind === "root" && !focus.lines.length ? [] : focus.lines).map(line => (
                 <li key={line.turn}>
@@ -278,12 +279,12 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
                   <div>
                     <strong>{line.speaker === "user" ? me : speakerName(ui(line.speaker), me)}</strong>
                     <p>{line.text}</p>
-                    {line.id && <button type="button" className="map-jump" onClick={() => onJump(line.id!)}><CornerDownRight size={13} /> 대화에서 보기</button>}
+                    {line.id && <button type="button" className="map-jump" onClick={() => onJump(line.id!)}><CornerDownRight size={13} /> {tr('대화에서 보기','See in chat')}</button>}
                   </div>
                 </li>
               ))}
             </ol>
-            {focus.children > 0 && <p className="map-detail-note">여기서 뻗은 생각 {focus.children}개</p>}
+            {focus.children > 0 && <p className="map-detail-note">{tr(`여기서 뻗은 생각 ${focus.children}개`,`${focus.children} idea(s) branch from here`)}</p>}
           </aside>
         )}
       </div>

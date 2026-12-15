@@ -40,7 +40,9 @@ def test_jev_pick_is_handed_on_when_one_friend_takes_every_other_turn(tmp_path):
         s.messages.append(Message(who, agent.name, f'말 {i}', id=f'm{i}'))
     assert all(a != b for a, b in zip(turns, turns[1:]))
     assert turns.count('sol') <= 5
-    assert min(turns.count(k) for k in ('naru', 'mio')) >= 3
+    # Phase 2: the third friend comes in within five lines (was three), so two friends can trade a few lines.
+    assert min(turns.count(k) for k in ('naru', 'mio')) >= 2
+    assert all(k in turns[i:i + 5] for k in ('naru', 'sol', 'mio') for i in range(len(turns) - 4))
 
 
 def test_two_friends_cannot_just_take_turns(tmp_path):
@@ -59,4 +61,7 @@ def test_two_friends_cannot_just_take_turns(tmp_path):
         turns.append(who)
         agent = next(a for a in s.agents if a.id == who)
         s.messages.append(Message(who, agent.name, f'말 {i}', id=f'm{i}'))
-    assert turns.count('naru') >= 3
+    # Phase 2: two friends may trade a few lines while the third listens (a real exchange, not a rota), but the
+    # third is never left out for more than four lines in a row.
+    assert turns.count('naru') >= 2
+    assert all('naru' in turns[i:i + 5] for i in range(len(turns) - 4))

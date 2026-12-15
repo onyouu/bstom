@@ -1,11 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import {InputField} from './InputField';
+import { tr } from '../i18n';
 /** How often a held "typing" signal is refreshed, and how long a still, unsent draft keeps the friends waiting. */
 const REFRESH_MS=2000, IDLE_MS=20000;
 export function MessageComposer({
   onSend,
   disabled=false,
-  placeholder='메시지 입력',
+  placeholder=tr('메시지 입력','Type a message'),
   onTyping,
 }: {
   onSend: (text: string) => void|boolean|Promise<boolean>;
@@ -51,9 +52,9 @@ export function MessageComposer({
     <div className="composer-area"
       onFocus={()=>{focused.current=true;}}
       onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null)){focused.current=false;signal(false);}}}>
-      {holding&&<p className="typing-hold" role="status">친구들이 내 말을 기다리는 중<span className="dots" aria-hidden="true"/></p>}
+      {holding&&<p className="typing-hold" role="status">{tr('친구들이 내 말을 기다리는 중','The friends are waiting for you')}<span className="dots" aria-hidden="true"/></p>}
       <InputField id="message-input" value={text} onChange={change} onSubmit={()=>void send()}
-        label="내 생각 입력" placeholder={placeholder} maxLength={2000} submitLabel="메시지 보내기" disabled={disabled} sending={sending}/>
+        label={tr('내 생각 입력','Your thought')} placeholder={placeholder} maxLength={2000} submitLabel={tr('메시지 보내기','Send message')} disabled={disabled} sending={sending}/>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {request,errorText,EngineError,type Snapshot,type EngineEvent} from '../data/engine';
+import { tr } from '../i18n';
 
 export function useEngineConnection(id:string|undefined,onEvent:(event:EngineEvent)=>void,onError:(text:string)=>void){
   const callbacks=useRef({onEvent,onError});callbacks.current={onEvent,onError};
@@ -15,9 +16,10 @@ export function useEngineConnection(id:string|undefined,onEvent:(event:EngineEve
         if(stopped)return;
         callbacks.current.onEvent({type:'snapshot',seq:snapshot.seq,session_id:id!,data:snapshot});
         if(!['running','paused'].includes(snapshot.status)){setConnection('archived');return;}
-        socket=new WebSocket(`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/ws/${id}`);
+        // The server pauses a table nobody can see; a background tab says so from the start.
+        socket=new WebSocket(`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/ws/${id}?visible=${document.hidden?0:1}`);
         socket.onopen=()=>{if(!stopped){attempt=0;live.current=socket;setConnection('connected');}};
-        socket.onmessage=message=>{if(stopped)return;try{callbacks.current.onEvent(JSON.parse(message.data));}catch{callbacks.current.onError('대화 상태를 다시 확인하고 있어요.');socket?.close();}};
+        socket.onmessage=message=>{if(stopped)return;try{callbacks.current.onEvent(JSON.parse(message.data));}catch{callbacks.current.onError(tr('대화 상태를 다시 확인하고 있어요.','Checking the chat state again.'));socket?.close();}};
         socket.onclose=()=>{if(!stopped){setConnection('connecting');timer=setTimeout(connect,Math.min(10000,500*2**attempt++));}};
         socket.onerror=()=>socket?.close();
       }catch(error){
@@ -33,7 +35,10 @@ export function useEngineConnection(id:string|undefined,onEvent:(event:EngineEve
       }
     }
     void connect();
-    return()=>{stopped=true;clearTimeout(timer);live.current=undefined;socket?.close();};
+    // Hiding or showing the tab is reported at once; reading without typing still counts as watching.
+    const presence=()=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'presence',visible:!document.hidden}));};
+    document.addEventListener('visibilitychange',presence);
+    return()=>{stopped=true;clearTimeout(timer);document.removeEventListener('visibilitychange',presence);live.current=undefined;socket?.close();};
   },[id]);
   /** Tell the table the user is (or stopped) typing; friends start no new line meanwhile. Dropped when offline. */
   const sendTyping=useCallback((on:boolean)=>{

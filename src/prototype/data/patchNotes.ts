@@ -1,0 +1,69 @@
+/** What changed in each update, newest first. Add an entry at the top with each deploy that users would notice:
+ *  a new id makes the "새로워진 점" window open once for everyone who has used BSTOM before (see PatchNotes.tsx).
+ *  Each text is [Korean, English]. Write it for users, not developers: what they will see or can now do. */
+export type PatchNote = {id:string; date:string; title:[string,string]; items:[string,string][]};
+
+export const PATCH_NOTES:PatchNote[] = [
+  {
+    id:'2026-12-15b',
+    date:'2026-12-15',
+    title:['이야기가 고르게 퍼지고, 끝나면 인사이트를 남겨요','Talks spread more evenly and end with insights'],
+    items:[
+      ['이야기가 한 갈래의 세부(예: 특정 메뉴 조합)로만 계속 파고들면, 목표로 한 걸음 물러나 아직 안 본 다른 갈래를 열어요.',
+       'When talk keeps digging into one side detail, the table steps back to your goal and opens a branch nobody has looked at yet.'],
+      ['친구들이 바로 앞 말만 받아 한 의견을 여러 방향으로 늘리는 대신, 앞에서 나온 다른 안들에도 골고루 구체적인 살을 붙여요.',
+       'Instead of each friend only twisting the line right before, the table now fills in the other ideas that came up too, so several ideas each get worked out.'],
+      ['마무리 카드에 인사이트가 생겼어요. 나온 안을 다시 나열하지 않고, 안들을 꿰는 깨달음을 두세 줄로 보여 줘요.',
+       'The summary card now opens with insights: two or three lines on what ties the ideas together, not a list of them again.'],
+      ['[여기서 마무리]나 끝내기를 눌러도 오늘 이야기 정리와 인사이트가 화면에 남아요.',
+       'Finishing a table now leaves its summary and insights on screen.'],
+      ['끝내기 전 한 번 더 살펴볼 때, 묻힌 세부를 다시 꺼내지 않고 목표를 큰 각도(쓸 사람, 비용·시간, 실패하면)에서 한 번 봐요.',
+       'The last look before wrapping up now views the goal from a big angle (who uses it, cost and time, what if it fails) instead of digging up a buried detail.'],
+      ['예전 대화 기억이 나무 모양으로 바뀌었어요. 묻지 않으면 예전 이야기의 요지만 조용히 참고하고 먼저 꺼내지 않아요. "저번에…"라고 하면 어떤 이야기였는지부터, 구체적인 내용을 짚으면 그때 그 말까지 떠올려요.',
+       'Memory of earlier talks is now a tree. Unasked, friends only use the gist quietly and never bring it up first. Say “last time…” and they recall what it was about; name something specific and they recall those words.'],
+    ],
+  },
+  {
+    id:'2026-12-15',
+    date:'2026-12-15',
+    title:['대화가 자연스럽게 끝나고, 이어갈지 물어봐요','Talks now end on their own, then ask whether to go on'],
+    items:[
+      ['정해진 줄 수에서 끊기지 않아요. 친구들의 말하고 싶은 마음과 새로움으로 테이블의 "온도"를 재서, 이야기가 살아 있으면 계속하고 식어 가면 마무리해요.',
+       'Talks no longer stop at a fixed number of lines. The table’s “temperature” (how keen the friends are and how new their ideas are) decides: a lively talk goes on, a cooling one wraps up.'],
+      ['끝내기 전에 한 번 더 살펴봐요. 답을 못 들은 질문이나 묻혀 버린 아이디어를 다시 꺼내 보고, 다시 살아나면 이어가고 그래도 식으면 목표에 맞게 모은 뒤 정리해요.',
+       'Before wrapping up, the table takes one more look: an unanswered question or an idea that got buried. If that rekindles the talk it goes on; if not, it gathers toward the goal and sums up.'],
+      ['마무리하면 지금까지 나온 생각을 정리한 카드가 떠요. [더 이어가기]로 같은 테이블에서 계속하거나 [여기서 마무리]로 끝낼 수 있어요. 새 방향을 말해도 이어가요.',
+       'A card then sums up what the table found. Press Keep going to carry on at the same table, or Finish here to end it. Saying a new direction also carries on.'],
+      ['보이지 않는 조율자가 생겼어요. 친구가 내 말에 반대하면 내 뜻을 살리는 쪽으로 다시 맞추고, 의견이 갈리면 무엇 때문에 갈리는지 짚고, 목표에서 멀어지면 다시 끌어와요.',
+       'An invisible coordinator now guides the table. If a friend pushes back on what you said, the talk turns back toward what you meant; when friends split, it names what the split turns on; when talk drifts from the goal, it brings it back.'],
+      ['생각 뻗기에 따라 최소한 이야기하는 길이가 달라요. 깊게는 8줄, 적당히는 10줄, 마음껏은 12줄이 지나기 전에는 식어도 끝내지 않아요.',
+       'How far ideas roam sets the shortest round: even if it cools, a round runs at least 8 lines on Deep, 10 on Balanced and 12 on Free.'],
+      ['친구마다 지난 대화를 자기 방식으로 기억해요. 최근에 떠올린 일, 중요했던 일(내가 고른 안, 의견이 갈렸던 안), 지금 이야기와 가까운 일을 먼저 떠올려서, 같은 대화도 친구마다 다르게 기억해요.',
+       'Each friend now remembers earlier talks in its own way: recent, important (ideas you picked, ideas that split the table) and related things come back first, so the same talk is remembered differently by each friend.'],
+      ['이 창은 업데이트가 있을 때 한 번 떠요. 프로필에서 언제든 다시 볼 수 있어요.',
+       'This window opens once after each update. You can read it again any time from your profile.'],
+    ],
+  },
+  {
+    id:'2026-12-12',
+    date:'2026-12-12',
+    title:['크레딧과 쿠폰','Credits and coupons'],
+    items:[
+      ['친구 한 마디에 1 크레딧이 쓰여요. 매달 기본 크레딧이 채워지고, 남은 양은 위쪽 🪙 숫자로 보여요.',
+       'Each friend line uses 1 credit. A monthly allowance refills every month, and what is left shows as the 🪙 number at the top.'],
+      ['프로필에서 쿠폰 코드를 등록하면 크레딧을 더 받을 수 있어요. 쿠폰 크레딧은 달이 바뀌어도 남아요.',
+       'Enter a coupon code in your profile for extra credits. Coupon credits carry over to the next month.'],
+    ],
+  },
+];
+
+const KEY='bstom.patch';
+export const LATEST_PATCH=PATCH_NOTES[0]?.id||'';
+
+/** Whether this browser has not yet seen the latest notes. */
+export function patchUnseen(){
+  try{return !!LATEST_PATCH&&localStorage.getItem(KEY)!==LATEST_PATCH;}catch{return false;}
+}
+export function rememberPatch(){
+  try{localStorage.setItem(KEY,LATEST_PATCH);}catch{}
+}
