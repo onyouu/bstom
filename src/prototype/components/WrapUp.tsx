@@ -148,7 +148,7 @@ export function WrapUp({ session, ideas, onOutcome, onNote, onMap, onJump, notif
       <footer className="wrap-up-actions">
         <button type="button" onClick={toNotes} disabled={!outcome?.text && !kept.length}><ListPlus size={15} />{tr('메모에 넣기','Add to notes')}</button>
         <button type="button" onClick={onMap}><Network size={15} />{tr('지도로 보기','See the map')}</button>
-        <span className="wrap-up-hint">{tr('메시지를 보내면 같은 주제로 새 테이블이 열려요','Send a message to open a new table on the same topic')}</span>
+        <span className="wrap-up-hint">{tr('메시지를 보내면 이 대화를 이어가요','Send a message to go on with this chat')}</span>
       </footer>
     </section>
   );

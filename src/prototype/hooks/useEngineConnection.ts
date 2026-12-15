@@ -2,7 +2,8 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {request,errorText,EngineError,type Snapshot,type EngineEvent} from '../data/engine';
 import { tr } from '../i18n';
 
-export function useEngineConnection(id:string|undefined,onEvent:(event:EngineEvent)=>void,onError:(text:string)=>void){
+/** `again` changes when an ended table is reopened: the socket is opened anew for the same table. */
+export function useEngineConnection(id:string|undefined,onEvent:(event:EngineEvent)=>void,onError:(text:string)=>void,again=0){
   const callbacks=useRef({onEvent,onError});callbacks.current={onEvent,onError};
   const [connection,setConnection]=useState('idle');
   const live=useRef<WebSocket>();
@@ -39,7 +40,7 @@ export function useEngineConnection(id:string|undefined,onEvent:(event:EngineEve
     const presence=()=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'presence',visible:!document.hidden}));};
     document.addEventListener('visibilitychange',presence);
     return()=>{stopped=true;clearTimeout(timer);document.removeEventListener('visibilitychange',presence);live.current=undefined;socket?.close();};
-  },[id]);
+  },[id,again]);
   /** Tell the table the user is (or stopped) typing; friends start no new line meanwhile. Dropped when offline. */
   const sendTyping=useCallback((on:boolean)=>{
     const socket=live.current;

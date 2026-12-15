@@ -5,6 +5,15 @@ export type PatchNote = {id:string; date:string; title:[string,string]; items:[s
 
 export const PATCH_NOTES:PatchNote[] = [
   {
+    id:'2026-12-15c',
+    date:'2026-12-15',
+    title:['끝난 대화도 이어서 할 수 있어요','Ended talks can go on'],
+    items:[
+      ['[마치기]로 끝냈거나 길이 한도로 끝난 대화도, 정리 카드의 [이어서 대화하기]를 누르거나 그냥 메시지를 보내면 같은 테이블에서 그대로 이어가요. 친구들은 앞 대화를 기억하고 있어요.',
+       'A talk you finished, or one that hit its length limit, can go on at the same table: press Go on talking on the summary card or just send a message. The friends remember what was said.'],
+    ],
+  },
+  {
     id:'2026-12-15b',
     date:'2026-12-15',
     title:['이야기가 고르게 퍼지고, 끝나면 인사이트를 남겨요','Talks spread more evenly and end with insights'],

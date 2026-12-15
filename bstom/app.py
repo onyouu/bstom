@@ -252,6 +252,47 @@ async def continue_conversation(session_id: str, request: Request):
     return session.snapshot()
 
 
+@app.post("/api/sessions/{session_id}/reopen")
+async def reopen_table(session_id: str, request: Request):
+    """Go on talking at a table that ended (the user finished it, or it reached its length limit). A table archived
+    by a restart is rebuilt from its saved record. Only its owner may reopen it; their other running tables end,
+    as when they open a new one."""
+    who = visitor(request)
+    async with session_creation_lock:
+        session = sessions.get(session_id) if owns(session_id, who) else None
+        if session is None:
+            from uuid import UUID
+            try:
+                UUID(session_id)
+            except ValueError:
+                raise HTTPException(404, "session_not_found")
+            path = Path(settings.data_dir) / f"{session_id}.json"
+            try:
+                saved = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                raise HTTPException(404, "session_not_found")
+            if not isinstance(saved, dict) or (who != "local" and saved.get("visitor") != who):
+                raise HTTPException(404, "session_not_found")
+            if saved.get("mode") == "compatible" and not settings.live_available:
+                raise HTTPException(400, "api_key_not_configured")
+            try:
+                session = Session.restore(saved, live if saved.get("mode") == "compatible" else mock, settings)
+            except (KeyError, TypeError, ValueError):
+                raise HTTPException(404, "session_not_found")
+            sessions[session.id] = session
+            owners[session.id] = who
+        if session.status != "ended":
+            return session.snapshot()
+        others = [s for key, s in sessions.items() if s is not session and s.status != "ended" and owners.get(key, "local") == who]
+        await asyncio.gather(*(s.end("new_topic") for s in others))
+        if sum(s.status != "ended" for s in sessions.values()) >= 4:
+            raise HTTPException(429, "active_session_limit")
+        if session.mode == "compatible" and metered(request) and session.wallet is None:
+            session.wallet = Wallet(credit_book(), who)
+        await session.reopen()
+    return session.snapshot()
+
+
 class CouponRedeem(BaseModel):
     code: str = Field(min_length=1, max_length=64)
 

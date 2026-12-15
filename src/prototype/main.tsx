@@ -170,7 +170,8 @@ function App() {
       ?tr('지금은 더 보탤 생각이 없어서 테이블이 잠시 조용해요. 지금까지 나온 생각은 그대로 있어요. 새 방향을 말하거나 이어가기를 누르면 다시 시작해요.','Nothing new to add right now, so the table went quiet. Everything so far is kept. Suggest a direction or press Continue to go on.')
       :tr('친구들이 한참 이야기해서 잠깐 기다리고 있어요. 말을 걸거나 이어가기를 누르면 다시 시작해요.','The friends talked for a while and are waiting. Say something or press Continue to go on.'));
   };
-  const {connection,sendTyping}=useEngineConnection(session.engine?.id,onEngineEvent,setToast);
+  const [reopened,setReopened]=useState(0);
+  const {connection,sendTyping}=useEngineConnection(session.engine?.id,onEngineEvent,setToast,reopened);
   // Fetch the table art while the user is still typing a topic, so the scene is ready when it opens.
   useEffect(()=>{preloadSceneArt();},[]);
   useEffect(()=>{
@@ -319,12 +320,33 @@ function App() {
     }
     finally{pending.current=false;setBusy(false);}
   }
+  /** Pick an ended table up again (same lines, same friends). False when the server no longer has it. */
+  async function reopenTable(id:string){
+    try{
+      const snapshot=await request<Snapshot>(`/api/sessions/${id}/reopen`,{});
+      onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot});
+      setReopened(n=>n+1);
+      return true;
+    }catch(error){
+      if(error instanceof EngineError&&error.code==='session_not_found')return false;
+      throw error;
+    }
+  }
+  async function continueEnded(){
+    if(pending.current||!session.engine)return;
+    pending.current=true;setBusy(true);
+    try{if(!await reopenTable(session.engine.id))notify(tr('이 대화는 더 이어갈 수 없어요. 메시지를 보내면 같은 주제로 새 테이블을 열어요.','This chat can no longer go on. Send a message to open a new table on the same topic.'));}
+    catch(error){notify(errorText(error));}
+    finally{pending.current=false;setBusy(false);}
+  }
   async function send(text:string){
     if(pending.current||session.launching)return false;
     pending.current=true;setBusy(true);
     try{
       let current=session;
-      if(!current.engine||['archived','ended'].includes(current.engine.status)){current=await createTable(session.topic,session.project,session.agents,session.theme,session.drift);if(session.engine)notify(tr('지난 대화는 기록에 두고, 같은 주제로 새 테이블을 열었어요.','The last chat stays in history; a new table opened on the same topic.'));}
+      // An ended table goes on where it stopped; only one the server no longer has opens a new table.
+      if(current.engine&&['archived','ended'].includes(current.engine.status)&&await reopenTable(current.engine.id)){}
+      else if(!current.engine||['archived','ended'].includes(current.engine.status)){current=await createTable(session.topic,session.project,session.agents,session.theme,session.drift);if(session.engine)notify(tr('지난 대화는 기록에 두고, 같은 주제로 새 테이블을 열었어요.','The last chat stays in history; a new table opened on the same topic.'));}
       await sendUserMessage(current.engine!.id,text,
         snapshot=>onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot}),
         ()=>notify(tr('메시지는 전달됐어요. 대화 기록을 다시 연결하고 있어요.','Message sent. Reconnecting to the chat history.')));
@@ -517,13 +539,13 @@ function App() {
                 onMap={()=>{setTab('Map');document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
                 onJump={id=>{setTab('Flow');setJump({id,nonce:Date.now()});}} />}
               {closed&&(session.outcomePending||session.outcome)&&session.messages.some(m=>m.speaker!=='user'&&m.text.trim())&&
-                <Concluded session={session} motionOff={motionOff} final />}
+                <Concluded session={session} motionOff={motionOff} final busy={busy} onContinue={()=>void continueEnded()} />}
               {closed&&<EndFeedback session={session} />}
               {closed&&NEXT_TOPICS&&<NextTopics session={session} busy={busy} onStart={title=>void start(title)}
                 onMap={()=>{setTab('Map');document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}} />}
               <MessageComposer onSend={send} disabled={busy||!!session.launching}
                 onTyping={session.engine?.status==='running'&&!session.engine.waitingForStart&&connection==='connected'?sendTyping:undefined}
-                placeholder={closed?tr('메시지를 보내면 같은 주제로 새 테이블을 열어요','Send a message to open a new table on the same topic'):undefined} />
+                placeholder={closed?tr('메시지를 보내면 이 대화를 이어가요','Send a message to go on with this chat'):undefined} />
             </>
           ) : (
             <>

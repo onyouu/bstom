@@ -125,6 +125,9 @@ class Session:
         # Who is looking: one entry per open connection (its event queue), True while that page is visible.
         self.viewers = {}
         self.hard_limit = None  # once a hard limit is reached it stays reached for this table
+        # Per-table limits count from here: a table reopened after it ended gets a fresh stretch (reopen()).
+        self.budget_base = {"messages": 0, "calls": 0, "cost": 0.0}
+        self.reopened = 0
         self.wallet = None  # the owner's credits (bstom/credits.py); None = this table is free
         self.pause_reason = None  # why the table is paused: user, no_viewer, call_budget, cost_budget, provider ...
         self.failures = 0  # consecutive failed speech calls; reset by a finished line or a resume
@@ -632,16 +635,19 @@ class Session:
         settings = self.settings
         if self.hard_limit:
             return self.hard_limit
-        if settings.session_max_calls and self.calls >= settings.session_max_calls:
+        base = self.budget_base
+        if settings.session_max_calls and self.calls - base["calls"] >= settings.session_max_calls:
             return "call_budget"
-        if settings.session_max_cost_usd and self.spent_cost() + self.reserved_cost + extra > settings.session_max_cost_usd:
+        if (settings.session_max_cost_usd
+                and self.spent_cost() - base["cost"] + self.reserved_cost + extra > settings.session_max_cost_usd):
             return "cost_budget"
         return None
 
     def budget_status(self):
         settings = self.settings
-        return {"calls": self.calls, "max_calls": settings.session_max_calls,
-                "cost": round(self.spent_cost(), 6), "max_cost": settings.session_max_cost_usd,
+        base = self.budget_base
+        return {"calls": self.calls - base["calls"], "max_calls": settings.session_max_calls,
+                "cost": round(self.spent_cost() - base["cost"], 6), "max_cost": settings.session_max_cost_usd,
                 "autonomous_turns": self.autonomous_turns, "max_autonomous_turns": settings.max_autonomous_turns,
                 "hard_reached": self.hard_budget_reason(), "soft_reached": bool(self.awaiting_user)}
 
@@ -1121,7 +1127,7 @@ class Session:
                 # A safety limit pauses the table; it never ends it or writes a result.
                 self.later(self.stop_for_budget(reason))
                 return
-            if self.settings.session_max_messages and len(self.messages) >= self.settings.session_max_messages and not self.active_agent:
+            if self.settings.session_max_messages and self.table_lines() >= self.settings.session_max_messages and not self.active_agent:
                 asyncio.create_task(self.end("message_budget"))
                 return
             if self.settings.session_max_seconds and time.monotonic() - self.started >= self.settings.session_max_seconds:
@@ -1400,7 +1406,7 @@ class Session:
         async with self.control:
             if self.status not in ("running", "paused"):
                 raise ValueError("session_ended")
-            if self.settings.session_max_messages and len(self.messages) >= self.settings.session_max_messages:
+            if self.settings.session_max_messages and self.table_lines() >= self.settings.session_max_messages:
                 asyncio.create_task(self.end("message_budget"))
                 raise ValueError("session_ended")
             self.epoch += 1
@@ -1592,6 +1598,76 @@ class Session:
             self.changed()
             self.emit("conversation_continued")
             self.save()
+
+    def table_lines(self):
+        """Lines counted against MESSAGE limits: since the table opened, or since it was last reopened."""
+        return len(self.messages) - self.budget_base["messages"]
+
+    async def reopen(self):
+        """Pick an ended table up again: same lines, same friends, same memory. Ending is never final, whether the
+        user pressed finish or the table reached its length limit; the per-table limits count again from now."""
+        async with self.control:
+            if self.status != "ended":
+                return False
+            now = time.monotonic()
+            self.status = "running"
+            self.reopened += 1
+            self.end_reason, self.interrupt_reason, self.pause_reason = None, "", None
+            self.epoch += 1
+            self.budget_base = {"messages": len(self.messages), "calls": self.calls, "cost": self.spent_cost()}
+            self.hard_limit = None
+            self.started, self.paused_at, self.last_viewer = now, None, now
+            self.auto_paused, self.waiting_for_start = False, False
+            self.failures, self.backoff_until = 0, 0.0
+            self.autonomous_turns, self.awaiting_user = 0, False
+            self.redirects, self.unsure_rounds, self.concluded = [], 0, None
+            lines = self.ledger().lines
+            self.compass.new_stretch(lines[-1]["turn"] if lines else 0)
+            self.leave_quiet("reopen")
+            for agent in self.agents:
+                self.state(agent, State.LISTENING)
+            self.changed()
+            self.emit("session_reopened", lines=len(self.messages), times=self.reopened)
+            self.start_loops()
+            self.save()
+            return True
+
+    @classmethod
+    def restore(cls, record, provider, settings):
+        """An ended table rebuilt from its saved record (after a restart), ready for reopen()."""
+        def pick(key, allowed, default):
+            value = record.get(key)
+            return value if value in allowed else default
+        agent_ids = [a.get("id") for a in record.get("agents") or [] if isinstance(a, dict) and a.get("id")]
+        options = dict(theme=record.get("theme") or "mint", goal=str(record.get("goal") or ""),
+                       conversation_style=pick("conversation_style", ("free", "focused"), "free"),
+                       drift=pick("drift", tuple(DRIFT), "balanced"), speed=pick("speed", tuple(SPEED), "normal"),
+                       language=pick("language", tuple(LANGUAGES), "ko"))
+        try:
+            session = cls(str(record["topic"]), provider, settings, record.get("mode") or "mock",
+                          agent_ids=agent_ids or None, **options)
+        except (ValueError, KeyError):
+            session = cls(str(record["topic"]), provider, settings, record.get("mode") or "mock", **options)
+        session.id = str(record["id"])
+        directory = Path(settings.data_dir)
+        session.log_path, session.history_path = directory / f"{session.id}.jsonl", directory / f"{session.id}.json"
+        known = {f.name for f in dataclasses.fields(Message)}
+        session.messages = [Message(**{k: v for k, v in m.items() if k in known}) for m in record.get("messages") or []
+                            if isinstance(m, dict) and "speaker" in m and "name" in m]
+        session.retained_message_ids = [str(i) for i in record.get("retained_message_ids") or []]
+        session.goal_source = str(record.get("goal_source") or session.goal_source)
+        memory = record.get("memory")
+        if isinstance(memory, dict) and memory.get("version") is not None:
+            session.memory_state = memory
+        session.outcome = record.get("outcome") if isinstance(record.get("outcome"), dict) else None
+        session.next_topics = record.get("next_topics")
+        session.source, session.visitor = record.get("source") or "local", record.get("visitor")
+        session.user_name = str(record.get("user_name") or "")
+        session.seq = int(record.get("seq") or 0)
+        session.calls = int(record.get("calls") or 0)
+        session.end_reason = record.get("end_reason") or "archived"
+        session.status = "ended"
+        return session
 
     async def end(self, reason="user"):
         async with self.control:

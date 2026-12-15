@@ -52,6 +52,11 @@ export function Concluded({ session, busy = false, motionOff, onContinue, onFini
           {open.length ? <p className="concluded-sub"><b>{tr('아직 정할 것', 'Still open')}</b> {open.join(' · ')}</p> : null}
         </div>
       ) : null}
+      {final && onContinue && (
+        <div className="concluded-actions">
+          <button type="button" className="primary" disabled={busy} onClick={onContinue}><Play size={14} />{tr('이어서 대화하기', 'Go on talking')}</button>
+        </div>
+      )}
       {!final && <>
         <p className="concluded-ask">{tr('더 이어갈까요? 새 방향을 말해도 이어가요.', 'Keep going? You can also just say a new direction.')}</p>
         <div className="concluded-actions">

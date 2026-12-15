@@ -33,10 +33,10 @@ export function applyEngineEvent(session:Session,event:EngineEvent):Session {
   const data=event.data||{};
   const actor=engine.agents.find(a=>a.id===UI_AGENT[event.agent_id||'']);
   if(actor&&data.state){actor.state=data.state;actor.typing=!!data.typing;}
-  const states:Record<string,string>={session_started:'running',session_paused:'paused',session_resumed:'running',session_ended:'ended'};
+  const states:Record<string,string>={session_started:'running',session_paused:'paused',session_resumed:'running',session_reopened:'running',session_ended:'ended'};
   if(states[event.type])engine.status=states[event.type];
   if(event.type==='conversation_idle')engine.awaitingUser=true;
-  if(['user_spoke','conversation_continued','session_resumed'].includes(event.type)){engine.awaitingUser=false;engine.concluded=null;}
+  if(['user_spoke','conversation_continued','session_resumed','session_reopened'].includes(event.type)){engine.awaitingUser=false;engine.concluded=null;}
   if(event.type==='conversation_concluded')engine.concluded=data.cause||'confidence';
   if(event.type==='user_spoke')engine.waitingForStart=false;
   if(['paused','ended'].includes(engine.status))engine.agents.forEach(a=>{a.typing=false;a.state='IDLE';});
