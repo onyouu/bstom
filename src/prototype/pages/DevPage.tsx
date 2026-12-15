@@ -1,9 +1,10 @@
 import {useEffect,useState,type FormEvent} from 'react';
-import {KeyRound,LogOut,RefreshCw,Smartphone,Globe,Wallet,MessageSquareHeart} from 'lucide-react';
+import {KeyRound,LogOut,RefreshCw,Smartphone,Globe,Wallet,MessageSquareHeart,Activity,Milestone} from 'lucide-react';
 import {request,EngineError} from '../data/engine';
 import {Button,Card} from '../components/ui';
 import {PageHeading} from './Pages';
 import {CreditPanel} from './DevCredits';
+import {DevTimeline} from './DevTimeline';
 
 /** Developer mode shows for the profile name "개발자"; the server still asks for the developer key. */
 export const isDeveloper=(name:string)=>name.trim()==='개발자';
@@ -41,6 +42,8 @@ export function DevPage(){
   const [tick,setTick]=useState(0);
   const [usage,setUsage]=useState<Usage|null>(null);
   const [usageTick,setUsageTick]=useState(0);
+  const [section,setSection]=useState<'ops'|'timeline'>(()=>sessionStorage.getItem('bstom.devSection')==='timeline'?'timeline':'ops');
+  const pick=(next:'ops'|'timeline')=>{setSection(next);sessionStorage.setItem('bstom.devSection',next);};
 
   useEffect(()=>{
     let gone=false;
@@ -79,6 +82,11 @@ export function DevPage(){
   return (
     <div className="page dev-page">
       <PageHeading eyebrow="개발자" title="개발자 모드" description="지금 BSTOM을 누가 어디서 쓰고 있고, 무슨 이야기를 하는지 봐요."/>
+      <div className="dev-sections" role="tablist" aria-label="개발자 모드 보기">
+        <button type="button" role="tab" aria-selected={section==='ops'} onClick={()=>pick('ops')}><Activity size={15}/> 운영 현황</button>
+        <button type="button" role="tab" aria-selected={section==='timeline'} onClick={()=>pick('timeline')}><Milestone size={15}/> 개발 타임라인</button>
+      </div>
+      {section==='timeline'?<DevTimeline/>:<>
       <div className="dev-toolbar">
         <span className="dev-refresh">{failed?'서버에 연결하지 못했어요. 잠시 후 다시 시도해요.':'5초마다 새로고침'}</span>
         <Button variant="ghost" onClick={()=>setTick(n=>n+1)}><RefreshCw size={15}/> 새로고침</Button>
@@ -166,6 +174,7 @@ export function DevPage(){
           </>}
         </Card>
       </div>
+      </>}
     </div>
   );
 }
