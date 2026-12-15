@@ -334,12 +334,27 @@ def test_the_last_call_answers_an_open_question_first_and_a_thin_stretch_skips_g
     assert plain.export()["cooled"] is True
 
 
-def test_the_temperature_starts_over_with_each_stretch(tmp_path):
+def test_the_temperature_runs_on_through_the_table_and_a_new_stretch_only_resets_the_last_call(tmp_path):
     c = Compass()
     cool(c)
     c.use({"kind": "last_call"}, 5)
+    value, rounds = c.heat.value, c.heat.rounds
     c.new_stretch(7)
-    assert c.heat.rounds == 0 and c.can_call() and not c.call_now
+    assert (c.heat.value, c.heat.rounds) == (value, rounds) and c.can_call() and not c.call_now
+
+
+def test_the_peak_is_the_most_recent_one():
+    h = Heat()
+    for _ in range(3):
+        h.observe(scores((1, .75)))                                         # a hot stretch: peak .9
+    for _ in range(3):
+        h.observe(scores((.25, .25)))                                       # cools
+    assert h.peak == pytest.approx(.9)                                      # falling keeps the last peak
+    h.observe(scores((.75, .5)))                                            # warms a little: .65 over a cold table
+    assert h.peak == h.value < .9                                           # the rise is the new, most recent peak
+    for _ in range(2):
+        h.observe(scores((.5, .5)))                                         # .5: a calm talk keeps rising to its own peak
+    assert h.value < .55 and h.peak - h.value < .12 and not h.cooled()      # not held to the old hot stretch
 
 
 def test_jev_reads_where_the_table_is_and_the_switch_removes_it(tmp_path):

@@ -59,8 +59,8 @@ MIN_LINES = {"deep": 8, "balanced": 10, "wild": 12}
 
 # Table temperature (Heat). Each JEV round scores the keenest friend: .6 * desire + .4 * novelty (both 0..1).
 HEAT_ALPHA = .5   # weight of the newest round in the running temperature
-HEAT_ROUNDS = 3   # rounds before a stretch's temperature says anything
-HEAT_COOL = .55   # cooling: below this and fallen HEAT_DROP from the stretch's peak
+HEAT_ROUNDS = 3   # rounds before the table's temperature says anything
+HEAT_COOL = .55   # cooling: below this and fallen HEAT_DROP from the most recent peak
 HEAT_DROP = .12
 HEAT_COLD = .4    # cold whatever the peak (a stretch that never warmed up)
 # Fewer new ideas than this in a stretch that went cold: nothing to gather or sum up, so the round skips gathering
@@ -130,7 +130,9 @@ def _name(names, speaker):
 
 
 class Heat:
-    """The table's temperature over JEV rounds in one stretch (since the user last spoke or pressed continue)."""
+    """The table's temperature over its JEV rounds. It runs on through the whole table: when the user speaks, JEV
+    already reads the new line, so the scores follow it. The peak is the most recent one (each rise sets it), so a
+    new direction is not held to an older, hotter stretch."""
 
     def __init__(self):
         self.reset()
@@ -141,9 +143,11 @@ class Heat:
     def observe(self, plans):
         """One JEV round: the keenest friend's score moves the running temperature. Returns that score."""
         score = max((.6 * p.desire + .4 * p.novelty for p in plans.values() if p.thought), default=0.)
+        before = self.value
         self.value = score if not self.rounds else self.value + HEAT_ALPHA * (score - self.value)
+        if not self.rounds or self.value >= before:
+            self.peak = self.value  # rising (or the first round): this is the most recent peak
         self.rounds += 1
-        self.peak = max(self.peak, self.value)
         return score
 
     def cooled(self):
@@ -171,9 +175,9 @@ class Compass:
         self.spread = 0       # spread steps in this stretch
 
     def new_stretch(self, turn=0):
-        """The user spoke or asked for more: the temperature, the last call and gathering start over."""
+        """The user spoke or asked for more: the last call and gathering start over. The temperature runs on (Heat);
+        the minimum length still counts from here, so a new direction always gets its lines."""
         self.gathered, self.handed, self.start_turn = 0, None, turn
-        self.heat.reset()
         self.called, self.call_now, self.widened, self.spread = None, False, 0, 0
 
     def can_call(self):

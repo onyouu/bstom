@@ -229,7 +229,9 @@ function DevLogin({onDone}:{onDone:()=>void}){
       <Card className="dev-card dev-login">
         <form onSubmit={submit}>
           <label htmlFor="dev-key"><KeyRound size={16}/> 개발자 키</label>
-          <input id="dev-key" type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} maxLength={200}/>
+          {/* Plain text, not password: the key can be Korean with spaces, and password fields block the Korean IME. */}
+          <input id="dev-key" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key}
+            onChange={e=>setKey(e.target.value)} maxLength={200}/>
           {wrong&&<p className="dev-error" role="alert">키가 맞지 않아요.</p>}
           <Button variant="primary" disabled={busy||!key.trim()}>{busy?'확인 중…':'열기'}</Button>
         </form>
