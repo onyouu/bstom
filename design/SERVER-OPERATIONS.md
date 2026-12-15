@@ -27,7 +27,8 @@ ssh -i ~/.ssh/bstom_oci_ed25519 ubuntu@161.33.13.97
 - 서비스: systemd `bstom` → uvicorn `127.0.0.1:8000`, Caddy가 443에서 넘겨준다.
 - 환경 변수: `/etc/bstom/bstom.env`
   - `SHARE_OPEN=true`: 입장 코드 없이 들어온다.
-  - `SHARE_CODE`: 이제 방문자 쿠키 서명에만 쓴다.
+  - `SHARE_CODE`: 입장 코드. 2026-12-15부터 쿠키 서명에는 쓰지 않는다(친구에게 주는 코드로 아무 방문자, 특히 이 PC 권한을 만들 수 있었다).
+  - `VISITOR_KEY`(선택): 방문자 쿠키 서명 키. 비우면 `data/meta/visitor_key`(권한 600)에 무작위 키를 만든다. 예전 입장 코드 서명 쿠키는 한 번 받아 새 키로 다시 발급한다.
   - `DEV_KEY`: 이 PC 밖에서 개발자 모드를 열 때 필요하다.
   - `SHARE_MAX_TABLES=50`, `PUBLIC_HOST`
 - 발언과 판단 연결: JEV 판단 + OpenRouter 발언(`google/gemini-3.8-flash`). 키는 서버 `.env.local`에 있다.

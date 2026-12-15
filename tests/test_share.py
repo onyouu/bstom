@@ -137,3 +137,41 @@ def test_open_server_works_without_any_share_code(shared, monkeypatch):
     made = friend.post("/api/sessions", json={"topic": "주제", "mode": "mock"}, headers={"origin": TUNNEL})
     assert made.status_code == 201
     assert [row["id"] for row in friend.get("/api/sessions").json()] == [made.json()["id"]]
+
+
+def _signed(visitor, key):
+    import hashlib
+    import hmac
+    return f"{visitor}.{hmac.new(key, visitor.encode(), hashlib.sha256).hexdigest()}"
+
+
+def test_the_share_code_cannot_mint_this_pc_or_any_visitor(shared, monkeypatch):
+    local, friend, _ = shared
+    local.post("/api/sessions", json={"topic": "내 테이블", "mode": "mock", "replace_active": True})
+    forged = {"cookie": f"bstom_share={_signed('local', b'fake-share-code')}"}
+    assert friend.get("/api/sessions", headers=forged).status_code == 401
+    monkeypatch.setattr(settings, "share_open", True)
+    monkeypatch.setattr(settings, "dev_key", "fake-dev-key")
+    assert friend.get("/api/dev/overview", headers=forged).status_code == 403
+    assert [row["topic"] for row in friend.get("/api/sessions", headers=forged).json()] == []
+    # A well-formed id is still refused when it is signed with anything but the server's own key.
+    assert friend.get("/api/sessions", headers={"cookie": f"bstom_share={_signed('local', appmod.visitor_key())}"}).json() == []
+
+
+def test_visitor_cookies_are_signed_with_a_kept_server_key_not_the_share_code(shared, tmp_path):
+    _, friend, _ = shared
+    response = enter(friend)
+    visitor, _, signature = response.cookies["bstom_share"].partition(".")
+    assert _signed(visitor, appmod.visitor_key()) == f"{visitor}.{signature}"
+    assert _signed(visitor, b"fake-share-code") != f"{visitor}.{signature}"
+    kept = (tmp_path / "meta" / "visitor_key").read_text(encoding="ascii")
+    appmod.visitor_keys.clear()  # a restart reads the same key back
+    assert appmod.visitor_key().hex() == kept
+
+
+def test_an_old_share_code_cookie_is_accepted_once_and_re_signed(shared):
+    _, friend, _ = shared
+    old = _signed("0123456789abcdef", b"fake-share-code")
+    response = friend.get("/api/sessions", headers={"cookie": f"bstom_share={old}"})
+    assert response.status_code == 200
+    assert response.cookies["bstom_share"] == _signed("0123456789abcdef", appmod.visitor_key())

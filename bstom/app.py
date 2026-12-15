@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import os
 import re
 import secrets
 import time
@@ -102,13 +103,56 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "testserver"}
 SHARE_COOKIE = "bstom_share"
 
 
-# Signs visitor cookies when the server is open without a code; a restart issues fresh visitor ids.
-OPEN_KEY = secrets.token_bytes(32)
+# Visitor ids are only ever issued as secrets.token_hex(8); "local" (this PC) can never come from a cookie.
+VISITOR_ID = re.compile(r"[0-9a-f]{16}")
+visitor_keys: dict[str, bytes] = {}
 
 
-def share_sign(visitor):
-    key = settings.share_code.encode() if settings.share_code else OPEN_KEY
-    return hmac.new(key, visitor.encode(), hashlib.sha256).hexdigest()
+def visitor_key():
+    """The key that signs visitor cookies. It is never the share code: friends are given that code, and
+    whoever holds the signing key can mint any visitor. VISITOR_KEY when set, otherwise a random key kept in
+    <data_dir>/meta/visitor_key (owner-only) so remembered phones and PCs survive a restart."""
+    if settings.visitor_key:
+        return settings.visitor_key.encode()
+    path = Path(settings.data_dir) / "meta" / "visitor_key"
+    key = visitor_keys.get(str(path))
+    if key is None:
+        try:
+            key = bytes.fromhex(path.read_text(encoding="ascii").strip())
+            if len(key) < 32:
+                raise ValueError("visitor key too short")
+        except (OSError, ValueError):
+            key = secrets.token_bytes(32)
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                temp = path.with_suffix(".tmp")
+                handle = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(handle, "w", encoding="ascii") as out:
+                    out.write(key.hex())
+                temp.replace(path)
+            except OSError:
+                pass  # this run still signs consistently; cookies just will not outlive a restart
+        visitor_keys[str(path)] = key
+    return key
+
+
+def share_sign(visitor, key=None):
+    return hmac.new(key or visitor_key(), visitor.encode(), hashlib.sha256).hexdigest()
+
+
+def cookie_visitor(conn):
+    """(visitor id, whether the cookie should be re-signed) from the visitor cookie, or (None, False)."""
+    visitor, _, signature = conn.cookies.get(SHARE_COOKIE, "").partition(".")
+    if not VISITOR_ID.fullmatch(visitor) or not signature.isascii():
+        return None, False
+    if hmac.compare_digest(signature.encode(), share_sign(visitor).encode()):
+        return visitor, False
+    # Cookies issued before 2026-12-15 were signed with the share code. They still name a real phone or PC,
+    # so they are accepted once and re-signed; the id check above keeps "local" out of reach either way.
+    if settings.share_code and hmac.compare_digest(signature.encode(),
+                                                   share_sign(visitor, settings.share_code.encode()).encode()):
+        return visitor, True
+    return None, False
 
 
 def give_visitor_cookie(response, request, visitor):
@@ -123,8 +167,7 @@ def visitor_of(conn):
         return "local"
     if not settings.share_code and not settings.share_open:
         return None
-    visitor, _, signature = conn.cookies.get(SHARE_COOKIE, "").partition(".")
-    return visitor if visitor and hmac.compare_digest(signature, share_sign(visitor)) else None
+    return cookie_visitor(conn)[0]
 
 
 def device_of(agent):
@@ -186,6 +229,7 @@ async def origin_guard(request: Request, call_next):
     if request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin(request.headers.get("origin"), request.headers.get("host")):
         return JSONResponse({"detail": "origin_denied"}, status_code=403)
     request.state.visitor = visitor_of(request)
+    resign = request.state.visitor not in (None, "local") and cookie_visitor(request)[1]
     newcomer = None
     if request.state.visitor is None and settings.share_open:
         # Open server: every new browser gets its own visitor id, so it still sees only its own tables.
@@ -198,7 +242,7 @@ async def origin_guard(request: Request, call_next):
             return RedirectResponse("/share", status_code=303)
         return JSONResponse({"detail": "share_code_required"}, status_code=401)
     response = await call_next(request)
-    if newcomer or renew:  # a returning phone or PC is remembered for another year
+    if newcomer or renew or resign:  # a returning phone or PC is remembered for another year
         give_visitor_cookie(response, request, request.state.visitor)
     response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.path.startswith("/static/"):

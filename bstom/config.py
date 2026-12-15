@@ -125,6 +125,9 @@ class Settings(BaseSettings):
     public_host: str = Field(default="", max_length=253, pattern=r"^(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)?$")
     # Visitors from any non-local host must enter this code first.
     share_code: str = Field(default="", repr=False)
+    # Signs visitor cookies. Never the share code (friends know it). Empty: a random key kept in
+    # <data_dir>/meta/visitor_key, so remembered phones and PCs survive a restart.
+    visitor_key: str = Field(default="", repr=False)
     share_max_tables: int = Field(10, ge=0, le=200)
     # Let anyone who has the address in without a code; each browser still sees only its own tables.
     share_open: bool = False
