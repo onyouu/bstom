@@ -98,7 +98,7 @@ def test_result_that_states_the_time_as_fact_is_flagged_and_the_safe_advice_is_n
                                                         "정확한 마감 시각은 아직 확인 중이에요. 지금은 더 이른 금요일에 맞춰 준비하는 편이 안전해요.",
                                          "status": "partial", "to_verify": ["회차·공고번호·정정 공지 대조"]}))
     assert not [c for c in good["checks"] if c["outcome"] != "pass"]
-    assert "확인 필요" in good["text"]
+    assert "확인이 필요해요" in good["text"]
 
 
 # ---------------------------------------------------------------- BST-031 / BST-284: interplay and requested form
@@ -196,7 +196,7 @@ async def test_user_stop_with_a_local_summary_generates_nothing_more(tmp_path):
     await session.end("user")
     await asyncio.sleep(0.05)
     assert provider.calls == [] and session.outcome_task is None and len(session.messages) == before
-    assert session.outcome["source"] == "ledger" and "T2 보라" in session.outcome["text"]
+    assert session.outcome["source"] == "ledger" and "보라:" in session.outcome["text"]
     assert session.outcome["insights"]                       # the shape of the talk, read without a model
 
 
@@ -215,7 +215,7 @@ async def test_user_stop_sums_up_with_insights_and_adds_no_dialogue(tmp_path):
     await session.outcome_task
     assert len(provider.calls) == 1 and len(session.messages) == before
     assert session.outcome["insights"] == ["결국 시한이 있는 것부터 보내는 게 핵심이었다", "사진은 나눠 보내도 가치가 남는다"]
-    assert "**인사이트**" in session.outcome["text"]
+    assert "인사이트\n· " in session.outcome["text"]
     await session.end("user")                                # ending again: nothing more
     assert len(provider.calls) == 1
 
@@ -282,3 +282,18 @@ def test_link_or_reaction_does_not_replace_the_users_request():
     assert ledger.deliverables["items"] == []
     assert Ledger(lines + [{"speaker": "user", "name": "나", "text": "사이트 분석해줄래?"}]).request == "사이트 분석해줄래?"
     assert extract_deliverables("게임을 만들고 싶어")["items"] == ["게임"]
+
+
+def test_summary_text_has_no_markdown_emoji_or_turn_numbers():
+    from bstom.outcome import parse_result, plain
+    raw = json.dumps({"deliverable": "## 결론\n**사진관**이 제일 좋아요 — T3에서 나왔어요 ✨\n- 준비물: 3~5개\n> 메모",
+                      "status": "complete", "insights": ["**결국** 기억이 핵심이었어요 (T2, T4)"],
+                      "open": ["- `예산`은 아직 몰라요"], "next_steps": ["~~하나~~ 둘을 해 봐요"],
+                      "basis": [{"turns": [3], "note": "T3 민트의 사진관 안"}]}, ensure_ascii=False)
+    data = parse_result(raw)
+    for text in [data["deliverable"], *data["insights"], *data["open"], *data["next_steps"], data["basis"][0]["note"]]:
+        assert not any(mark in text for mark in ("#", "*", "`", "~~", "—", "✨", "T3", "T2", "> ")), text
+    assert "3~5개" in data["deliverable"] and "· 준비물" in data["deliverable"]
+    assert "3번째 말에서 나왔어요" in data["deliverable"] and data["insights"] == ["결국 기억이 핵심이었어요"]
+    assert data["open"] == ["예산은 아직 몰라요"]
+    assert plain("R&D 비용 50%! 좋아요") == "R&D 비용 50%! 좋아요"

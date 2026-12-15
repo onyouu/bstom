@@ -28,6 +28,8 @@ export type Session = {id:string; topic:string; project:string; created:string; 
  renamed?:boolean;
  /** The table's take-away written by the server (see bstom/outcome.py); shown in the Notes tab and the recap. */
  outcome?:Outcome|null; outcomePending?:boolean;
+ /** The user chose to finish an ended table (not to go on); the summary card stops asking. Reset when it reopens. */
+ settled?:boolean;
  /** Set while a new table is being opened (before the server answers); drives the start-up progress. */
  launching?:'table'|'message'|'failed';
  /** The shared goal the friends keep in view; set from the user's opening line and revised by the user's lines. */

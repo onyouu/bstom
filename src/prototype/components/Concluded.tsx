@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Flag, Lightbulb, Play } from "lucide-react";
+import { Check, Flag, Lightbulb, Play } from "lucide-react";
 import type { Session } from "../data/model";
 import { tr } from "../i18n";
 
@@ -14,9 +14,10 @@ const CAUSE: Record<string, [string, string]> = {
 
 /** The end of one round, the way YES AND's Sage closes a session: what the table found so far, then
  *  "go on?". Going on starts a new round on the same table; finishing ends it. Saying something also goes on.
- *  final: the table has ended; the same summary and insights stay, without the question. */
-export function Concluded({ session, busy = false, motionOff, onContinue, onFinish, final = false }: {
-  session: Session; busy?: boolean; motionOff: boolean; onContinue?: () => void; onFinish?: () => void; final?: boolean;
+ *  final: the table has ended; the same summary and insights stay, and the user picks once more: go on at this
+ *  table, or finish (settled: the card then just says the talk is over; a message still reopens it). */
+export function Concluded({ session, busy = false, motionOff, onContinue, onFinish, final = false, settled = false }: {
+  session: Session; busy?: boolean; motionOff: boolean; onContinue?: () => void; onFinish?: () => void; final?: boolean; settled?: boolean;
 }) {
   const box = useRef<HTMLElement>(null);
   const outcome = session.outcome;
@@ -52,10 +53,15 @@ export function Concluded({ session, busy = false, motionOff, onContinue, onFini
           {open.length ? <p className="concluded-sub"><b>{tr('아직 정할 것', 'Still open')}</b> {open.join(' · ')}</p> : null}
         </div>
       ) : null}
-      {final && onContinue && (
+      {final && !settled && onContinue && <>
+        <p className="concluded-ask">{tr('이 대화를 이어서 할까요, 여기서 마칠까요?', 'Go on with this talk, or finish here?')}</p>
         <div className="concluded-actions">
           <button type="button" className="primary" disabled={busy} onClick={onContinue}><Play size={14} />{tr('이어서 대화하기', 'Go on talking')}</button>
+          <button type="button" disabled={busy} onClick={onFinish}><Flag size={14} />{tr('마치기', 'Finish')}</button>
         </div>
+      </>}
+      {final && settled && (
+        <p className="concluded-done"><Check size={14} aria-hidden="true" />{tr('대화를 마쳤어요. 메시지를 보내면 언제든 다시 이어갈 수 있어요.', 'This talk is finished. Send a message any time to pick it up again.')}</p>
       )}
       {!final && <>
         <p className="concluded-ask">{tr('더 이어갈까요? 새 방향을 말해도 이어가요.', 'Keep going? You can also just say a new direction.')}</p>

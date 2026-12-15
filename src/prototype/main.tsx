@@ -325,6 +325,7 @@ function App() {
     try{
       const snapshot=await request<Snapshot>(`/api/sessions/${id}/reopen`,{});
       onEngineEvent({type:'snapshot',seq:snapshot.seq,session_id:snapshot.id,data:snapshot});
+      updateSession(s=>({...s,settled:false}));
       setReopened(n=>n+1);
       return true;
     }catch(error){
@@ -532,14 +533,15 @@ function App() {
                 onRead={(id)=>{setTab('Flow');if(id)setJump({id,nonce:Date.now()});document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
               />
               {!closed&&session.engine?.status==='running'&&session.engine.awaitingUser&&session.engine.concluded&&
-                <Concluded session={session} busy={busy} motionOff={motionOff} onContinue={()=>void control('continue')} onFinish={()=>void control('end')} />}
+                <Concluded session={session} busy={busy} motionOff={motionOff} onContinue={()=>void control('continue')} onFinish={()=>{updateSession(s=>({...s,settled:true}));void control('end');}} />}
               {closed&&LOCAL_PREVIEW&&<WrapUp session={session} ideas={sessionIdeas} notify={notify} motionOff={motionOff}
                 onOutcome={outcome=>updateSession(s=>({...s,outcome,outcomePending:false}))}
                 onNote={notes=>updateSession(s=>({...s,notes}))}
                 onMap={()=>{setTab('Map');document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}}
                 onJump={id=>{setTab('Flow');setJump({id,nonce:Date.now()});}} />}
               {closed&&(session.outcomePending||session.outcome)&&session.messages.some(m=>m.speaker!=='user'&&m.text.trim())&&
-                <Concluded session={session} motionOff={motionOff} final busy={busy} onContinue={()=>void continueEnded()} />}
+                <Concluded session={session} motionOff={motionOff} final busy={busy} settled={!!session.settled}
+                  onContinue={()=>void continueEnded()} onFinish={()=>updateSession(s=>({...s,settled:true}))} />}
               {closed&&<EndFeedback session={session} />}
               {closed&&NEXT_TOPICS&&<NextTopics session={session} busy={busy} onStart={title=>void start(title)}
                 onMap={()=>{setTab('Map');document.getElementById('right-panel')?.scrollIntoView({block:'nearest',behavior:motionOff?'auto':'smooth'});}} />}

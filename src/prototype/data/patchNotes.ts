@@ -5,6 +5,17 @@ export type PatchNote = {id:string; date:string; title:[string,string]; items:[s
 
 export const PATCH_NOTES:PatchNote[] = [
   {
+    id:'2026-12-15d',
+    date:'2026-12-15',
+    title:['대화를 마칠 때 고를 수 있어요','Choose how a talk ends'],
+    items:[
+      ['대화가 끝나면 정리 카드에서 [이어서 대화하기]와 [마치기] 중에 골라요. 마치기를 눌러도 메시지를 보내면 다시 이어가요.',
+       'When a talk ends, the summary card lets you pick Go on talking or Finish. Even after Finish, sending a message picks it up again.'],
+      ['이야기 정리가 기호 없이, 친구들이 정리해 주는 말투로 바뀌었어요.',
+       'Summaries now read in the friends’ own words, without stray symbols.'],
+    ],
+  },
+  {
     id:'2026-12-15c',
     date:'2026-12-15',
     title:['끝난 대화도 이어서 할 수 있어요','Ended talks can go on'],

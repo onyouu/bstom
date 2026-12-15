@@ -813,3 +813,5 @@ span.dev-chip.is-bug {background:#effaf4;border-color:#9fe6c3;color:#1f6b47;}
   .timeline-sources {margin-left:0;}
 }
 @media (prefers-reduced-motion:reduce){.timeline-stop button:hover .timeline-dot {transform:none;}}
+.concluded-done {display:flex;align-items:center;gap:6px;margin:12px 0 0;padding-top:10px;border-top:1px dashed #d9efe6;font-size:13px;color:var(--muted);}
+.concluded-done svg {color:#4fa883;flex:none;}
