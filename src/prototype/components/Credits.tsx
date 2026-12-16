@@ -11,7 +11,8 @@ const day = (seconds?: number) =>
 export function CreditChip({ credits }: { credits?: Credits }) {
   if (!credits?.enabled) return null;
   const left = credits.remaining ?? 0;
-  const label = tr(`남은 크레딧 ${left}`, `${left} credits left`);
+  const per = credits.per_line ?? 1;
+  const label = tr(`남은 크레딧 ${left} · 친구 한 마디에 ${per}`, `${left} credits left · ${per} per friend line`);
   return (
     <a className={`credit-chip ${left <= 0 ? "empty" : left < 30 ? "low" : ""}`} href="#profile" aria-label={label} title={label}>
       <Coins size={16} aria-hidden="true" />
@@ -39,15 +40,20 @@ export function CreditCard({ credits, onChange, notify }: { credits?: Credits; o
       setBusy(false);
     }
   }
+  const daily = credits.cycle !== "month";
   return (
     <Card className="credit-card">
       <h2><Coins size={18} aria-hidden="true" /> {tr("크레딧", "Credits")}</h2>
       <p className="credit-total"><strong>{(credits.remaining ?? 0).toLocaleString()}</strong> {tr("크레딧 남음", "credits left")}</p>
       <ul className="credit-lines">
-        <li>{tr(`이번 달 기본 크레딧 ${credits.monthly_left ?? 0} / ${credits.monthly ?? 0}`, `This month: ${credits.monthly_left ?? 0} of ${credits.monthly ?? 0}`)}</li>
+        <li>{daily
+          ? tr(`오늘 기본 크레딧 ${credits.grant_left ?? 0} / ${credits.grant ?? 0}`, `Today: ${credits.grant_left ?? 0} of ${credits.grant ?? 0}`)
+          : tr(`이번 달 기본 크레딧 ${credits.grant_left ?? 0} / ${credits.grant ?? 0}`, `This month: ${credits.grant_left ?? 0} of ${credits.grant ?? 0}`)}</li>
         <li>{tr(`쿠폰 크레딧 ${credits.bonus ?? 0}`, `Coupon credits: ${credits.bonus ?? 0}`)}</li>
-        <li>{tr(`${day(credits.resets_at)}에 기본 크레딧이 다시 채워져요. 쿠폰 크레딧은 그대로 남아요.`, `The monthly credits refill on ${day(credits.resets_at)}. Coupon credits stay.`)}</li>
-        <li>{tr("친구가 한 마디 할 때마다 1 크레딧을 써요. 내 말, 아이디어 맵, 기록은 무료예요.", "Each line a friend says uses 1 credit. Your own lines, the idea map and history are free.")}</li>
+        <li>{daily
+          ? tr("기본 크레딧은 매일 밤 12시(한국 시간)에 다시 채워져요. 쿠폰 크레딧은 그대로 남아요.", "The daily credits refill every night at midnight, Korean time. Coupon credits stay.")
+          : tr(`${day(credits.resets_at)}에 기본 크레딧이 다시 채워져요. 쿠폰 크레딧은 그대로 남아요.`, `The monthly credits refill on ${day(credits.resets_at)}. Coupon credits stay.`)}</li>
+        <li>{tr(`친구가 한 마디 할 때마다 ${credits.per_line ?? 1} 크레딧을 써요. 내 말, 아이디어 지도, 기록은 무료예요.`, `Each line a friend says uses ${credits.per_line ?? 1} credit. Your own lines, the idea map and history are free.`)}</li>
       </ul>
       <form className="coupon-form" onSubmit={(e) => { e.preventDefault(); void redeem(); }}>
         <label htmlFor="coupon-code"><Ticket size={16} aria-hidden="true" /> {tr("쿠폰 코드", "Coupon code")}</label>

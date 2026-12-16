@@ -131,11 +131,12 @@ class Settings(BaseSettings):
     share_max_tables: int = Field(10, ge=0, le=200)
     # Let anyone who has the address in without a code; each browser still sees only its own tables.
     share_open: bool = False
-    # Credits (bstom/credits.py): one friend line on screen = one credit. Visitors get credits_monthly each month
-    # (the developer view can change it later without a restart) plus coupon credits. This PC is free unless
-    # credits_local; tables without a model (mock) are always free.
+    # Credits (bstom/credits.py): one friend line on screen = one credit. Visitors get credits_grant each cycle (a day
+    # or a month, Korean time; the developer view can change both later without a restart) plus coupon credits. This
+    # PC is free unless credits_local; tables without a model (mock) are always free.
     credits_enabled: bool = True
-    credits_monthly: int = Field(300, ge=0, le=1_000_000)
+    credits_grant: int = Field(100, ge=0, le=1_000_000)
+    credits_cycle: Literal["day", "month"] = "day"
     credits_local: bool = False
     # Unlocks the developer view (every visitor and table) from a non-local address; this PC needs no key.
     dev_key: str = Field(default="", repr=False)

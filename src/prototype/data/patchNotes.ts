@@ -5,6 +5,23 @@ export type PatchNote = {id:string; date:string; title:[string,string]; items:[s
 
 export const PATCH_NOTES:PatchNote[] = [
   {
+    id:'2026-12-16a',
+    date:'2026-12-16',
+    title:['크레딧이 매일 채워져요','Credits now refill every day'],
+    items:[
+      ['기본 크레딧이 한 달 300에서 하루 100으로 바뀌었어요. 매일 밤 12시에 다시 채워지니, 날마다 새로 쓸 수 있어요. 쿠폰 크레딧은 그대로예요.',
+       'The free credits changed from 300 a month to 100 a day. They refill every night at midnight (Korean time), so each day starts fresh. Coupon credits stay as they are.'],
+      ['대화가 같은 생각을 계속 맴돌면, 너무 길어지기 전에 정리 카드로 마무리해요.',
+       'When a talk keeps circling the same ideas, it now wraps up with a summary card before it drags on.'],
+      ['시작 화면에서 친구 한 마디에 크레딧이 얼마나 드는지, 지금 얼마나 남았는지 바로 보여요.',
+       'The start screen now shows what a friend line costs and how many credits you have left.'],
+      ['아이디어 보관함이 비어 있으면 어떻게 모으는지 알려 줘요. 주제 문장에는 [아이디어로 담기] 버튼이 더는 나오지 않아요.',
+       'An empty idea box now explains how to fill it, and the topic line no longer offers Save as idea.'],
+      ['아이디어 지도의 카드를 스크린리더와 키보드로도 고를 수 있어요.',
+       'Idea map cards can now be reached with a screen reader and the keyboard.'],
+    ],
+  },
+  {
     id:'2026-12-15d',
     date:'2026-12-15',
     title:['대화를 마칠 때 고를 수 있어요','Choose how a talk ends'],

@@ -16,6 +16,7 @@ import {
   PencilLine,
   FolderInput,
   Languages,
+  Coins,
 } from "lucide-react";
 import {
   agents,
@@ -65,6 +66,7 @@ export function TopicPage({
   drift='balanced',
   onDrift,
   projectSlot,
+  credits,
 }: {
   topic: string;
   setTopic: (s: string) => void;
@@ -77,6 +79,8 @@ export function TopicPage({
   onDrift?:(d:Drift)=>void;
   /** The "where does this table go" picker, shown with the other start options. */
   projectSlot?:ReactNode;
+  /** Shown under the form so the cost of a table is known before it starts. */
+  credits?:Credits;
 }) {
   const full=selected.length>=MAX_FRIENDS;
   return (
@@ -102,6 +106,11 @@ export function TopicPage({
           {projectSlot}
         </div>
       </InputField>
+      {credits?.enabled && <p className="credit-hint">
+        <Coins size={14} aria-hidden="true" />
+        {tr(`친구가 한 마디 할 때마다 ${credits.per_line ?? 1} 크레딧을 써요. 내 말은 무료예요. 지금 ${(credits.remaining ?? 0).toLocaleString()} 크레딧 남음`,
+          `Each line a friend says uses ${credits.per_line ?? 1} credit. Your own lines are free. ${(credits.remaining ?? 0).toLocaleString()} credits left`)}
+      </p>}
     </div>
   );
 }
@@ -253,6 +262,12 @@ export function IdeasPage({
       {!found.length && (
         <div className="empty">
           <img src={asset("decorations/books.png")} alt="" />
+          {ideas.length
+            ? <p>{tr('찾는 아이디어가 없어요.','No ideas match.')}</p>
+            : <>
+                <h2>{tr('아직 담은 아이디어가 없어요','No ideas yet')}</h2>
+                <p>{tr('대화에서 마음에 드는 말 옆의 전구를 누르거나, 위 칸에 직접 써서 모아 두세요. 별을 누른 아이디어는 맨 위에 모여요.','Tap the bulb next to a line you like in a chat, or write one in the box above. Starred ideas stay on top.')}</p>
+              </>}
         </div>
       )}
     </div>

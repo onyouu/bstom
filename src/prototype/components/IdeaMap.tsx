@@ -214,7 +214,7 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
   return (
     <div className={`idea-map ${full ? "is-full" : ""}`}>
       <div className="idea-map-stage" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-        <svg width="100%" height="100%" role="img" aria-label={tr(`${graph.topic} 아이디어 지도`,`Idea map of ${graph.topic}`)}>
+        <svg width="100%" height="100%" role="group" aria-label={tr(`${graph.topic} 아이디어 지도`,`Idea map of ${graph.topic}`)}>
           <defs>
             <filter id="map-card-shadow" x="-20%" y="-30%" width="140%" height="170%">
               <feDropShadow dx="0" dy="3" stdDeviation="5" floodColor="#5b3d86" floodOpacity=".10" />
@@ -242,7 +242,7 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
                   onClick={() => setSelected(n.id)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(n.id); } }}>
                   {n.lines.length > 1 && <rect className="map-stack" x={-w / 2 + 6} y={-h / 2 + 6} width={w} height={h} rx={20} />}
                   <rect className="map-card" x={-w / 2} y={-h / 2} width={w} height={h} rx={root ? 24 : 20} filter="url(#map-card-shadow)" />
-                  {art && <image href={art} x={-w / 2 + 8} y={-FACE / 2} width={FACE} height={FACE} preserveAspectRatio="xMidYMid meet" />}
+                  {art && <image aria-hidden="true" href={art} x={-w / 2 + 8} y={-FACE / 2} width={FACE} height={FACE} preserveAspectRatio="xMidYMid meet" />}
                   {label.map((line, i) => <text key={i} x={textX} y={(i - (label.length - 1) / 2) * LINE + 5} textAnchor={art ? "start" : "middle"}>{line}</text>)}
                 </g>
               );

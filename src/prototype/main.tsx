@@ -248,7 +248,7 @@ function App() {
       return;
     }
     addIdea(m.text,session.id,m.speaker,m.id);
-    notify(tr('아이디어로 담았어요.','Saved as an idea.'));
+    notify(tr('아이디어로 담았어요. 아이디어 보관함에서 다시 볼 수 있어요.','Saved as an idea. Find it in the idea box.'));
   }
   function quote(m: Message){
     const who=speakerName(m.speaker,store.name);
@@ -567,6 +567,7 @@ function App() {
                   onFriends={(id)=>setFriends({initial:id})}
                   drift={drift}
                   onDrift={setDrift}
+                  credits={credits}
                 />
               )}
               {route === "agents" && (

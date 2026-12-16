@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from bstom.compass import FRAME_LINES, GATHER_AFTER, GATHER_LINES, MIN_LINES, OPEN_IDEAS, WIDEN_MAX, Compass, Heat
+from bstom.compass import FRAME_LINES, GATHER_AFTER, GATHER_LINES, MIN_LINES, OPEN_IDEAS, WARM_MAX, WIDEN_MAX, Compass, Heat
 from bstom.config import Settings
 from bstom.engine import Session
 from bstom.llm import MockLLM
@@ -303,7 +303,8 @@ def test_a_table_that_warms_up_after_the_last_call_goes_on_and_a_warm_table_runs
     ideas = [node(i) for i in range(1, 5)]
     c = Compass()
     warm(c)
-    long_talk = lines_of(*on_goal_talk(GATHER_AFTER["balanced"] + 6))
+    long_talk = lines_of(*on_goal_talk(GATHER_AFTER["balanced"] + 2))
+    assert GATHER_AFTER["balanced"] + 2 < WARM_MAX["balanced"]
     assert read(c, long_talk, ideas)["stage"] == "develop"                   # lively: no fixed end at 16 lines
     cool(c)
     step = read(c, long_talk, ideas)
@@ -313,6 +314,28 @@ def test_a_table_that_warms_up_after_the_last_call_goes_on_and_a_warm_table_runs
     assert read(c, long_talk, ideas)["stage"] == "develop"                   # rekindled: goes on
     cool(c, 5)
     assert read(c, long_talk, ideas)["kind"] == "gather"                     # one last call per stretch, then it gathers
+
+
+def test_a_table_that_stays_warm_still_ends_past_the_ceiling():
+    """Crowd pilot 2026-12-16: JEV scored tables that recombined the same ideas as warm for 30+ lines; they never ended."""
+    ideas = [node(i, last=i) for i in range(1, 5)]
+    for drift in ("deep", "balanced", "wild"):
+        c = Compass()
+        warm(c)
+        below = lines_of(*on_goal_talk(WARM_MAX[drift] - 1))
+        assert read(c, below, ideas, drift=drift).get("kind") != "last_call"   # warm and below the ceiling: goes on
+        lines = lines_of(*on_goal_talk(WARM_MAX[drift]))
+        step = read(c, lines, ideas, drift=drift)
+        assert step["kind"] == "last_call"                                       # never cooled, but long enough
+        c.use(step, len(lines))
+        warm(c, 2)                                                               # still warm after the last call
+        for _ in range(GATHER_LINES):
+            step = read(c, lines, ideas, drift=drift)
+            assert step["kind"] == "gather"
+            c.use(step, len(lines))
+        assert read(c, lines, ideas, drift=drift)["kind"] == "conclude"
+        c.new_stretch(lines[-1]["turn"])                                         # the user goes on: a fresh stretch
+        assert read(c, lines, ideas, drift=drift).get("kind") is None
 
 
 def test_the_last_call_answers_an_open_question_first_and_a_thin_stretch_skips_gathering():

@@ -423,8 +423,8 @@ def credit_book():
     """The credit book of the current data directory (data/meta/credits.json), read once."""
     path = str(Path(settings.data_dir) / "meta" / "credits.json")
     book = credit_books.get(path)
-    if book is None or book.default_monthly != settings.credits_monthly:
-        book = credit_books[path] = CreditBook(path, settings.credits_monthly)
+    if book is None or (book.default_grant, book.default_cycle) != (settings.credits_grant, settings.credits_cycle):
+        book = credit_books[path] = CreditBook(path, settings.credits_grant, settings.credits_cycle)
     return book
 
 
@@ -770,7 +770,8 @@ class CreditGrant(BaseModel):
 
 
 class CreditConfig(BaseModel):
-    monthly: int = Field(ge=0, le=1_000_000)
+    grant: int | None = Field(None, ge=0, le=1_000_000)
+    cycle: Literal["day", "month"] | None = None
 
 
 @app.get("/api/dev/credits")
@@ -781,15 +782,17 @@ async def dev_credits(request: Request):
     wallets = [{"visitor": key, "name": str(visitors.get(key, {}).get("name", ""))[:40], **value}
                for key, value in book.wallets().items()]
     wallets.sort(key=lambda row: -(row.get("last_used") or 0))
-    return {"enabled": settings.credits_enabled, "monthly": book.monthly, "local_free": not settings.credits_local,
+    return {"enabled": settings.credits_enabled, "grant": book.grant_size, "cycle": book.cycle,
+            "local_free": not settings.credits_local,
             "per_line": 1, "coupons": book.coupons(), "wallets": wallets}
 
 
 @app.put("/api/dev/credits/config")
 async def dev_credit_config(body: CreditConfig, request: Request):
     require_developer(request)
-    credit_book().set_monthly(body.monthly)
-    return {"monthly": credit_book().monthly}
+    book = credit_book()
+    book.configure(grant=body.grant, cycle=body.cycle)
+    return {"grant": book.grant_size, "cycle": book.cycle}
 
 
 @app.post("/api/dev/coupons", status_code=201)

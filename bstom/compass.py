@@ -33,8 +33,9 @@ What it coordinates, most urgent first:
 When the round ends (Heat). YES AND asks each agent for a confidence score and ends when nobody clears the bar in
 one round. BSTOM reads the same kind of score from JEV (desire and novelty, already given every round, no extra
 call) but follows the whole table's temperature over several rounds: a lively table goes on, a table whose
-temperature has fallen from its peak gets a last call, then converges, then concludes. The line counts are only a
-floor (no ending right after the user spoke) and, without JEV (rules fallback, mock), the old fixed point.
+temperature has fallen from its peak gets a last call, then converges, then concludes. The line counts are a
+floor (no ending right after the user spoke), a ceiling (WARM_MAX: a table JEV keeps scoring warm while it circles
+the same ideas still ends) and, without JEV (rules fallback, mock), the old fixed point.
 
 The depth picked when the table opens (deep / balanced / wild) sets how many ideas count as enough, how long
 the table roams before gathering and how far it may wander before it is bridged back. The goal is the
@@ -56,6 +57,11 @@ OPEN_IDEAS = {"deep": 2, "balanced": 3, "wild": 5}
 GATHER_AFTER = {"deep": 14, "balanced": 16, "wild": 20}
 # With JEV: friend lines a stretch needs before cooling may close it (no ending right after the user spoke).
 MIN_LINES = {"deep": 8, "balanced": 10, "wild": 12}
+# With JEV: friend lines after which a stretch counts as cooled even if its temperature never fell. A warm table may
+# run past GATHER_AFTER, but not forever: JEV keeps scoring a table that recombines the same few ideas as warm
+# (crowd pilot 2026-12-16: four tables held .55-.69 for 29-35 lines with 13-16 `combine` moves each, never ended,
+# and every tester called the talk too long). Past this point it gets its last call, then gathers.
+WARM_MAX = {"deep": 18, "balanced": 20, "wild": 24}
 
 # Table temperature (Heat). Each JEV round scores the keenest friend: .6 * desire + .4 * novelty (both 0..1).
 HEAT_ALPHA = .5   # weight of the newest round in the running temperature
@@ -210,7 +216,8 @@ class Compass:
         if self.heat.rounds:
             # JEV scores: the temperature decides. Cooling past the floor -> one last call; still cool after the
             # last call was judged -> gather. A stretch that warms up again just goes on.
-            cooled = self.heat.cooled() and len(stretch) >= MIN_LINES[drift]
+            cooled = ((self.heat.cooled() and len(stretch) >= MIN_LINES[drift])
+                      or len(stretch) >= WARM_MAX[drift])
             judged_after_call = self.called is not None and self.heat.rounds > self.called
             calling = self.can_call() and (self.call_now or cooled)
             closing = bool(self.gathered) or (cooled and judged_after_call)

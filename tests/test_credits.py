@@ -1,4 +1,4 @@
-"""Credits (one friend line on screen = one credit, monthly grant + coupon credits) and coupons.
+"""Credits (one friend line on screen = one credit, a daily or monthly grant + coupon credits) and coupons.
 Stand-in providers and fake credentials only; no paid calls."""
 import asyncio
 import time
@@ -18,21 +18,21 @@ DEC_2026 = time.mktime((2026, 12, 15, 12, 0, 0, 0, 0, -1))
 JAN_2027 = time.mktime((2027, 1, 2, 12, 0, 0, 0, 0, -1))
 
 
-def book(tmp_path, monthly=5):
-    return CreditBook(tmp_path / "meta" / "credits.json", monthly)
+def book(tmp_path, grant=5, cycle="month"):
+    return CreditBook(tmp_path / "meta" / "credits.json", grant, cycle)
 
 
-def test_monthly_grant_is_spent_first_then_coupon_credits(tmp_path):
-    b = book(tmp_path, monthly=3)
+def test_the_grant_is_spent_first_then_coupon_credits(tmp_path):
+    b = book(tmp_path, grant=3)
     b.grant("v1", 2)
     assert b.remaining("v1") == 5
     view = b.spend("v1", 4)
-    assert view["monthly_left"] == 0 and view["bonus"] == 1 and view["remaining"] == 1
+    assert view["grant_left"] == 0 and view["bonus"] == 1 and view["remaining"] == 1
     assert b.spend("v1", 3)["remaining"] == 0  # never below zero
 
 
 def test_the_monthly_grant_refills_each_month_and_coupon_credits_stay(tmp_path):
-    b = book(tmp_path, monthly=3)
+    b = book(tmp_path, grant=3)
     b.grant("v1", 2)
     with b.lock:
         entry = b.wallet("v1", DEC_2026)
@@ -44,16 +44,42 @@ def test_the_monthly_grant_refills_each_month_and_coupon_credits_stay(tmp_path):
     assert next_reset(DEC_2026) > DEC_2026
 
 
-def test_the_book_is_saved_and_the_monthly_amount_can_be_changed(tmp_path):
-    b = book(tmp_path, monthly=3)
+def test_the_daily_grant_refills_at_korean_midnight_and_coupon_credits_stay(tmp_path):
+    b = book(tmp_path, grant=100, cycle="day")
+    b.grant("v1", 2)
+    day1 = 1797346800 + 3600            # 2026-12-16 01:00 KST
+    with b.lock:
+        entry = b.wallet("v1", day1)
+    entry["used"] = 100
+    assert period(day1, "day") == "2026-12-16" and period(day1 + 22 * 3600, "day") == "2026-12-16"
+    assert next_reset(day1, "day") == 1797346800 + 86400
+    with b.lock:
+        entry = b.wallet("v1", day1 + 23 * 3600)   # 2026-12-17 00:00 KST
+    assert entry["used"] == 0 and entry["bonus"] == 2
+
+
+def test_the_book_is_saved_and_the_grant_and_cycle_can_be_changed(tmp_path):
+    b = book(tmp_path, grant=3)
     b.spend("v1", 2)
-    b.set_monthly(10)
-    again = book(tmp_path, monthly=3)
-    assert again.monthly == 10 and again.remaining("v1") == 8
+    b.configure(grant=10)
+    again = book(tmp_path, grant=3)
+    assert again.grant_size == 10 and again.remaining("v1") == 8
+    again.configure(cycle="day")
+    assert book(tmp_path, grant=3).cycle == "day" and again.remaining("v1") == 10   # a new cycle: refilled
+    with pytest.raises(ValueError):
+        again.configure(cycle="week")
+
+
+def test_an_older_monthly_amount_in_the_book_is_not_read(tmp_path):
+    path = tmp_path / "meta" / "credits.json"
+    path.parent.mkdir(parents=True)
+    path.write_text('{"config": {"monthly": 300}, "wallets": {}, "coupons": {}}', encoding="utf-8")
+    b = CreditBook(path, 100, "day")
+    assert b.grant_size == 100 and b.cycle == "day" and b.remaining("v1") == 100
 
 
 def test_a_coupon_adds_credits_once_per_visitor_until_used_up(tmp_path):
-    b = book(tmp_path, monthly=0)
+    b = book(tmp_path, grant=0)
     coupon = b.create_coupon(50, max_uses=2, note="테스트")
     code = coupon["code"]
     assert b.redeem("v1", code.lower().replace("-", " "))["added"] == 50
@@ -134,7 +160,7 @@ async def wait_for(check, seconds=5):
 
 @pytest.mark.asyncio
 async def test_lines_cost_one_credit_each_and_the_last_line_finishes_before_the_table_waits(tmp_path):
-    b = book(tmp_path, monthly=2)
+    b = book(tmp_path, grant=2)
     provider = Talker()
     s = Session("테이블", provider, cfg(tmp_path), conversation_style="focused")
     s.wallet = Wallet(b, "v1")
@@ -182,7 +208,8 @@ def site(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "share_open", True)
     monkeypatch.setattr(settings, "share_code", "fake-share-code")
     monkeypatch.setattr(settings, "dev_key", "fake-dev-key")
-    monkeypatch.setattr(settings, "credits_monthly", 300)
+    monkeypatch.setattr(settings, "credits_grant", 100)
+    monkeypatch.setattr(settings, "credits_cycle", "day")
     monkeypatch.setattr(settings, "openrouter_api_key", "fake-openrouter-key")
     monkeypatch.setattr(settings, "llm_provider", "openrouter")
     monkeypatch.setattr(settings, "decision_provider", "jev")
@@ -199,7 +226,8 @@ def test_a_visitor_sees_credits_and_this_pc_is_free(site):
     local, guest = site
     assert local.get("/api/credits").json() == {"enabled": False}
     view = guest.get("/api/credits").json()
-    assert view["enabled"] and view["remaining"] == 300 and view["per_line"] == 1
+    assert view["enabled"] and view["remaining"] == 100 and view["per_line"] == 1
+    assert view["cycle"] == "day" and view["grant"] == 100 and view["resets_at"] > time.time()
 
 
 def test_coupons_are_made_by_the_developer_and_redeemed_by_visitors(site):
@@ -207,7 +235,7 @@ def test_coupons_are_made_by_the_developer_and_redeemed_by_visitors(site):
     assert guest.post("/api/dev/coupons", json={"credits": 100}).status_code == 403
     coupon = local.post("/api/dev/coupons", json={"credits": 100, "max_uses": 0, "note": "친구들"}).json()
     reply = guest.post("/api/credits/redeem", json={"code": coupon["code"]})
-    assert reply.status_code == 200 and reply.json()["remaining"] == 400 and reply.json()["added"] == 100
+    assert reply.status_code == 200 and reply.json()["remaining"] == 200 and reply.json()["added"] == 100
     again = guest.post("/api/credits/redeem", json={"code": coupon["code"]})
     assert again.status_code == 400 and again.json()["detail"] == "coupon_already_used"
     listing = local.get("/api/dev/credits").json()
@@ -217,7 +245,8 @@ def test_coupons_are_made_by_the_developer_and_redeemed_by_visitors(site):
 
 def test_a_visitor_without_credits_cannot_open_a_model_table(site):
     local, guest = site
-    assert local.put("/api/dev/credits/config", json={"monthly": 0}).json() == {"monthly": 0}
+    assert local.put("/api/dev/credits/config", json={"grant": 0}).json() == {"grant": 0, "cycle": "day"}
+    assert local.put("/api/dev/credits/config", json={"cycle": "week"}).status_code == 422
     body = {"topic": "주제", "mode": "compatible"}
     reply = guest.post("/api/sessions", json=body)
     assert reply.status_code == 402 and reply.json()["detail"] == "credits_exhausted"

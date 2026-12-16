@@ -6,7 +6,7 @@ export const UI_AGENT: Record<string,AgentId> = Object.fromEntries(Object.entrie
 export type ServerMessage = {id:string;speaker:string;text:string;timestamp:number;finished?:boolean};
 export type Snapshot = {id:string;topic:string;status:string;mode:'mock'|'compatible';seq:number;agents:{id:string;state:string;typing?:boolean}[];messages:ServerMessage[];awaiting_user?:boolean;waiting_for_start?:boolean;drift?:Drift;outcome?:Outcome|null;outcome_pending?:boolean;end_reason?:string|null;goal?:string;concluded?:string|null};
 export type EngineEvent = {type:string;seq:number;session_id:string;agent_id?:string;data:any};
-export type Credits = {enabled:boolean;remaining?:number;monthly?:number;monthly_left?:number;bonus?:number;period?:string;resets_at?:number;per_line?:number};
+export type Credits = {enabled:boolean;remaining?:number;grant?:number;grant_left?:number;cycle?:'day'|'month';bonus?:number;period?:string;resets_at?:number;per_line?:number};
 export type EngineConfig = {name:string;workspace_id:string;default_mode:'mock'|'compatible';live_available:boolean;provider_name:string};
 // Archived server tables may hold lines from friends who have since left; they keep their old ids.
 const PAST_SPEAKERS = new Set<string>(['lemon','sky','cocoa']);

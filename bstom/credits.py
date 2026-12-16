@@ -1,12 +1,12 @@
 """Credits and coupons: how many friend lines a visitor may still get, and codes that add more.
 
 One credit is one friend line that reached the screen (the user's own lines, the idea map, memory and the
-end-of-table calls cost nothing). Every visitor gets a monthly grant that refills at the start of each month
-(Korean time) and does not carry over; coupon credits come on top and keep until used. The monthly grant is
-spent first. Amounts live in data/meta/credits.json and the developer view changes them, so nothing here is fixed.
+end-of-table calls cost nothing). Every visitor gets a grant that refills at the start of each cycle, a day or a
+month (Korean time), and does not carry over; coupon credits come on top and keep until used. The grant is spent
+first. Amount and cycle live in data/meta/credits.json and the developer view changes them, so nothing here is fixed.
 
-There are no plans yet: every visitor gets the same monthly grant. Plans can later set a different grant per
-wallet without changing how lines are charged.
+There are no plans yet: every visitor gets the same grant. Plans can later set a different grant per wallet without
+changing how lines are charged.
 """
 import json
 import re
@@ -21,16 +21,21 @@ MAX_FAILED_REDEEMS = 8          # wrong codes per visitor per hour before redeem
 FAILED_WINDOW = 3600
 
 
-def period(now=None):
-    """The month a grant belongs to, in Korean time: "2026-12"."""
-    return time.strftime("%Y-%m", time.gmtime((now or time.time()) + KST))
+CYCLES = ("day", "month")
 
 
-def next_reset(now=None):
-    """Epoch seconds of the next monthly refill (the 1st, 00:00 Korean time)."""
-    year, month = time.gmtime((now or time.time()) + KST)[:2]
-    year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+def period(now=None, cycle="month"):
+    """The day or month a grant belongs to, in Korean time: "2026-12-16" or "2026-12"."""
+    return time.strftime("%Y-%m-%d" if cycle == "day" else "%Y-%m", time.gmtime((now or time.time()) + KST))
+
+
+def next_reset(now=None, cycle="month"):
+    """Epoch seconds of the next refill: the next 00:00 (day) or the next 1st, 00:00 (month), Korean time."""
     import calendar
+    year, month, mday = time.gmtime((now or time.time()) + KST)[:3]
+    if cycle == "day":
+        return calendar.timegm((year, month, mday, 0, 0, 0)) + 86400 - KST
+    year, month = (year + 1, 1) if month == 12 else (year, month + 1)
     return calendar.timegm((year, month, 1, 0, 0, 0)) - KST
 
 
@@ -46,9 +51,10 @@ def new_code():
 class CreditBook:
     """Wallets and coupons in one small JSON file (written whole after each change)."""
 
-    def __init__(self, path, monthly=300):
+    def __init__(self, path, grant=100, cycle="day"):
         self.path = Path(path)
-        self.default_monthly = int(monthly)
+        self.default_grant = int(grant)
+        self.default_cycle = cycle if cycle in CYCLES else "day"
         self.lock = threading.Lock()
         self.failed = {}  # visitor -> [times of wrong codes]; memory only
         self.data = {"config": {}, "wallets": {}, "coupons": {}}
@@ -75,42 +81,54 @@ class CreditBook:
             pass
 
     # ---- settings -----------------------------------------------------------------------------------------
+    # An older book may still hold "monthly" (the grant when every cycle was a month); it is no longer read, so the
+    # grant and cycle the server starts with apply until the developer view sets them.
     @property
-    def monthly(self):
-        value = self.data["config"].get("monthly")
-        return int(value) if isinstance(value, int) and value >= 0 else self.default_monthly
+    def grant_size(self):
+        value = self.data["config"].get("grant")
+        return int(value) if isinstance(value, int) and value >= 0 else self.default_grant
 
-    def set_monthly(self, value):
+    @property
+    def cycle(self):
+        value = self.data["config"].get("cycle")
+        return value if value in CYCLES else self.default_cycle
+
+    def configure(self, grant=None, cycle=None):
         with self.lock:
-            self.data["config"]["monthly"] = max(0, int(value))
+            if grant is not None:
+                self.data["config"]["grant"] = max(0, int(grant))
+            if cycle is not None:
+                if cycle not in CYCLES:
+                    raise ValueError("cycle_invalid")
+                self.data["config"]["cycle"] = cycle
             self.save()
 
     # ---- wallets ------------------------------------------------------------------------------------------
     def wallet(self, visitor, now=None):
-        """The visitor's wallet, refilled when a new month began since it was last used."""
+        """The visitor's wallet, refilled when a new cycle (day or month) began since it was last used."""
         wallets = self.data["wallets"]
         entry = wallets.get(visitor)
-        month = period(now)
+        current = period(now, self.cycle)
         if not isinstance(entry, dict):
-            entry = wallets[visitor] = {"period": month, "used": 0, "bonus": 0, "redeemed": [], "lines": 0}
-        if entry.get("period") != month:
-            entry["period"], entry["used"] = month, 0
+            entry = wallets[visitor] = {"period": current, "used": 0, "bonus": 0, "redeemed": [], "lines": 0}
+        if entry.get("period") != current:
+            entry["period"], entry["used"] = current, 0
         return entry
 
     def remaining(self, visitor):
         with self.lock:
             entry = self.wallet(visitor)
-            return max(0, self.monthly - entry["used"]) + max(0, entry["bonus"])
+            return max(0, self.grant_size - entry["used"]) + max(0, entry["bonus"])
 
     def spend(self, visitor, amount=1):
-        """Take credits for lines already shown: the monthly grant first, then coupon credits. Never below zero
-        in total; a line that was already on screen is not taken back."""
+        """Take credits for lines already shown: the grant first, then coupon credits. Never below zero in total;
+        a line that was already on screen is not taken back."""
         with self.lock:
             entry = self.wallet(visitor)
-            monthly_left = max(0, self.monthly - entry["used"])
-            from_monthly = min(amount, monthly_left)
-            entry["used"] += from_monthly
-            entry["bonus"] = max(0, entry["bonus"] - (amount - from_monthly))
+            grant_left = max(0, self.grant_size - entry["used"])
+            from_grant = min(amount, grant_left)
+            entry["used"] += from_grant
+            entry["bonus"] = max(0, entry["bonus"] - (amount - from_grant))
             entry["lines"] = entry.get("lines", 0) + amount
             entry["last_used"] = round(time.time())
             self.save()
@@ -125,10 +143,10 @@ class CreditBook:
             return self.view_of(visitor, entry)
 
     def view_of(self, visitor, entry):
-        monthly_left = max(0, self.monthly - entry["used"])
-        return {"enabled": True, "remaining": monthly_left + max(0, entry["bonus"]), "monthly": self.monthly,
-                "monthly_left": monthly_left, "bonus": max(0, entry["bonus"]), "period": entry["period"],
-                "resets_at": next_reset(), "per_line": 1}
+        grant_left = max(0, self.grant_size - entry["used"])
+        return {"enabled": True, "remaining": grant_left + max(0, entry["bonus"]), "grant": self.grant_size,
+                "grant_left": grant_left, "cycle": self.cycle, "bonus": max(0, entry["bonus"]), "period": entry["period"],
+                "resets_at": next_reset(cycle=self.cycle), "per_line": 1}
 
     def view(self, visitor):
         with self.lock:
