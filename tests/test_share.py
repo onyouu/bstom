@@ -185,3 +185,12 @@ def test_an_old_share_code_cookie_is_accepted_once_and_re_signed(shared):
     response = friend.get("/api/sessions", headers={"cookie": f"bstom_share={old}"})
     assert response.status_code == 200
     assert response.cookies["bstom_share"] == _signed("0123456789abcdef", appmod.visitor_key())
+
+
+def test_a_faked_localhost_host_from_another_machine_is_not_this_pc(shared):
+    # Behind a published port (Docker, a school server) a client can send "Host: localhost" itself.
+    with TestClient(app, client=("10.0.0.9", 50000)) as outsider:
+        assert outsider.get("/api/config").status_code == 401
+        assert outsider.get("/api/sessions").status_code == 401
+    local, _, _ = shared
+    assert local.get("/api/config").status_code == 200

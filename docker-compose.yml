@@ -1,0 +1,25 @@
+# BSTOM on one server with Docker.
+#   docker compose up -d --build        then open http://localhost:8000 on the server
+# With no .env it runs in practice mode (no AI key needed). For the real friends and for other computers:
+#   cp .env.docker.example .env   fill in OPENROUTER_API_KEY, PUBLIC_HOST and DEV_KEY, then run the command again.
+# Records (tables, visitors, credits) stay in the "bstom-data" volume across restarts and rebuilds.
+services:
+  bstom:
+    build: .
+    image: bstom:latest
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /app/data
+      # Values in .env win; these are the defaults when .env is missing or leaves them out.
+      BSTOM_MODE: ${BSTOM_MODE:-mock}
+      SHARE_OPEN: ${SHARE_OPEN:-true}
+    ports:
+      - "${BSTOM_PORT:-8000}:8000"
+    volumes:
+      - bstom-data:/app/data
+
+volumes:
+  bstom-data:

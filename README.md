@@ -27,6 +27,20 @@
 .\.venv\Scripts\python.exe start.py
 ```
 
+### 서버에서 Docker로 실행
+
+Docker와 Docker Compose가 있는 서버(리눅스 권장)에서 이 저장소를 받은 뒤 다음을 실행합니다.
+
+```bash
+docker compose up -d --build
+```
+
+- 그대로 실행하면 **체험 모드**(AI 키 없음, 정해진 대사)로 서버 안의 `http://localhost:8000`에서 열립니다.
+- 실제 AI 친구와 다른 컴퓨터에서의 접속을 쓰려면 `cp .env.docker.example .env`로 설정 파일을 만듭니다. 그다음 `OPENROUTER_API_KEY`, `PUBLIC_HOST`(학생들이 입력할 서버 주소나 IP), `DEV_KEY`를 채우고 같은 명령을 다시 실행합니다. 주소는 `http://PUBLIC_HOST:8000`입니다.
+- `.env`는 저장소에 올리지 않습니다. 대화 기록, 방문자, 크레딧은 Docker 볼륨 `bstom-data`에 남아 재시작해도 유지됩니다.
+- 로그는 `docker compose logs -f`, 중지는 `docker compose down`으로 봅니다. `down -v`는 기록까지 지우니 쓰지 마세요.
+- 기본 크레딧은 브라우저마다 하루 100입니다(친구 한 마디에 1). AI 사용료는 `OPENROUTER_API_KEY` 계정으로 청구됩니다.
+
 웹 화면은 `static/index.html`, `app.js`, `style.css`, `approved-layout.css`에 있습니다. 토큰은 `static/tokens.css`입니다. 실행에 Node는 필요하지 않습니다. 별도 3D 뷰어의 `src/character-lab.js`를 바꾸면 Node 20 이상에서 `npm ci`와 `npm run build`를 실행하세요.
 
 ## 사용

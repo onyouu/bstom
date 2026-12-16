@@ -1,0 +1,20 @@
+# Only bstom/, static/ and requirements-lock.txt go into the image. Never send keys or records to the build.
+.env*
+data/
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+.git/
+.claude/
+.court/
+design/
+image/
+eval/
+output/
+presentation-captures/
+tests/
+tools/
+scripts/
+src/
+*.log

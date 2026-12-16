@@ -100,6 +100,9 @@ def same_origin(origin, host):
 
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "testserver"}
+# "local" also needs the connection itself to come from this machine. The Host header alone is set by the client, so
+# behind a published port (Docker, a LAN server) anyone could send "Host: localhost". "testclient" is the test client.
+LOOPBACK_CLIENTS = {"127.0.0.1", "::1", "testclient"}
 SHARE_COOKIE = "bstom_share"
 
 
@@ -163,7 +166,8 @@ def give_visitor_cookie(response, request, visitor):
 
 def visitor_of(conn):
     """"local" on this PC, a visitor id for a friend who entered the share code (or any visitor of an open server), otherwise None."""
-    if (conn.headers.get("host") or "").rsplit(":", 1)[0] in LOCAL_HOSTS:
+    client = conn.client.host if conn.client else ""
+    if (conn.headers.get("host") or "").rsplit(":", 1)[0] in LOCAL_HOSTS and client in LOOPBACK_CLIENTS:
         return "local"
     if not settings.share_code and not settings.share_open:
         return None
