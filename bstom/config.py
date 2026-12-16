@@ -138,6 +138,10 @@ class Settings(BaseSettings):
     credits_enabled: bool = True
     credits_grant: int = Field(100, ge=0, le=1_000_000)
     credits_cycle: Literal["day", "month"] = "day"
+    # One cap on what all visitor tables together may spend (USD, real reported cost; 0 = none). Only the first
+    # default: data/meta/spend_cap.json and developer mode change it. "total" never resets by itself.
+    spend_cap_usd: float = Field(0, ge=0, le=100000)
+    spend_cap_cycle: Literal["total", "day", "month"] = "total"
     credits_local: bool = False
     # Unlocks the developer view (every visitor and table) from a non-local address; this PC needs no key.
     dev_key: str = Field(default="", repr=False)

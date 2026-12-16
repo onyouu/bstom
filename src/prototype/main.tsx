@@ -156,7 +156,7 @@ function App() {
     setStore(old=>({...old,sessions:old.sessions.map(s=>applyEngineEvent(s,event))}));
     if(event.type==='provider_error')setToast(['daily_quota_exhausted','credit_required','authentication_failed','provider_unavailable'].includes(event.data.code)?errorText(new EngineError(event.data.code)):tr('연결을 다시 확인하고 있어요.','Checking the connection again.'));
     // Safety limits pause a table or make the friends wait; say why, since nothing else on screen does.
-    if(event.type==='budget_reached'&&(event.data.scope==='hard'||event.data.scope==='credits'))setToast(errorText(new EngineError(event.data.reason)));
+    if(event.type==='budget_reached'&&(event.data.scope==='hard'||event.data.scope==='credits'||event.data.scope==='spend_cap'))setToast(errorText(new EngineError(event.data.reason)));
     // One friend line on screen = one credit; the server sends what is left after each line and after a coupon.
     if(event.type==='credits')setCredits({...event.data,enabled:true});
     if(event.type==='budget_reached'&&event.data.credits)setCredits({...event.data.credits,enabled:true});

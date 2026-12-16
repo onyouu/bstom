@@ -129,6 +129,7 @@ class Session:
         self.budget_base = {"messages": 0, "calls": 0, "cost": 0.0}
         self.reopened = 0
         self.wallet = None  # the owner's credits (bstom/credits.py); None = this table is free
+        self.spend_cap = None  # the shared visitor spend cap (bstom/spendcap.py); None = not counted
         self.pause_reason = None  # why the table is paused: user, no_viewer, call_budget, cost_budget, provider ...
         self.failures = 0  # consecutive failed speech calls; reset by a finished line or a resume
         self.backoff_until = 0.0  # no new turn starts before this (after a failure)
@@ -670,6 +671,9 @@ class Session:
             # hard limit this is not remembered: a coupon brings the table back.
             from .llm import BudgetExceeded
             raise BudgetExceeded("credits")
+        if self.spend_cap is not None and kind in ("decision", "speech", "goal") and self.spend_cap.reached():
+            from .llm import BudgetExceeded
+            raise BudgetExceeded("spend_cap")  # like credits: lifted when the operator raises or resets the cap
         if reason := self.hard_budget_reason(estimate):
             from .llm import BudgetExceeded
             self.hard_limit = reason  # no cheaper call slips in after this one was refused
@@ -696,6 +700,8 @@ class Session:
             self.usage["estimated_cost"] += cost
         else:
             source, cost = "none", 0.0
+        if self.spend_cap is not None:
+            self.spend_cap.add(cost)
         for key in ("prompt_tokens", "completion_tokens", "cached_tokens"):
             if isinstance(usage.get(key), int):
                 self.usage[key] += usage[key]
@@ -724,13 +730,14 @@ class Session:
 
     async def stop_for_budget(self, reason):
         """A hard limit pauses the table (it is not ended, and no result call follows)."""
-        if reason == "credits":
-            # The line on screen is finished first; then the table waits for credits (a coupon or next month).
+        if reason in ("credits", "spend_cap"):
+            # The line on screen is finished first; then the table waits for credits (a coupon or next month)
+            # or for the operator to raise the shared spend cap.
             while self.active_agent is not None and self.status == "running":
                 await asyncio.sleep(.1)
             if self.status == "running":
-                await self.pause("credits")
-            self.emit("budget_reached", scope="credits", reason=reason, credits=self.wallet.view() if self.wallet else None)
+                await self.pause(reason)
+            self.emit("budget_reached", scope=reason, reason=reason, credits=self.wallet.view() if self.wallet else None)
             self.save()
             return
         self.hard_limit = self.hard_limit or reason
@@ -1559,6 +1566,9 @@ class Session:
                 return
             if self.wallet is not None and self.wallet.remaining() < 1:
                 self.emit("budget_reached", scope="credits", reason="credits", credits=self.wallet.view(), on="resume")
+                return
+            if self.spend_cap is not None and self.spend_cap.reached():
+                self.emit("budget_reached", scope="spend_cap", reason="spend_cap", on="resume")
                 return
             if limit := self.hard_budget_reason(self.cost_estimate("decision")):
                 # Resuming never goes past the table's hard limit; the user can open a new table.

@@ -111,6 +111,10 @@ export function TopicPage({
         {tr(`친구가 한 마디 할 때마다 ${credits.per_line ?? 1} 크레딧을 써요. 내 말은 무료예요. 지금 ${(credits.remaining ?? 0).toLocaleString()} 크레딧 남음`,
           `Each line a friend says uses ${credits.per_line ?? 1} credit. Your own lines are free. ${(credits.remaining ?? 0).toLocaleString()} credits left`)}
       </p>}
+      {credits?.enabled && credits.service_full && <p className="credit-hint">
+        {tr('오늘 준비한 AI 대화가 모두 소진됐어요. 친구들이 쉬는 중이라 지금은 새 대화를 시작할 수 없어요.',
+          'Today\'s AI conversation budget is used up. The friends are resting, so a new chat cannot start right now.')}
+      </p>}
     </div>
   );
 }

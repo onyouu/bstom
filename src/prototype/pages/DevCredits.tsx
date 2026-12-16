@@ -6,7 +6,9 @@ import {Button,Card} from '../components/ui';
 type Coupon={code:string;credits:number;max_uses:number;uses:number;expires:number|null;created:number;note:string;disabled:boolean};
 type WalletRow={visitor:string;name:string;remaining:number;grant:number;grant_left:number;bonus:number;lines:number;last_used?:number|null};
 type Cycle='day'|'month';
-type CreditAdmin={enabled:boolean;grant:number;cycle:Cycle;local_free:boolean;per_line:number;coupons:Coupon[];wallets:WalletRow[]};
+type CapCycle='total'|'day'|'month';
+type SpendCapView={limit:number;cycle:CapCycle;spent:number;remaining:number|null;reached:boolean;since:number};
+type CreditAdmin={enabled:boolean;grant:number;cycle:Cycle;local_free:boolean;per_line:number;coupons:Coupon[];wallets:WalletRow[];spend_cap?:SpendCapView};
 
 const date=(s?:number|null)=>s?new Date(s*1000).toLocaleDateString('ko-KR',{year:'2-digit',month:'numeric',day:'numeric'}):'무기한';
 const errorOf=(e:unknown)=>{const code=(e as {code?:string})?.code||'';return ({coupon_code_invalid:'코드는 영문·숫자 4~32자로 정해 주세요.',coupon_code_taken:'이미 있는 코드예요.'} as Record<string,string>)[code]||errorText(e);};
@@ -21,9 +23,11 @@ export function CreditPanel({tick}:{tick:number}){
   const [made,setMade]=useState<Coupon|null>(null);
   const [message,setMessage]=useState('');
   const [grant,setGrant]=useState<Record<string,string>>({});
+  const [capLimit,setCapLimit]=useState('');
+  const [capCycle,setCapCycle]=useState<CapCycle|''>('');
   useEffect(()=>{
     let gone=false;
-    request<CreditAdmin>('/api/dev/credits').then(d=>{if(!gone){setData(d);setAmount(m=>m||String(d.grant));setCycle(c=>c||d.cycle);}}).catch(()=>{});
+    request<CreditAdmin>('/api/dev/credits').then(d=>{if(!gone){setData(d);setAmount(m=>m||String(d.grant));setCycle(c=>c||d.cycle);if(d.spend_cap){setCapLimit(m=>m||String(d.spend_cap!.limit));setCapCycle(c=>c||d.spend_cap!.cycle);}}}).catch(()=>{});
     return()=>{gone=true;};
   },[tick,reload]);
   if(!data)return null;
@@ -31,6 +35,10 @@ export function CreditPanel({tick}:{tick:number}){
   const saveGrant=async(e:FormEvent)=>{e.preventDefault();
     try{const r=await request<{grant:number;cycle:Cycle}>('/api/dev/credits/config',{grant:Number(amount),cycle:cycle||data.cycle},'PUT');
       setMessage(`기본 크레딧을 ${r.cycle==='day'?'하루':'한 달'} ${r.grant}로 바꿨어요.`);refresh();}
+    catch(err){setMessage(errorOf(err));}};
+  const saveCap=async(reset:boolean)=>{
+    try{const r=await request<SpendCapView>('/api/dev/spend-cap',{limit:Number(capLimit),cycle:capCycle||data.spend_cap?.cycle,reset},'PUT');
+      setMessage(reset?'지출 누계를 0으로 되돌렸어요.':r.limit>0?`방문자 전체 지출 한도를 ${'$'}${r.limit}로 바꿨어요.`:'방문자 전체 지출 한도를 껐어요.');refresh();}
     catch(err){setMessage(errorOf(err));}};
   const makeCoupon=async(e:FormEvent)=>{e.preventDefault();
     try{const c=await request<Coupon>('/api/dev/coupons',{credits:Number(form.credits),max_uses:Number(form.max_uses),
@@ -53,6 +61,19 @@ export function CreditPanel({tick}:{tick:number}){
         <Button variant="ghost">저장</Button>
         <span className="dev-sub">{(cycle||data.cycle)==='day'?'매일 밤 12시':'매달 1일'}(한국 시간)에 다시 채워지고, 남은 양은 넘어가지 않아요.</span>
       </form>
+      {data.spend_cap&&<>
+      <h3>방문자 전체 지출 한도</h3>
+      <p className="dev-sub">{data.spend_cap.limit>0
+        ?`${'$'}${data.spend_cap.spent.toFixed(3)} / ${'$'}${data.spend_cap.limit} 사용${data.spend_cap.reached?' · 한도에 닿아 방문자 대화가 멈춰 있어요':` · ${'$'}${(data.spend_cap.remaining??0).toFixed(3)} 남음`} · ${date(data.spend_cap.since)}부터`
+        :`꺼져 있음 · 지금까지 ${'$'}${data.spend_cap.spent.toFixed(3)} 사용`}</p>
+      <form className="dev-credit-form" onSubmit={e=>{e.preventDefault();void saveCap(false);}}>
+        <label>한도 (달러, 0 = 없음)<input type="number" min={0} step="0.5" value={capLimit} onChange={e=>setCapLimit(e.target.value)}/></label>
+        <label>다시 0부터 세는 주기<select value={capCycle||data.spend_cap.cycle} onChange={e=>setCapCycle(e.target.value as CapCycle)}>
+          <option value="total">안 함 (누적)</option><option value="day">매일</option><option value="month">매달</option></select></label>
+        <Button variant="ghost">저장</Button>
+        <button type="button" className="text-link" onClick={()=>void saveCap(true)}>누계 0으로</button>
+        <span className="dev-sub">방문자 테이블의 실제 AI 비용을 모두 더해요. 한도에 닿으면 모든 방문자의 친구들이 멈춰요. 내 PC와 개발자 브라우저는 세지 않아요.</span>
+      </form></>}
       <h3><Ticket size={15}/> 쿠폰 만들기</h3>
       <form className="dev-credit-form" onSubmit={makeCoupon}>
         {field('credits','크레딧',{type:'number',min:1,required:true})}

@@ -23,6 +23,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import APP_REVISION, Settings
 from .credits import CreditBook, Wallet
+from .spendcap import SpendCap
 from .engine import Session
 from .llm import CallGate, make_provider, MockLLM
 
@@ -337,6 +338,7 @@ async def reopen_table(session_id: str, request: Request):
             raise HTTPException(429, "active_session_limit")
         if session.mode == "compatible" and metered(request) and session.wallet is None:
             session.wallet = Wallet(credit_book(), who)
+            session.spend_cap = spend_cap()
         await session.reopen()
     return session.snapshot()
 
@@ -423,6 +425,18 @@ def get_session(session_id, who="local"):
 credit_books: dict[str, CreditBook] = {}
 
 
+spend_caps: dict = {}
+
+
+def spend_cap():
+    """The shared visitor spend cap of the current data directory (data/meta/spend_cap.json), read once."""
+    path = str(Path(settings.data_dir) / "meta" / "spend_cap.json")
+    cap = spend_caps.get(path)
+    if cap is None:
+        cap = spend_caps[path] = SpendCap(path, settings.spend_cap_usd, settings.spend_cap_cycle)
+    return cap
+
+
 def credit_book():
     """The credit book of the current data directory (data/meta/credits.json), read once."""
     path = str(Path(settings.data_dir) / "meta" / "credits.json")
@@ -442,7 +456,10 @@ def metered(request):
 
 
 def credit_view(request):
-    return credit_book().view(request.state.visitor) if metered(request) else {"enabled": False}
+    if not metered(request):
+        return {"enabled": False}
+    # Visitors only learn whether the shared cap is used up, never its amount.
+    return {**credit_book().view(request.state.visitor), "service_full": spend_cap().reached()}
 
 
 @app.post("/api/sessions", status_code=201)
@@ -455,6 +472,8 @@ async def create_session(body: NewSession, request: Request):
         raise HTTPException(400, "api_key_not_configured")
     if body.mode == "compatible" and metered(request) and credit_book().remaining(who) < 1:
         raise HTTPException(402, "credits_exhausted")
+    if body.mode == "compatible" and metered(request) and spend_cap().reached():
+        raise HTTPException(402, "spend_cap")
     # The local UI explicitly replaces its table. Serialize cancellation and creation
     # so simultaneous submissions from different tabs cannot leave competing loops.
     if who != "local" and settings.share_max_tables and shared_tables >= settings.share_max_tables:
@@ -479,6 +498,7 @@ async def create_session(body: NewSession, request: Request):
         session.user_name = body.user_name.strip()
         if body.mode == "compatible" and metered(request):
             session.wallet = Wallet(credit_book(), who)
+            session.spend_cap = spend_cap()
         if who in visitors and session.user_name and visitors[who].get("name") != session.user_name:
             visitors[who]["name"] = session.user_name
             save_visitors()
@@ -788,7 +808,19 @@ async def dev_credits(request: Request):
     wallets.sort(key=lambda row: -(row.get("last_used") or 0))
     return {"enabled": settings.credits_enabled, "grant": book.grant_size, "cycle": book.cycle,
             "local_free": not settings.credits_local,
-            "per_line": 1, "coupons": book.coupons(), "wallets": wallets}
+            "per_line": 1, "coupons": book.coupons(), "wallets": wallets, "spend_cap": spend_cap().view()}
+
+
+class SpendCapConfig(BaseModel):
+    limit: float | None = Field(None, ge=0, le=100000)
+    cycle: Literal["total", "day", "month"] | None = None
+    reset: bool = False
+
+
+@app.put("/api/dev/spend-cap")
+async def dev_spend_cap(body: SpendCapConfig, request: Request):
+    require_developer(request)
+    return spend_cap().configure(limit=body.limit, cycle=body.cycle, reset=body.reset)
 
 
 @app.put("/api/dev/credits/config")
