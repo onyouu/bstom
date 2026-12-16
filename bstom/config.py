@@ -128,7 +128,8 @@ class Settings(BaseSettings):
     # Signs visitor cookies. Never the share code (friends know it). Empty: a random key kept in
     # <data_dir>/meta/visitor_key, so remembered phones and PCs survive a restart.
     visitor_key: str = Field(default="", repr=False)
-    share_max_tables: int = Field(10, ge=0, le=200)
+    # Optional cap on visitor tables since the server started; 0 (default) means none, credits limit each visitor.
+    share_max_tables: int = Field(0, ge=0, le=10000)
     # Let anyone who has the address in without a code; each browser still sees only its own tables.
     share_open: bool = False
     # Credits (bstom/credits.py): one friend line on screen = one credit. Visitors get credits_grant each cycle (a day

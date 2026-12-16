@@ -63,6 +63,16 @@ def test_shared_table_count_is_capped(shared):
         assert friend.post("/api/sessions", json={"topic": "주제", "mode": "mock"}, headers={"origin": TUNNEL}).status_code == expected
 
 
+def test_no_table_cap_by_default(shared, monkeypatch):
+    # 0 means no visitor-wide table cap; each visitor is limited by credits instead.
+    monkeypatch.setattr(settings, "share_max_tables", 0)
+    _, friend, _ = shared
+    enter(friend)
+    for _ in range(4):
+        assert friend.post("/api/sessions", json={"topic": "주제", "mode": "mock", "replace_active": True},
+                           headers={"origin": TUNNEL}).status_code == 201
+
+
 def test_many_friends_can_hold_tables_at_once(shared, monkeypatch):
     # The UI always replaces the caller's own table, so friends never hit the old 4-table cap together.
     monkeypatch.setattr(settings, "share_max_tables", 50)

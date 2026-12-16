@@ -453,7 +453,7 @@ async def create_session(body: NewSession, request: Request):
         raise HTTPException(402, "credits_exhausted")
     # The local UI explicitly replaces its table. Serialize cancellation and creation
     # so simultaneous submissions from different tabs cannot leave competing loops.
-    if who != "local" and shared_tables >= settings.share_max_tables:
+    if who != "local" and settings.share_max_tables and shared_tables >= settings.share_max_tables:
         raise HTTPException(429, "share_limit")
     async with session_creation_lock:
         # Replacing a table only ends the caller's own tables, so a friend and this PC never cut each other off.

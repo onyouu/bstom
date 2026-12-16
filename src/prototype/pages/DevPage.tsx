@@ -95,7 +95,7 @@ export function DevPage(){
       <div className="stats-grid dev-stats">
         <Card><strong>{online}</strong><span>지금 접속 중</span></Card>
         <Card><strong>{live}</strong><span>진행 중인 테이블</span></Card>
-        <Card><strong>{view?`${view.share.tables}/${view.share.max_tables}`:'-'}</strong><span>방문자 테이블 사용량</span></Card>
+        <Card><strong>{view?(view.share.max_tables?`${view.share.tables}/${view.share.max_tables}`:`${view.share.tables}`):'-'}</strong><span>{view&&!view.share.max_tables?'서버 켠 뒤 방문자 테이블 (제한 없음)':'방문자 테이블 사용량'}</span></Card>
       </div>
       {view?.stats&&<div className="stats-grid dev-stats dev-return" aria-label="재방문 통계 (내 방문 제외)">
         <Card><strong>{view.stats.visitors}</strong><span>기억된 기기 (나 제외)</span></Card>
