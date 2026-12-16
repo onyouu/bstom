@@ -4,7 +4,7 @@ from pathlib import Path
 from .dialogue import response_target, speech_turn_context
 from .goal import goal_hint
 from .outcome import URL
-from .variety import USER_REPLY_HINT
+from .variety import TICS, USER_REPLY_HINT
 
 PROFILE_DIR = Path(__file__).parent / 'prompt_profiles'
 
@@ -155,8 +155,7 @@ def speech_aliases(view):
 def thinking_hints(view):
     """Phase 2: the table's mode, the user's frame and this friend's own stance, as a few short lines."""
     table, stance, hints = view.get("thinking") or {}, view.get("stance") or {}, []
-    if table.get("mode"):
-        hints.append("생각 모드 — " + table["mode"])
+    # The table's thinking mode is the same for every line of a table: it is in the system text (speech_messages).
     user = table.get("user") or {}
     if user.get("away_from"):
         hints.append("사용자가 ‘" + "’, ‘".join(user["away_from"]) + "’ 쪽 말고 다른 방향을 원했어. 그쪽을 다시 꺼내지 말고 아직 안 본 방향을 찾아. "
@@ -212,8 +211,7 @@ def turn_instructions(agent, view, focused):
     """Everything that changes per friend or per turn; sent last so the prefix stays cacheable."""
     parts = []
     if focused:
-        parts.append(f"지금 말하는 사람은 {agent.name}(ID: {agent.id})다. 너는 이 친구의 말 한 번만 쓴다. "
-                     "다른 참여자나 사용자의 말은 대신 쓰지 않고 이름표도 붙이지 않는다.")
+        parts.append(f"지금 말하는 사람은 {agent.name}(ID: {agent.id})다.")
     shape = view.get("turn_shape")
     if shape:
         recent = [m for m in view.get("recent", []) if m.get("text")]
@@ -228,11 +226,11 @@ def turn_instructions(agent, view, focused):
             lines.append(f"방식: {hint}")
             if shape.get("anchor"):
                 lines.append(f"방향: {shape['anchor']}")
-        lines += [*shape["avoid"], "이름표와 사고 과정은 출력하지 마."]
+        lines += shape["avoid"]
         parts.append("이번 한 번의 말:\n" + "\n".join(f"- {line}" for line in lines))
     elif not focused:
         parts.append("지금 짧게 한 번 말해. 한 아이디어만 1~2개의 짧은 문장, 한국어 40~90자 정도로. "
-                     "긴 설명과 나열은 다음 발언에 맡겨. 이름표와 사고 과정은 출력하지 마.")
+                     "긴 설명과 나열은 다음 발언에 맡겨.")
     task = view.get("task") or {}
     hints = thinking_hints(view)
     if view.get("care"):
@@ -270,8 +268,18 @@ def turn_instructions(agent, view, focused):
         hints.append(f"요청한 {task['missing_body']}의 실제 문장을 한 줄 써 봐. 다른 친구가 고칠 수 있게 짧게.")
     if hints:
         parts.append("이번 요청에서:\n" + "\n".join(f"- {line}" for line in hints))
-    parts.append(f"이제 {agent.name}(ID: {agent.id})의 말만 한 번 이어줘. 이름표·인용·해설 없이 실제로 할 말만.")
+    parts.append(f"이제 {agent.name}(ID: {agent.id})의 말만 한 번 이어줘.")
     return "\n\n".join(parts)
+
+
+# Rules for every line. They used to be repeated in each turn's instructions (about 160 tokens a line, never
+# cached); said once here they are part of the fixed prefix the provider caches.
+STANDING_RULES = """매 발언 공통 규칙:
+- 너는 지금 말하는 친구 한 명의 말 한 번만 쓴다. 다른 참여자나 사용자의 말은 대신 쓰지 않는다.
+- 이름표·인용 표시·해설·사고 과정 없이 실제로 할 말만 쓴다.
+- 감탄·맞장구·'딱 좋겠다' 같은 평가만으로 끝내지 마. 새 방법·이유·반론, 아니면 앞 안을 더 구체적으로 다듬는 것 중 하나는 담아.
+- 앞 사람 말을 그대로 받아 '○○면 △△도'로 새 후보 이름만 하나 더 대는 릴레이는 하지 마.
+- 쓰지 말 입버릇: """ + ", ".join(TICS)
 
 
 # An English table keeps every Korean instruction (one tested prompt) and changes only the language of the output.
@@ -402,10 +410,14 @@ def speech_messages(agent, view, decision):
     focused = view.get("conversation_style") == "focused"
     # Fixed text first: identical for every friend and turn, so the provider can cache it.
     system = conversation_style(view) + ("\n\n" + profile_text('focused_examples') + "\n\n" + CONTEXT_GUIDE if focused else "")
+    system += "\n\n" + STANDING_RULES
     if view.get("language") == "en":
         system += "\n\n" + ENGLISH_RULE
     if focused and view.get("roster"):
         system += "\n\n" + roster_text(view["roster"])  # same for every line of this table: inside the cached part
+    mode = (view.get("thinking") or {}).get("mode")
+    if mode:  # also fixed for the table (its drift), so it rides in the cached part instead of each turn
+        system += "\n\n생각 모드 — " + mode
     focus = {}
     if focused:
         focus = {"response_target": response_target(view, decision.reply_to),

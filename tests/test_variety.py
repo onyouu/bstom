@@ -41,7 +41,21 @@ def test_moves_rotate_instead_of_repeating():
 def test_relay_pattern_and_tics_are_named_for_the_next_line():
     notes = " ".join(repetition_notes(RELAY))
     assert "진짜 신기해" in notes and "만만치 않" in notes
-    assert "질문으로 끝내지 마" in notes and "릴레이" in notes
+    assert "질문으로 끝내지 마" in notes
+    # The relay and praise-only rules hold for every line, so they sit once in the cached system text.
+    from bstom.prompts import STANDING_RULES
+    assert "릴레이" in STANDING_RULES and "릴레이" not in notes
+
+
+def test_standing_rules_are_in_the_cached_system_text_not_each_turn():
+    from bstom.prompts import STANDING_RULES, speech_messages
+    from bstom.models import Decision
+    agent = make_agents(["mio"])[0]
+    view = {"topic": "가장 뛰어난 음식", "recent": [{**m, "name": "x", "interrupted": False} for m in RELAY], "early": []}
+    view["turn_shape"] = turn_shape(RELAY, [], [], 10, random.Random(0))
+    messages = speech_messages(agent, view, Decision(desire=.9, relevance=.8, novelty=.5, thought="", interest=""))
+    assert STANDING_RULES in messages[0]["content"]
+    assert "릴레이" not in messages[-1]["content"] and "이름표" not in messages[-1]["content"]
 
 
 def test_speech_prompt_uses_the_turn_shape():

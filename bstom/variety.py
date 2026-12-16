@@ -163,12 +163,13 @@ def repetition_notes(recent):
     if sum(line.rstrip().endswith("?") for line in lines[-3:]) >= 2:
         notes.append("이번엔 질문으로 끝내지 마.")
     used = [t for t in TICS if any(t in line for line in lines)]
-    notes.append("쓰지 말 입버릇: " + ", ".join(used or TICS))
-    notes.append("감탄·맞장구·'딱 좋겠다' 같은 평가만으로 끝내지 마. 새 방법·이유·반론, 아니면 앞 안을 더 구체적으로 다듬는 것 중 하나는 담아.")
+    if used:  # the full list is a standing rule (prompts.STANDING_RULES); a tic actually used is named again
+        notes.append("쓰지 말 입버릇: " + ", ".join(used))
     if sum(bool(REPLACE.search(line)) for line in lines[-2:]) == 2:
         # 22.6% of v20 lines swap the previous idea out ('대신/말고/차라리'); 79/300 tables did it 3 lines running.
         notes.append("최근 말들이 앞 안을 갈아치우기만 했어. 이번엔 '대신·말고·차라리'로 바꾸지 말고, 앞 안에서 살릴 부분을 짚어 이어서 다듬어.")
-    notes.append("앞 사람 말을 그대로 받아 '○○면 △△도'로 새 후보 이름만 하나 더 대는 릴레이는 하지 마.")
+    # The praise-only and '○○면 △△도' relay rules hold for every line, so they live in prompts.STANDING_RULES
+    # (the cached system text) instead of being repeated here each turn.
     return notes
 
 

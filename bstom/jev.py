@@ -164,7 +164,7 @@ class JevSelector(CompatibleLLM):
             questions["keep_in_view"] = {
                 "type": "choice", "instructions": "최근 범위를 벗어나도 이어서 살펴볼 실제 조건·질문·주장 단서 하나를 고른다. "
                 "새 의도로 더 필요 없으면 none. 질문·반론에 답이 왔다는 이유로 해결됐다고 단정하지 않는다.",
-                "criteria": {**{mid: "state.dialogue.sources의 이 원문" for mid in sorted(sources)},
+                "criteria": {**{mid: "sources 원문" for mid in sorted(sources)},
                              "none": "남길 이전 단서가 없다"}}
             for agent in session.agents:
                 dimensions = {
@@ -181,7 +181,7 @@ class JevSelector(CompatibleLLM):
                     "이름이나 단어만 인용할 대상이 아니다. 가장 최근 발언을 꼭 고를 필요는 없다. 최근 몇 마디가 "
                     "바로 앞 말만 이어받아 한 안을 여러 방향으로 늘리고 있으면, 이 친구 자신의 안이나 앞에서 나왔지만 "
                     "아직 구체화되지 않은 다른 안을 고르는 게 좋다. 새 분기가 필요한 경우 new_branch.",
-                    "criteria": {**{mid: "state.dialogue.sources의 이 원문에 응답" for mid in sorted(sources)},
+                    "criteria": {**{mid: "sources 원문에 응답" for mid in sorted(sources)},
                                  "new_branch": "지금 흐름에 연결되는 새로운 생각"}}
         if view.get("memory"):
             state["memory"] = view["memory"]  # Phase 3: a table back from quiet reads what it kept
