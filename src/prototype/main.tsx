@@ -19,7 +19,7 @@ import {
   uid,
   agents,
   themes,
-  STORAGE_KEY,
+  STORE_KEY,
   type Store,
   type Session,
   type AgentId,
@@ -67,6 +67,8 @@ import {patchUnseen,rememberPatch} from './data/patchNotes';
 import {FeedbackPage} from './pages/FeedbackPage';
 import {NextTopics} from './components/NextTopics';
 import {EndFeedback} from './components/EndFeedback';
+import {SignInDialog} from './components/Account';
+import {fetchAccount,switchSpace,loginResult,loginMessage,type Account} from './data/account';
 import { tr, lang } from './i18n';
 /** "이건 어때요?" is switched off for now (kept for later); with it off, no suggestion call is ever made. */
 const NEXT_TOPICS=false;
@@ -123,7 +125,9 @@ function App() {
     [config, setConfig] = useState<EngineConfig>(),
     [credits, setCredits] = useState<Credits>(),
     [busy, setBusy] = useState(false),
-    [toast, setToast] = useState(""),
+    [toast, setToast] = useState(startToast),
+    [account, setAccount] = useState<Account>(),
+    [signIn, setSignIn] = useState(false),
     [notice, setNotice] = useState<'first'|'again'|null>(()=>noticeAgreed()?null:'first'),
     // What changed: opens once after an update for anyone who has agreed to the notice before (new visitors skip it).
     [patch, setPatch] = useState(()=>{try{return patchUnseen()&&localStorage.getItem('bstom.notice')!==null;}catch{return false;}}),
@@ -181,13 +185,32 @@ function App() {
     request<Parameters<typeof importHistory>[1]>('/api/sessions').then(rows=>{if(!cancelled)setStore(old=>importHistory(old,rows));}).catch(()=>{});
     return()=>{cancelled=true;};
   },[]);
+  // Signed in or out in another tab (or the cookie is gone): show the right person's chats.
+  useEffect(()=>{
+    let cancelled=false;
+    const check=()=>{
+      if(document.hidden)return;
+      fetchAccount().then(value=>{if(cancelled)return;if(switchSpace(value))location.reload();else setAccount(value);}).catch(()=>{});
+    };
+    check();
+    document.addEventListener('visibilitychange',check);
+    return()=>{cancelled=true;document.removeEventListener('visibilitychange',check);};
+  },[]);
+  async function openSignIn(){
+    // The number of chats that would move is asked again: tables may have been opened since the page loaded.
+    try{setAccount(await fetchAccount());}catch(error){notify(errorText(error));return;}
+    setSignIn(true);
+  }
+  function accountChanged(kept:boolean){
+    fetchAccount().then(value=>{switchSpace(value,kept);location.reload();}).catch(()=>location.reload());
+  }
   useEffect(() => {
     if (route === "themes") setTheme(session.theme);
   }, [route, session.theme]);
   const notify = (v: string) => setToast(v);
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      localStorage.setItem(STORE_KEY, JSON.stringify(store));
       setStorageError(false);
     } catch {
       setStorageError(true);
@@ -452,7 +475,7 @@ function App() {
       <a className="skip-link" href="#main">
         {tr('본문으로 이동','Skip to content')}
       </a>
-      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} developer={isDeveloper(store.name)} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} onFriends={()=>setFriends({})} credits={credits} />
+      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} developer={isDeveloper(store.name)} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} onFriends={()=>setFriends({})} credits={credits} account={account} onSignIn={()=>void openSignIn()} />
       <div
         className={`workspace ${hasTable ? 'brainstorm-workspace panel-open' : ''} ${sidebarOpen ? '' : 'sidebar-collapsed'}`}
       >
@@ -621,6 +644,9 @@ function App() {
                   credits={credits}
                   onCredits={setCredits}
                   notify={notify}
+                  account={account}
+                  onSignIn={() => void openSignIn()}
+                  onAccount={accountChanged}
                 />
               )}
             </>
@@ -658,6 +684,7 @@ function App() {
       {notice==='first'&&<NoticeDialog onAgree={()=>{rememberNotice();if(!patch)rememberPatch();setNotice(null);}}/>}
       {patch&&notice===null&&<PatchNotesDialog onClose={()=>{rememberPatch();setPatch(false);}}/>}
       {notice==='again'&&<NoticeDialog onClose={()=>setNotice(null)}/>}
+      {signIn&&account&&notice===null&&<SignInDialog account={account} onClose={()=>setSignIn(false)} notify={notify}/>}
       {newBuild && (
         <div className="update-bar" role="status">
           <span>{tr('새 버전이 나왔어요. 새로고침하면 바뀐 점을 보여 드려요','A new version is out. Refresh to see what changed')}</span>
@@ -769,9 +796,26 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+const LOGIN_TOAST='bstom.loginToast';
+let startToast='';
+/** Back from Google: move to the account's storage before anything of the guest's is drawn or saved. */
+async function boot(){
+  const result=loginResult();
+  if(result==='kept'||result==='ok'){
+    try{
+      if(switchSpace(await fetchAccount(),result==='kept')){
+        try{sessionStorage.setItem(LOGIN_TOAST,result);}catch{}
+        location.reload();
+        return;
+      }
+    }catch{ /* offline: the page asks again once it runs */ }
+  }
+  try{startToast=loginMessage(result||sessionStorage.getItem(LOGIN_TOAST)||'');sessionStorage.removeItem(LOGIN_TOAST);}catch{}
+  createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );
+}
+void boot();
 

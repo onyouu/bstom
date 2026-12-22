@@ -102,6 +102,18 @@ export function unfileChats(store:Store):Store{
  return {...next,project:'',unfiledChats:true};
 }
 export const STORAGE_KEY='bstom.pastel.prototype.v1';
+/** The account this browser last showed ('' for a guest). Read once: a change always reloads the page, so a guest's
+ *  and an account's chats, notes and ideas are never written into each other. */
+export const SPACE_KEY='bstom.space';
+export const SPACE=(()=>{try{const v=globalThis.localStorage?.getItem(SPACE_KEY)||'';return /^[0-9a-f]{12}$/.test(v)?v:'';}catch{return '';}})();
+export const STORE_KEY=SPACE?`${STORAGE_KEY}.${SPACE}`:STORAGE_KEY;
+/** A guest's chats, folders and ideas added to what the account already had in this browser. */
+export function mergeStores(mine:Store,guest:Store):Store{
+ const add=<T extends {id:string}>(a:T[],b:T[])=>[...a,...b.filter(x=>!a.some(y=>y.id===x.id))];
+ const sessions=add(mine.sessions,guest.sessions.filter(s=>!isBlank(s)));
+ return {...mine,sessions,projects:add(mine.projects,guest.projects),ideas:add(mine.ideas,guest.ideas),
+  name:['나','Me'].includes(mine.name)?guest.name:mine.name};
+}
 export function migrateLegacy(store:Store,raw:any,preferLegacy=false):Store {
  if(store.legacyImported)return store;
  const result={...store,legacyImported:true,projects:[...store.projects],sessions:[...store.sessions],ideas:[...store.ideas]};
@@ -136,7 +148,7 @@ function prune(value:any){
 }
 export function load():Store {
  let saved:Store|undefined,legacy:any;
- try{const value=prune(JSON.parse(localStorage.getItem(STORAGE_KEY)||'null'));if(value?.version===1&&Array.isArray(value.sessions)&&value.sessions.length&&Array.isArray(value.projects)&&Array.isArray(value.ideas)&&value.sessions.every((s:Session)=>Array.isArray(s.messages)&&Array.isArray(s.agents)&&s.agents.length&&s.agents.every(a=>agents.some(b=>b.id===a))))saved=value;}catch{}
- try{legacy=JSON.parse(localStorage.getItem('bstom.ui.v1')||'null');}catch{}
+ try{const value=prune(JSON.parse(localStorage.getItem(STORE_KEY)||'null'));if(value?.version===1&&Array.isArray(value.sessions)&&value.sessions.length&&Array.isArray(value.projects)&&Array.isArray(value.ideas)&&value.sessions.every((s:Session)=>Array.isArray(s.messages)&&Array.isArray(s.agents)&&s.agents.length&&s.agents.every(a=>agents.some(b=>b.id===a))))saved=value;}catch{}
+ if(!SPACE)try{legacy=JSON.parse(localStorage.getItem('bstom.ui.v1')||'null');}catch{}
  return removeSamples(unfileChats(migrateLegacy(saved||seed(),legacy,!saved)));
 }

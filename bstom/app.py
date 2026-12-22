@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .accounts import AccountBook, LoginError, PendingLogins, google_person, google_url, space_of
 from .config import APP_REVISION, Settings
 from .credits import CreditBook, Wallet
 from .spendcap import SpendCap
@@ -247,7 +248,9 @@ async def origin_guard(request: Request, call_next):
             return RedirectResponse("/share", status_code=303)
         return JSONResponse({"detail": "share_code_required"}, status_code=401)
     response = await call_next(request)
-    if newcomer or renew or resign:  # a returning phone or PC is remembered for another year
+    # Signing in or out changes who this browser is; the handler leaves the new id in request.state.
+    changed = getattr(request.state, "identity_changed", False)
+    if newcomer or renew or resign or changed:  # a returning phone or PC is remembered for another year
         give_visitor_cookie(response, request, request.state.visitor)
     response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.path.startswith("/static/"):
@@ -575,6 +578,185 @@ async def consent(body: Consent, request: Request):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- optional sign-in (bstom/accounts.py)
+
+GUEST_COOKIE = "bstom_guest"   # the guest this browser was, when its tables stayed out of the account
+CALLBACK = "/auth/google/callback"
+account_books: dict[str, AccountBook] = {}
+pending_logins = PendingLogins()
+
+
+def account_book():
+    path = str(Path(settings.data_dir) / "meta" / "accounts.json")
+    if path not in account_books:
+        account_books[path] = AccountBook(path)
+    return account_books[path]
+
+
+def login_site(request):
+    """"https://host" when sign-in works at this address, else None. Google only sends people back to the one public
+    address, so this PC and tunnels have no sign-in."""
+    host = request.headers.get("host") or ""
+    name = host.rsplit(":", 1)[0]
+    if not (settings.google_client_id and settings.google_client_secret and settings.public_host) or name != settings.public_host:
+        return None
+    return f"{'http' if name.endswith('.localhost') else 'https'}://{host}"
+
+
+def is_https(request):
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+
+
+def login_cookie(request):
+    """Name of the cookie for the sign-in this browser started, while it is on Google's page. The __Host- prefix keeps
+    another site under the same parent domain from planting one."""
+    return "__Host-bstom_login" if is_https(request) else "bstom_login"
+
+
+def saved_records(who):
+    """(path, record) of this visitor's saved tables that are not open in memory."""
+    for path in Path(settings.data_dir).glob("*.json"):
+        if path.stem in sessions:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+            record = json.loads(text) if saved_owner_matches(text, who) else None
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and record.get("visitor") == who and record.get("messages"):
+            yield path, record
+
+
+def table_count(who):
+    return sum(owner == who and bool(sessions[key].messages) for key, owner in owners.items() if key in sessions) + sum(
+        1 for _ in saved_records(who))
+
+
+def move_visitor(source, target):
+    """Everything this server keeps for one visitor id goes over to another: tables, credits and visit counts."""
+    for path, record in saved_records(source):
+        stamp = path.stat()
+        record["visitor"] = target
+        temp = path.with_suffix(".moving")
+        temp.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(path)
+        os.utime(path, (stamp.st_atime, stamp.st_mtime))  # the list is ordered by when a table was last used
+    for key, owner in list(owners.items()):
+        if owner == source and key in sessions:
+            session = sessions[key]
+            owners[key] = session.visitor = target
+            session.past = None  # its friends may now recall the account's other tables
+            if session.wallet is not None:
+                session.wallet.visitor = target
+            session.save()
+    credit_book().merge(source, target)
+    old = visitors.pop(source, None)
+    if old:
+        new = visitors.setdefault(target, {**old, "visits": 0, "days": 0})
+        new["first_seen"] = min(new["first_seen"], old["first_seen"])
+        new["last_seen"] = max(new["last_seen"], old["last_seen"])
+        new["visits"] = new.get("visits", 0) + old.get("visits", 1)
+        new["days"] = max(new.get("days", 1), old.get("days", 1))
+        for field in ("name", "consent", "developer", "real"):
+            if old.get(field) and not new.get(field):
+                new[field] = old[field]
+        save_visitors()
+
+
+def become(request, who):
+    """This browser is now `who`; origin_guard sends the cookie."""
+    request.state.visitor, request.state.identity_changed = who, True
+
+
+@app.get("/api/account")
+async def account(request: Request):
+    who = visitor(request)
+    key, mine = account_book().of_visitor(who)
+    available = login_site(request) is not None
+    return {"available": available, "signed_in": bool(key), "email": mine["email"] if key else "",
+            "space": space_of(key) if key else "", "tables": table_count(who) if available and not key else 0}
+
+
+class LoginStart(BaseModel):
+    keep: bool = True  # bring this browser's guest tables and credits along
+
+
+@app.post("/api/account/google")
+async def start_login(body: LoginStart, request: Request):
+    who, site = visitor(request), login_site(request)
+    if not site or who == "local":
+        raise HTTPException(400, "login_unavailable")
+    if account_book().of_visitor(who)[0]:
+        raise HTTPException(409, "already_signed_in")
+    state, login = pending_logins.start(who, body.keep)
+    response = JSONResponse({"url": google_url(settings.google_client_id, site + CALLBACK, state, login)})
+    response.set_cookie(login_cookie(request), state, max_age=600, httponly=True, samesite="lax", secure=is_https(request))
+    return response
+
+
+@app.get(CALLBACK)
+async def finish_login(request: Request, state: str = "", code: str = "", error: str = ""):
+    who, site = visitor(request), login_site(request)
+    result = "failed"
+    try:
+        if not site or not state or not hmac.compare_digest(request.cookies.get(login_cookie(request), "").encode(), state.encode()):
+            raise LoginError("login_expired")
+        login = pending_logins.take(state, who)
+        if error or not code:
+            result = "cancelled"
+            raise LoginError("login_cancelled")
+        key, email = await google_person(settings, code, site + CALLBACK, login)
+        # Never the id the browser came with: an id someone else might have planted or copied must not become an account.
+        account_visitor = account_book().sign_in(key, email, secrets.token_hex(8))
+        if login["keep"]:
+            move_visitor(who, account_visitor)
+        become(request, account_visitor)
+        response = RedirectResponse(f"/?login={'kept' if login['keep'] else 'ok'}", status_code=303)
+        if not login["keep"]:
+            response.set_cookie(GUEST_COOKIE, f"{who}.{share_sign(who)}", max_age=COOKIE_DAYS * 24 * 3600, httponly=True,
+                                samesite="lax", secure=is_https(request))
+    except (LoginError, OSError):
+        response = RedirectResponse(f"/?login={result}", status_code=303)
+    response.delete_cookie(login_cookie(request), secure=is_https(request), httponly=True, samesite="lax")
+    return response
+
+
+def guest_again(request):
+    """The guest this browser was before signing in, or a new one."""
+    who, _, signature = request.cookies.get(GUEST_COOKIE, "").partition(".")
+    if (VISITOR_ID.fullmatch(who) and hmac.compare_digest(signature.encode(), share_sign(who).encode())
+            and not account_book().of_visitor(who)[0]):
+        return who
+    return secrets.token_hex(8)
+
+
+@app.post("/api/account/logout")
+async def logout(request: Request):
+    if not account_book().of_visitor(visitor(request))[0]:
+        raise HTTPException(409, "not_signed_in")
+    become(request, guest_again(request))
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(GUEST_COOKIE)
+    return response
+
+
+@app.post("/api/account/unlink")
+async def unlink(request: Request):
+    """Forget the Google id and e-mail. The tables go to this browser's guest (the one from before signing in, or a new
+    one), so other devices that were signed in no longer reach them."""
+    who = visitor(request)
+    key, _ = account_book().of_visitor(who)
+    if not key:
+        raise HTTPException(409, "not_signed_in")
+    guest = guest_again(request)
+    move_visitor(who, guest)
+    account_book().remove(key)
+    become(request, guest)
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(GUEST_COOKIE)
+    return response
+
+
 DEV_COOKIE = "bstom_dev"
 
 
@@ -658,7 +840,9 @@ async def dev_overview(request: Request):
             tables[path.stem] = dev_row(json.loads(path.read_text(encoding="utf-8")), updated=path.stat().st_mtime)
         except (ValueError, KeyError, OSError, TypeError):
             continue
-    people = [{"id": key, "ip": "", "visits": 1, "days": 1, **value, "online": now - value["last_seen"] < 90}
+    signed_in = {a["visitor"] for a in account_book().accounts.values()}
+    people = [{"id": key, "ip": "", "visits": 1, "days": 1, **value, "online": now - value["last_seen"] < 90,
+               "account": key in signed_in}  # whether they signed in, not their address
               for key, value in visitors.items() if value.get("real")]
     return {"now": now, "visitors": sorted(people, key=lambda item: item["last_seen"], reverse=True)[:300],
             "stats": visit_stats(people, now),

@@ -317,3 +317,47 @@ test('the wrap-up shows proposals, disputed points, next steps and kept ideas wh
   // A table where no friend spoke has nothing to sum up.
   assert.equal(renderToStaticMarkup(React.createElement(WrapUp,{session:{...session,messages:messages.slice(0,1)},ideas:[],onOutcome:()=>{},onNote:()=>{},onMap:()=>{},onJump:()=>{},notify:()=>{},motionOff:true})),'');
 });
+
+test('signing in moves a guest\'s notes and ideas to the account, and accounts never mix in one browser',()=>{
+  const original=globalThis.localStorage,box=new Map();
+  globalThis.localStorage={getItem:k=>box.has(k)?box.get(k):null,setItem:(k,v)=>box.set(k,String(v)),removeItem:k=>box.delete(k)};
+  const A='a'.repeat(12),B='b'.repeat(12),account=space=>({available:true,signed_in:!!space,email:'',space,tables:0});
+  // Every change reloads the page, so each step reads the modules afresh, as a new page would.
+  const page=()=>({...load('src/prototype/data/account.ts'),...load('src/prototype/data/model.ts')});
+  try{
+    let p=page();
+    const guest={...p.load(),name:'미나',ideas:[{id:'i1',title:'t',text:'손님 생각',tags:[],sessionId:'s1'}],
+      sessions:[{id:'s1',topic:'손님 테이블',project:'',created:'',agents:['mint'],theme:'default',messages:[],notes:'내 메모',step:1,engine:{id:'s1',status:'ended',mode:'mock',seq:1,agents:[]}}]};
+    localStorage.setItem(p.STORE_KEY,JSON.stringify(guest));
+    assert.equal(p.switchSpace(account(''),false),false,'still a guest: no reload');
+    assert.equal(p.switchSpace(account(A),true),true);
+    p=page();
+    assert.equal(p.load().ideas[0].text,'손님 생각');
+    assert.equal(p.load().sessions.find(s=>s.id==='s1').notes,'내 메모');
+    assert.equal(p.switchSpace(account(A)),false,'same account: no reload');
+    assert.equal(p.switchSpace(account('')),true);           // signed out
+    p=page();
+    assert.equal(p.load().ideas.length,0,'the next person at this browser sees none of it');
+    assert.equal(p.switchSpace(account(B),false),true);      // someone else, chats not brought along
+    p=page();
+    assert.equal(p.load().ideas.length,0);
+    p.switchSpace(account(''));p=page();p.switchSpace(account(A));p=page();
+    assert.equal(p.load().ideas[0].text,'손님 생각');
+    assert.equal(p.switchSpace(account(''),true),true);      // the Google link is removed: everything stays here
+    p=page();
+    assert.equal(p.load().ideas[0].text,'손님 생각');
+    assert.equal(localStorage.getItem(p.STORAGE_KEY+'.'+A),null);
+    const merged=p.mergeStores(p.load(),{...guest,ideas:[...guest.ideas,{id:'i2',title:'',text:'새',tags:[],sessionId:'s1'}]});
+    assert.deepEqual(merged.ideas.map(i=>i.id),['i1','i2']);
+    assert.equal(merged.sessions.filter(s=>s.id==='s1').length,1);
+  }finally{globalThis.localStorage=original;}
+});
+
+test('the sign-in button shows only where sign-in works and nobody is signed in',()=>{
+  const header=account=>renderToStaticMarkup(React.createElement(Header,{route:'topic',onNewBrainstorm(){},name:'나',sidebarOpen:true,onToggleSidebar(){},onFriends(){},onSignIn(){},account}));
+  const base={available:true,signed_in:false,email:'',space:'',tables:0};
+  assert.match(header(base),/signin-chip/);
+  assert.doesNotMatch(header({...base,available:false}),/signin-chip/);
+  assert.doesNotMatch(header({...base,signed_in:true}),/signin-chip/);
+  assert.doesNotMatch(header(undefined),/signin-chip/);
+});

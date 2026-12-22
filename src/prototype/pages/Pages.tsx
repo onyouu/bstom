@@ -39,6 +39,8 @@ import {InputField} from '../components/InputField';
 import { IdeaItem, IdeaQuickAdd, sortIdeas, type IdeaActions } from "../components/IdeaKit";
 import { tr, lang, setLang, LANGS, type Lang } from '../i18n';
 import { CreditCard } from '../components/Credits';
+import { AccountCard } from '../components/Account';
+import type { Account } from '../data/account';
 import type { Credits } from '../data/engine';
 export function PageHeading({
   eyebrow,
@@ -356,7 +358,13 @@ export function ProfilePage({
   credits,
   onCredits,
   notify,
+  account,
+  onSignIn,
+  onAccount,
 }: {
+  account?: Account;
+  onSignIn?: () => void;
+  onAccount?: (kept: boolean) => void;
   store: Store;
   onSave: (v: string) => void;
   onMotion: (v: boolean) => void;
@@ -400,6 +408,7 @@ export function ProfilePage({
           <span>{tr('활동일','Active days')}</span>
         </Card>
       </div>
+      {onSignIn && onAccount && notify && <AccountCard account={account} onSignIn={onSignIn} onChanged={onAccount} notify={notify} />}
       {onCredits && notify && <CreditCard credits={credits} onChange={onCredits} notify={notify} />}
       <div className="profile-grid">
         <Card>

@@ -5,6 +5,15 @@ export type PatchNote = {id:string; date:string; title:[string,string]; items:[s
 
 export const PATCH_NOTES:PatchNote[] = [
   {
+    id:'2026-12-22c',
+    date:'2026-12-22',
+    title:['휴대폰에서 누르기 편해졌어요','Easier to tap on phones'],
+    items:[
+      ['휴대폰에서 위쪽 단추들이 겹치지 않아요. 메뉴가 둘째 줄로 내려갔어요.',
+       'The buttons at the top no longer overlap on phones. The menu now has its own row.'],
+    ],
+  },
+  {
     id:'2026-12-22b',
     date:'2026-12-22',
     title:['친구들이 지난 이야기를 더 잘 떠올려요','Friends remember earlier talks better'],

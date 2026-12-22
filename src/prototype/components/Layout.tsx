@@ -62,6 +62,8 @@ export function useRemembered(key:string,fallback:boolean){
 }
 import { BrandMark } from './BrandMark';
 import { CreditChip } from './Credits';
+import { SignInChip } from './Account';
+import type { Account } from '../data/account';
 import type { Credits } from '../data/engine';
 import { tr, lang, setLang } from '../i18n';
 export function Header({
@@ -73,8 +75,12 @@ export function Header({
   onFriends,
   developer = false,
   credits,
+  account,
+  onSignIn,
 }: {
   credits?: Credits;
+  account?: Account;
+  onSignIn?: () => void;
   route: string;
   onNewBrainstorm: () => void;
   name: string;
@@ -116,6 +122,7 @@ export function Header({
       </nav>
       <div className="header-right">
         <CreditChip credits={credits} />
+        {onSignIn && <SignInChip account={account} onSignIn={onSignIn} />}
         <Button className="mobile-new" variant="ghost" aria-label={tr('새 브레인스토밍','New brainstorm')} title={tr('새 브레인스토밍','New brainstorm')} onClick={onNewBrainstorm}><SquarePen size={21}/></Button>
         <a className="avatar" href="#profile" aria-label={tr('프로필','Profile')}>
           <img src={asset("characters/user-front.png")} alt={displayName(name)} />

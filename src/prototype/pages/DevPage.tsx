@@ -9,7 +9,7 @@ import {DevTimeline} from './DevTimeline';
 /** Developer mode shows for the profile name "개발자"; the server still asks for the developer key. */
 export const isDeveloper=(name:string)=>name.trim()==='개발자';
 
-type Visitor={id:string;name:string;ip:string;device:string;first_seen:number;last_seen:number;online:boolean;visits:number;days:number;developer?:boolean;consent?:{version:string;at:number}};
+type Visitor={id:string;name:string;ip:string;device:string;first_seen:number;last_seen:number;online:boolean;visits:number;days:number;developer?:boolean;account?:boolean;consent?:{version:string;at:number}};
 type Stats={visitors:number;consented:number;returning:number;return_rate:number;multi_day:number;today:number;week:number;visits:number};
 type Table={id:string;topic:string;mode:string;status:string;source:string;visitor:string|null;user_name:string;
   messages:number;user_lines:number;watching:number;visible?:number;calls?:number;cost?:number|null;unused_cost?:number|null;pause_reason?:string|null;phase?:string|null;quiet_reason?:string|null;created:number;updated_at:number};
@@ -122,7 +122,7 @@ export function DevPage(){
                     <span className={`dev-dot${v.online?' on':''}`} aria-label={v.online?'접속 중':'자리 비움'}/>
                     <span className="dev-main">
                       <strong>{v.name||`이름 없음 · ${v.id.slice(0,4)}`}{v.developer&&<small className="dev-me"> 나</small>}</strong>
-                      <span><Smartphone size={13}/> {v.device} <Globe size={13}/> {v.ip||'-'} · 방문 {v.visits}번 · {v.days}일{v.consent?' · 안내 동의':' · 동의 전'}</span>
+                      <span><Smartphone size={13}/> {v.device} <Globe size={13}/> {v.ip||'-'} · 방문 {v.visits}번 · {v.days}일{v.consent?' · 안내 동의':' · 동의 전'}{v.account?' · 로그인':''}</span>
                     </span>
                     <span className="dev-meta">{ago(now,v.last_seen)}</span>
                   </button>

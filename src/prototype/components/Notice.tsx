@@ -4,7 +4,7 @@ import {Button} from './ui';
 import { tr } from '../i18n';
 
 /** Bump when the notice text changes, so everyone sees and agrees to the new wording once. */
-export const NOTICE_VERSION='2026-12-07b';  // b: friendlier wording, friends now remember earlier talks
+export const NOTICE_VERSION='2026-12-22';  // optional sign-in: what is stored from Google
 const KEY='bstom.notice';
 
 export function noticeAgreed(){
@@ -34,6 +34,7 @@ export function NoticeDialog({onAgree,onClose}:{onAgree?:()=>void;onClose?:()=>v
       </button>
       <ul id="notice-details" className="notice-list" hidden={!open}>
         <li><strong>{tr('쿠키로 기억하는 것','What the cookie remembers')}</strong>{tr('다시 와도 대화가 이어지고 친구들이 지난 이야기를 떠올려요. 방문 횟수도 함께 세요.','When you come back, your chats continue and the friends recall past talks. It also counts your visits.')}</li>
+        <li><strong>{tr('로그인은 선택이에요','Signing in is optional')}</strong>{tr('구글로 로그인하면 이메일 주소와 구글 계정 번호를 저장해요. 다른 기기에서 같은 대화를 여는 데만 쓰고, 프로필에서 언제든 지울 수 있어요.','If you sign in with Google, we store your e-mail address and Google account number, only to open the same chats on your other devices. You can remove them in your profile at any time.')}</li>
         <li><strong>{tr('대화는 이렇게 쓰여요','How chats are used')}</strong>{tr('나눈 대화는 BSTOM 서버에 저장되고, 친구들의 말을 만들 때 AI 서비스(OpenRouter)를 거쳐요.','Chats are stored on the BSTOM server and pass through an AI service (OpenRouter) to write the friends’ lines.')}</li>
         <li><strong>{tr('더 좋아지도록','To make it better')}</strong>{tr('운영자가 서비스를 다듬기 위해 대화 내용과 접속 기기 종류, IP 주소를 볼 수 있어요. IP 주소는 따로 저장하지 않아요.','To improve the service, the operator can see chat contents, your device type and IP address. The IP address is not stored.')}</li>
         <li><strong>{tr('지운 대화','Deleted chats')}</strong>{tr('목록에서 지워도 서버 기록에는 남아 있을 수 있어요.','A chat deleted from your list may remain in the server records.')}</li>

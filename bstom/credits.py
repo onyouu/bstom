@@ -142,6 +142,23 @@ class CreditBook:
             self.save()
             return self.view_of(visitor, entry)
 
+    def merge(self, source, target):
+        """A guest signed in: its wallet goes into the account's and is gone afterwards. What both used today counts
+        together (one person, one daily grant), and a coupon the account already had does not pay twice."""
+        with self.lock:
+            if source == target or source not in self.data["wallets"]:
+                return
+            guest, account = dict(self.wallet(source)), self.wallet(target)
+            mine = account.setdefault("redeemed", [])
+            twice = [key for key in guest.get("redeemed", []) if key in mine]
+            again = sum(self.data["coupons"].get(key, {}).get("credits", 0) for key in twice)
+            account["bonus"] = max(0, account["bonus"]) + max(0, guest["bonus"] - again)
+            account["used"] = min(self.grant_size, account["used"] + guest["used"])
+            account["lines"] = account.get("lines", 0) + guest.get("lines", 0)
+            mine += [key for key in guest.get("redeemed", []) if key not in mine]
+            del self.data["wallets"][source]
+            self.save()
+
     def view_of(self, visitor, entry):
         grant_left = max(0, self.grant_size - entry["used"])
         return {"enabled": True, "remaining": grant_left + max(0, entry["bonus"]), "grant": self.grant_size,

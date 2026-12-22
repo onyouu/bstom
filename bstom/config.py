@@ -143,6 +143,10 @@ class Settings(BaseSettings):
     spend_cap_usd: float = Field(0, ge=0, le=100000)
     spend_cap_cycle: Literal["total", "day", "month"] = "total"
     credits_local: bool = False
+    # Optional sign-in with Google (bstom/accounts.py). Both values come from a "Web application" OAuth client whose
+    # redirect address is https://<PUBLIC_HOST>/auth/google/callback; while either is empty there is no sign-in button.
+    google_client_id: str = Field(default="", max_length=200)
+    google_client_secret: str = Field(default="", repr=False)
     # Unlocks the developer view (every visitor and table) from a non-local address; this PC needs no key.
     dev_key: str = Field(default="", repr=False)
 
