@@ -18,6 +18,9 @@ nobody asked about, and the whole table slid back into it):
 - the user points back vaguely ("저번에 뭐 얘기했지?"): the themes and the latest table's gist;
 - the user points back at a table: its gist and points;
 - the user names something specific that was said: those lines too.
+
+The table they are sitting at counts as well: a friend only sees its last few lines, so when the user points back,
+its own earlier part is searched first (here()).
 """
 import json
 import math
@@ -27,10 +30,26 @@ from pathlib import Path
 
 # Generic ways of pointing back at an earlier conversation (not topic words): they lower the match bar
 # and ask the friends to recognise it, or to say honestly that they don't remember.
-CUE = re.compile(r"저번|지난번|지난 ?번|전에 ?(말|얘기|이야기|했|나왔|나온|한 |우리)|예전|그때|아까 그|기억(나|해|하|이)|했었|했더라|였더라|뭐였지|말했던|얘기했던|이야기했던|했던 거|했던 것")
+STRONG = (r"저번|지난 ?번|지난 ?(테이블|대화|얘기|이야기)|전에 ?(말|얘기|이야기|했|나왔|나온|나눈|우리)|기억(나|해|하|이)|까먹|뭐였지|말했던|"
+          r"얘기했던|이야기했던|\blast time\b|\b(you|we) (said|talked|discussed|decided)\b|\b(do you|don't you|you) remember\b|\bearlier table\b")
+# These may point back, or belong to the story being told ("그때 곤장 맞은 사람"): they lower the bar, but with nothing
+# found the friends are not told to ask (30-day persona run 2026-12-22: they said they forgot what was never asked).
+WEAK = r"전에 ?한 |예전|그때|아까 그|했었|했더라|였더라|했던 거|했던 것|\bback then\b|\bpreviously\b"
+CUE = re.compile(STRONG + "|" + WEAK, re.I)
+ASKED = re.compile(STRONG, re.I)
 # Everyday chat words carry no hint of which table is meant (not topic words; the same for every topic).
 CHAT = {"우리", "얘기", "이야", "야기", "그거", "그게", "이거", "저거", "다시", "하자", "보자", "해보", "생각", "같이", "하는",
         "있는", "없는", "좋아", "좋은", "근데", "그럼", "그냥", "진짜", "너무", "어떻", "떻게", "했잖", "잖아", "그때", "나온"}
+# Words found in tables on any subject (counted over 58 recorded tables, 2026-12-22): no hint of which one is meant.
+COMMON = set("""그럼 근데 그런데 차라리 그냥 아예 우리 이거 그거 저거 하자 해보 해봐 같아 거야 있어 없어 있는 없는 있으 없이 너무 진짜 먼저 바로 지금
+이번 다음 아까 그게 이게 그건 이건 정도 하면 하는 하고 해서 되는 된다 좋아 좋은 같은 그래 그러 맞아 어때 하나 사람 대신 말고 같이 시간 보여 제일
+만들 훨씬 마음 정해 이유 알아 재밌 들어 어떻 아니 붙여 안에 직접 텐데 보고 순간 자기 결국 않아 가자 전에 정리 보면 크게 하루 나오 옆에 편하 편해 올려
+어디 맞춰 뒤에 싶어 모르 쉬워 해줘 해야 뭐가 뭐지 뭐야 무슨 어떤 이렇 그렇 저렇 다시 조금 많이 계속 처음 이제 오늘 내일 어제 여기 거기 저기 얘기 이야 생각
+필요 합니 입니 있습 없습 했습 됩니 아이 추천 방법 하지 되면 되고 한테 까지 부터 만큼 대로""".split())
+_EN_COMMON = set("""the and but for with that this then than just what when where which while into onto from have has had was were are been being not only
+also even still very much more most some any all our your their its you they them her him she can could would should will won't don't doesn't isn't
+about like make made first one two three every each other there here maybe want need think idea ideas help good really how why who get got let lets
+something thing things know feel going time""".split())
 MAX_LINES = 400        # per earlier table
 SHOWN_TABLES = 2       # tables the user pointed back at
 SHOWN_POINTS = 3
@@ -39,6 +58,15 @@ SHOWN_THEMES = 3
 RECENCY_HALF_LIFE_DAYS = 14   # between two equally fitting tables, the more recent one comes first
 # Lines: only when the user named something said there this specifically.
 LINE_BAR, LINE_HITS = .5, 4
+# A match can also be a count of shared words, whatever the length of the line. The share alone (.25 to .5 of the user's
+# line) failed for everyone who writes more than a short sentence: 0 of 40 lines recalled anything in the 30-day run.
+# Counted against what the user said at the earlier table (their words name the subject; the friends' words wander).
+SAME_SUBJECT = 4       # unasked
+POINTED_BACK = 2       # the user points back
+SAME_LINE = 3          # a line the user named
+HERE_LINE = 2          # a line of this very table
+HERE_VISIBLE = 4       # the newest lines stay in front of the friends anyway
+SHOWN_SAID = 2         # the user's own earlier words, so the friends do not ask again
 
 
 def importance(line, record_signals):
@@ -109,6 +137,39 @@ def grams(text):
     return out
 
 
+def words(text):
+    """Word stems that can name a subject: the first two letters of a Korean word (endings change), a whole Latin
+    word up to six letters."""
+    out = set()
+    for word in re.findall(r"[가-힣]{2,}|[0-9]+[가-힣]+|[0-9]{2,}|[A-Za-z][A-Za-z']+", text or ""):
+        if word.isascii():
+            word = word.lower()
+            if (len(word) >= 3 or word.isdigit()) and word not in _EN_COMMON:
+                out.add(word[:6])
+        elif word[:2] not in COMMON:
+            out.add(word[:2] if not word[0].isdigit() else word[:4])
+    return out
+
+
+def here(messages, topic, text):
+    """The earlier part of this very table that the user points back at, as a memory node, or None.
+
+    messages: this table's lines before the user's new one. The newest few are left out: the friends still see them."""
+    if not CUE.search(text):
+        return None
+    old = [m for m in messages if m.text and not m.flag][:-HERE_VISIBLE]
+    if not old:
+        return None
+    asked = words(CUE.sub(" ", text))
+    name = lambda m: "사용자" if m.speaker == "user" else m.name
+    node = {"when": "지금 이 테이블의 앞부분", "topic": str(topic or "")[:200]}
+    hits = sorted(((len(asked & words(m.text)), i) for i, m in enumerate(old)), reverse=True)
+    picks = sorted(i for n, i in hits[:SHOWN_LINES] if n >= HERE_LINE)
+    if picks:
+        return {**node, "lines": [{"name": name(old[i]), "text": old[i].text.strip()[:200]} for i in picks]}
+    return None
+
+
 def owner_of(record):
     """'local' for tables opened on this PC, otherwise the share visitor's cookie id."""
     return record.get("visitor") if record.get("source") == "share" and record.get("visitor") else "local"
@@ -160,7 +221,9 @@ class PastTables:
                 line["importance"] = importance(line, signals)
             gist, points = gist_and_points(lines, signals)
             topic = str(record.get("topic", "")).strip()[:200]
+            said = [line for line in lines if line["speaker"] == "user" and line["text"] != topic]
             tables.append({"id": str(record.get("id", path.stem)), "topic": topic, "topic_grams": grams(topic),
+                           "said": said, "words": words(topic).union(*(words(line["text"]) for line in said)),
                            "when": stamp, "lines": lines, "gist": gist, "points": points})
         tables.sort(key=lambda t: t["when"], reverse=True)
         return cls(tables)
@@ -176,18 +239,28 @@ class PastTables:
         "tables": [{"when", "topic", "gist", "points"?, "lines"?}]}."""
         found, cue, info = self._find(text, now)
         if not found:
-            return None, cue
+            return None, bool(ASKED.search(text))  # only a clear pointer back is answered with "which talk was that?"
         if cue and found[0][0] is None:
             # "저번에 뭐 얘기했지?" names nothing: the earlier topics, and where the latest table landed.
             themes = [{"when": when(t["when"]), "topic": t["topic"]} for t in self.tables[:SHOWN_THEMES]]
             return {"depth": "themes", "asked": True, "themes": themes, "tables": [self.node(self.tables[0], "gist")]}, cue
         if not cue:
-            # Same subject, not asked about: background only, the best-fitting table's gist.
-            return {"depth": "gist", "asked": False, "tables": [self.node(found[0][1], "gist")]}, cue
+            # Same subject, not asked about: background only, the best-fitting table's gist and what the user told
+            # the friends there (never a friend's old idea).
+            node = self.node(found[0][1], "gist")
+            asked = words(text)
+            said = sorted(found[0][1]["said"], key=lambda l: (len(asked & words(l["text"])), len(l["text"])), reverse=True)
+            if said := [l["text"][:140] for l in said[:SHOWN_SAID] if len(words(l["text"])) >= 3]:
+                node["user_said"] = said
+            return {"depth": "gist", "asked": False, "tables": [node]}, cue
         tables = []
         depth = "points"
         for _, table, strong in found[:SHOWN_TABLES]:
-            specific = [i for sc, hits, i in strong if sc >= LINE_BAR and hits >= LINE_HITS][:SHOWN_LINES]
+            asked = words(CUE.sub(" ", text))
+            named = sorted(((len(asked & words(line["text"])), i) for i, line in enumerate(table["lines"])
+                            if line["text"] != table["topic"]), reverse=True)
+            specific = list(dict.fromkeys([i for sc, hits, i in strong if sc >= LINE_BAR and hits >= LINE_HITS]
+                                          + [i for n, i in named if n >= SAME_LINE]))[:SHOWN_LINES]
             tables.append(self.node(table, "lines" if specific else "points", specific))
             if specific:
                 depth = "lines"
@@ -214,7 +287,8 @@ class PastTables:
                 if g not in CHAT and (self.n < 5 or self.df.get(g, 0) <= .6 * self.n)}
         if not self.tables:
             return [], cue, info
-        if cue and len(info) < 2:
+        asked = words(CUE.sub(" ", text))
+        if cue and len(info) < 2 and not asked:
             # "저번에 뭐 얘기했지?" names nothing: the latest earlier table is what they mean.
             return [(None, self.tables[0], [])], cue, set()
         topic_bar, line_bar, line_hits = (.25, .35, 3) if cue else (.35, .5, 4)
@@ -228,10 +302,12 @@ class PastTables:
             # The opening line only repeats the topic, so it is no memory of what was said.
             strong = [(sc, hits, i) for sc, hits, i in scored if sc >= line_bar and hits >= line_hits
                       and table["lines"][i]["text"] != table["topic"]]
-            if by_topic or strong:
+            shared = asked & table["words"]
+            if by_topic or strong or len(shared) >= (POINTED_BACK if cue else SAME_SUBJECT):
                 # The topic says which table is meant more surely than one similar line; a recent table edges ahead.
                 age = max(0., now - table["when"]) / 86400
-                found.append((topic + .6 * (strong[0][0] if strong else 0) + .1 * .5 ** (age / RECENCY_HALF_LIFE_DAYS),
+                found.append((topic + .6 * (strong[0][0] if strong else 0) + len(shared) / max(6, len(asked))
+                              + .1 * .5 ** (age / RECENCY_HALF_LIFE_DAYS),
                               table, strong))
         found.sort(key=lambda f: f[0], reverse=True)
         return found, cue, info

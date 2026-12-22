@@ -6,7 +6,7 @@ import pytest
 from bstom.config import Settings
 from bstom.engine import Session
 from bstom.memory import PastTables, importance
-from bstom.models import Decision
+from bstom.models import Decision, Message
 from bstom.prompts import speech_messages
 from test_conversation_tempo import Dialogue
 
@@ -157,3 +157,45 @@ def test_importance_comes_from_the_saved_record_without_a_model():
     signals = {"ideas": {"x": {"status": "adopted", "supporters": ["a", "b"], "objectors": ["c"]}}, "highlights": ["좋은 안"]}
     assert importance({"id": "x", "speaker": "naru", "text": "좋은 안"}, signals) == 1.0
     assert importance({"id": "y", "speaker": "user", "text": "그냥 말"}, signals) == .6
+
+
+# ------------------------------------------------------------------ long lines, and this very table (30-day run 2026-12-22)
+
+
+@pytest.fixture
+def cafe(tmp_path):
+    record(tmp_path, "open", "전주 동네 상가 11평 카페, 3월 27일 개업. 아메리카노 가격을 정해야 합니다.",
+           [("user", "전주 동네 상가 11평 카페, 3월 27일 개업. 아메리카노 가격을 정해야 합니다."),
+            ("mint", "옆 가게 줄 선 사람부터 세어 보자"),
+            ("user", "옆 골목 저가 프랜차이즈는 1,800원이고 저는 직접 볶은 원두라 3,500원을 생각합니다.")], visitor="a")
+    record(tmp_path, "novel", "조선 배송 기사 로맨스 소설의 첫 장면",
+           [("user", "조선 배송 기사 로맨스 소설의 첫 장면"), ("mint", "폭우에 가마를 세우자")], visitor="a", ts=1_796_200_000)
+    return tmp_path
+
+
+def test_a_long_first_message_on_the_same_subject_still_finds_the_table(cafe):
+    memory, cue = PastTables.load(cafe, "a").recall(
+        "개업 3일째 월요일입니다. 오전 손님 3명, 앞 건물 직장인들은 저가 프랜차이즈 1,800원 커피를 들고 지나갑니다. "
+        "11평이라 앉을 자리도 적습니다. 전주 날씨는 춥고 원두는 남습니다. 이번 주에 무엇을 바꿔야 합니까?")
+    assert not cue and memory["depth"] == "gist" and "카페" in memory["tables"][0]["topic"]
+    assert any("3,500원" in said for said in memory["tables"][0]["user_said"])  # what they told us, so nobody asks again
+    assert "points" not in memory["tables"][0] and "lines" not in memory["tables"][0]  # unasked: background only
+
+
+def test_a_story_word_is_not_a_pointer_back(cafe):
+    found, asked = PastTables.load(cafe, "a").recall("근데 지금 떠올랐어. 그때 곤장 맞은 사람이 남자 주인공이면 어때?")
+    assert found is None and not asked  # nothing found, and nobody is told to say they forgot
+
+
+@pytest.mark.asyncio
+async def test_pointing_back_searches_the_earlier_part_of_this_table_first(cafe):
+    session = Session("동네 카페에 손님이 올 이유", Dialogue(), Settings(_env_file=None, data_dir=str(cafe)), conversation_style="focused")
+    session.source, session.visitor, session.status = "share", "a", "running"
+    said = ["손님 취향을 포스트잇에 적어 두고 그대로 내주는 가게로 하자", "문 앞에 화분을 두자", "음악을 낮추자", "컵을 바꾸자", "창가를 비우자", "간판을 닦자"]
+    session.messages += [Message("purple", "보라", text, finished=True) for text in said]
+    await session.user_message('지난번 "취향 적어두는 가게"로 정했습니다. 홍보비 30만원으로 어디에 알려야 합니까?')
+    assert session.recalled["tables"][0]["lines"] == [{"name": "보라", "text": said[0]}]
+    messages = speech_messages(session.agents[0], session.view(), Decision(desire=.8, relevance=.9, novelty=.6, thought="", interest=""))
+    assert "past_memory에서 맞는 걸 알아채서" in messages[-1]["content"] and "아는 척하지 말고" not in messages[-1]["content"]
+    assert "포스트잇" in messages[1]["content"]
+    await session.end()

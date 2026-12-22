@@ -551,7 +551,7 @@ RESULT_SYSTEM = """사용자의 최신 요청, 원래 제약, 지금까지의 �
 
 합쳐도 뜻이 맞는 아이디어만 합쳐라. 합치면 조건이 충돌하는 안은 분리하고 어떤 상황에서 각각 맞는지 써라. 자유 탐색이라면 서로 다른 가능성과 갈라지는 질문을 살려라. 결론이나 선택을 요청받았다면 선택 근거나 조건부 결정을 명시해라. 여러 사람이 합의했다는 말은 대화에 근거가 있을 때만 써라.
 
-형식·합계·기한 등 확인 가능한 항목은 확인된 범위에서만 기술해라. 창작 결과에는 작품 전문을 담아라. 미확인 사실을 보충해 빈칸을 메우지 마라. 의문이 조금 남아도 이미 사용 가능한 부분은 먼저 제공해라. 결과 화면은 사용자 언어로 간결하게 쓰고, 근거 턴 번호는 basis에만 달아라. 본문·insights·open·next_steps에는 T번호를 쓰지 마라.
+형식·합계·기한 등 확인 가능한 항목은 확인된 범위에서만 기술해라. 작품·편지·문구를 써 달라고 분명히 부탁했을 때만 그 전문을 담아라. 설정이나 결말을 '정리해 달라'고 했다면 정한 것만 정리하고, 장면이나 원고를 대신 쓰지 마라. 미확인 사실을 보충해 빈칸을 메우지 마라. 의문이 조금 남아도 이미 사용 가능한 부분은 먼저 제공해라. 결과 화면은 사용자 언어로 간결하게 쓰고, 근거 턴 번호는 basis에만 달아라. 본문·insights·open·next_steps에는 T번호를 쓰지 마라.
 
 입력의 checks는 프로그램이 계산한 값이다. 배분·합계는 그 값과 어긋나게 쓰지 마라. unverified는 사용자 입력이나 도구 결과에 없는 친구의 가정이다. 사실처럼 쓰지 말고, 필요하면 확인할 항목으로 남겨라.
 대화에 없던 이유·세부·수치를 새로 지어 넣지 말고, 반박된 뒤 해소되지 않은 안은 확정처럼 쓰지 말고 open에 남기며, basis에는 그 내용을 실제로 말한 턴만 달아라.
@@ -559,13 +559,13 @@ RESULT_SYSTEM = """사용자의 최신 요청, 원래 제약, 지금까지의 �
 
 아래 키만 담은 JSON 객체 하나를 출력해라.
 {"deliverable": "사용자가 바로 읽고 쓸 산출물(꾸밈 기호 없는 평문. 줄바꿈은 된다)",
- "checked_text": "명시 조건이 적용되는 본문(작품·편지·문구)을 deliverable에서 그대로 복사. 해당 없으면 빈 문자열",
  "status": "complete|partial|open",
  "basis": [{"turns": [2, 3], "note": "어떤 발언이 어떻게 반영됐는지 한 줄"}],
  "open": ["아직 갈리는 점이나 남은 질문"],
  "insights": ["대화 전체를 돌아봤을 때 보이는 깨달음 2~3개. 개별 안을 다시 나열하지 말고 '결국 ~가 핵심이었다', '~와 ~는 같은 이유로 끌렸다', '~ 조건에선 판단이 갈린다'처럼 안들을 꿰는 관점을 한 줄씩. 대화에 근거가 있는 것만"],
  "next_steps": ["사용자가 이 결과로 바로 해볼 다음 행동 1~3개. 대화에 나온 안과 검증 방법에서만 고른다"],
- "to_verify": ["확인이 필요한 사실과 확인 경로"]}"""
+ "to_verify": ["확인이 필요한 사실과 확인 경로"],
+ "checked_text": "입력의 conditions가 비어 있으면 빈 문자열. 있으면 그 조건이 적용되는 본문(작품·편지·문구)만 deliverable에서 그대로 복사"}"""
 
 RESULT_SYSTEM += ("\n말투: BSTOM 친구들이 대화를 같이 돌아보며 정리해 주듯, 짧고 다정한 해요체 문장으로 써라(사용자가 부탁한 편지·문구 같은 "
                   "산출물 자체는 부탁한 말투를 따른다). 마크다운 기호(#, *, **, `, ~~, >, 표의 |), 이모지, 장식용 특수문자, "
@@ -637,16 +637,61 @@ def plain(text, turns=True):
     return "\n".join(line.strip() for line in text.split("\n")).strip()
 
 
+_RESULT_KEYS = "deliverable|checked_text|status|basis|open|insights|next_steps|to_verify"
+_NEXT_KEY = re.compile(r'"\s*,?\s*"(?:%s)"\s*:' % _RESULT_KEYS)
+
+
+def _unescape(text):
+    try:
+        return json.loads('"' + re.sub(r'(?<!\\)"', r'\\"', text) + '"', strict=False)
+    except ValueError:
+        return text.replace("\\n", "\n").replace('\\"', '"').replace("\\", "")
+
+
+def _salvage(raw):
+    """What can be read from a result that is not valid JSON: cut off at the token limit, or a stray quote inside a
+    value. {} when nothing the user could read is in it."""
+    data = {}
+    for key in ("deliverable", "checked_text", "status"):
+        start = re.search(r'"%s"\s*:\s*"' % key, raw)
+        if not start:
+            continue
+        rest = raw[start.end():]
+        end = _NEXT_KEY.search(rest) or re.search(r'"\s*}\s*$', rest)
+        text = _unescape(rest[:end.start()] if end else re.sub(r"\\(?:u[0-9a-fA-F]{0,3})?$", "", rest))
+        if not end and key == "deliverable":  # cut off in the middle: end at a whole sentence
+            whole = re.match(r"(?s).*[.!?。…\n]", text)
+            text = whole.group(0) if whole else text
+        data[key] = text
+    if not str(data.get("deliverable", "")).strip():
+        return {}
+    for key in ("basis", "open", "insights", "next_steps", "to_verify"):
+        start = re.search(r'"%s"\s*:\s*\[' % key, raw)
+        items, at = [], start.end() if start else len(raw)
+        while start:  # whole items only
+            at += len(raw[at:]) - len(raw[at:].lstrip(" \t\r\n,"))
+            try:
+                item, at = json.JSONDecoder(strict=False).raw_decode(raw, at)
+            except ValueError:
+                break
+            items.append(item)
+        data[key] = items
+    data["status"] = "partial"
+    return data
+
+
 def parse_result(raw):
     raw = (raw or "").strip()
     if raw.startswith("```"):
         raw = re.sub(r"^```\w*\s*|\s*```$", "", raw)
     try:
-        data = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
+        data = json.loads(raw[raw.find("{"):raw.rfind("}") + 1], strict=False)
         if not isinstance(data, dict) or not str(data.get("deliverable", "")).strip():
             raise ValueError
     except ValueError:
-        data = {"deliverable": raw, "checked_text": "", "status": "partial", "basis": [], "open": [], "to_verify": []}
+        # Never show the JSON itself on the card (30-day persona run 2026-12-22). Plain text is an answer as it is.
+        coded = raw.startswith(("{", "[")) or re.search(r'"(?:%s)"\s*:' % _RESULT_KEYS, raw)
+        data = _salvage(raw) if coded else {"deliverable": raw, "status": "partial"}
     data["deliverable"] = plain(data.get("deliverable", ""), turns=False)
     data["checked_text"] = plain(data.get("checked_text", ""), turns=False)
     for key in ("basis", "open", "insights", "next_steps", "to_verify"):
@@ -718,6 +763,8 @@ def render(data, checks):
 
 def finish_outcome(ledger, raw, end_reason="", source="model"):
     data = parse_result(raw)
+    if not data["deliverable"]:
+        raise ValueError("no readable result")  # the caller shows what the dialogue itself holds instead
     checks = condition_checks(ledger, data["deliverable"], data.get("checked_text", ""))
     return {"source": source, "status": data["status"], "upto_turn": ledger.lines[-1]["turn"] if ledger.lines else 0,
             "end_reason": end_reason, "deliverable": data["deliverable"], "checks": checks,

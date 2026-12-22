@@ -5,6 +5,17 @@ export type PatchNote = {id:string; date:string; title:[string,string]; items:[s
 
 export const PATCH_NOTES:PatchNote[] = [
   {
+    id:'2026-12-22b',
+    date:'2026-12-22',
+    title:['친구들이 지난 이야기를 더 잘 떠올려요','Friends remember earlier talks better'],
+    items:[
+      ['길게 말해도 전에 나눈 비슷한 이야기를 찾아내요. "지난번에"라고 하면 지금 테이블의 앞부분도 함께 찾아봐요.',
+       'Friends now find a related earlier talk even when your message is long. If you say "last time", they look through the earlier part of this table too.'],
+      ['정리가 길어도 정리 카드에 이상한 기호가 나오지 않아요.',
+       'Long summaries no longer show stray code on the summary card.'],
+    ],
+  },
+  {
     id:'2026-12-22a',
     date:'2026-12-22',
     title:['맴도는 대화를 더 빨리 알아채요','Circling talks are noticed sooner'],

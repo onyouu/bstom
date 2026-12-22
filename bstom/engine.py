@@ -19,7 +19,7 @@ from .consolidate import agent_notes, apply_model_notes, brief, consolidate, mod
 from .compass import Compass, freshness
 from .goal import draft_goal, goal_messages, parse_goal
 from .outcome import Ledger, assemble_messages, fallback_outcome, finish_outcome, task_view
-from .memory import PastTables
+from .memory import PastTables, here
 from .config import APP_REVISION
 from .safety import CARE, MASK, STOPPED, find, flag_note, screen, user_state
 
@@ -1469,12 +1469,17 @@ class Session:
             self.save()
 
     async def recall(self, text):
-        """Look through this person's earlier tables for what they just said, before the friends answer."""
+        """Look for what they just said in this table's own earlier part and in this person's earlier tables,
+        before the friends answer."""
         try:
             if self.past is None:  # read once per table, off the event loop
                 owner = self.visitor if self.source == "share" and self.visitor else "local"
                 self.past = await asyncio.to_thread(PastTables.load, self.settings.data_dir, owner, self.id)
             self.recalled, self.memory_cue = self.past.recall(text)
+            if node := here(self.messages[:-1], self.topic, text):
+                others = self.recalled["tables"][:1] if self.recalled and self.recalled["asked"] else []
+                self.recalled = {"depth": "lines", "asked": True, "tables": [node, *others]}
+                self.memory_cue = True
         except Exception:
             self.recalled, self.memory_cue = None, False
             return

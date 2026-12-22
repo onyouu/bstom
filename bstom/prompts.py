@@ -248,7 +248,8 @@ def turn_instructions(agent, view, focused):
                      "들어 있지 않은 세부는 기억하는 척 지어내지 마.")
     elif past:
         hints.append("past_memory는 이 사용자와 전에 비슷한 주제로 나눈 이야기의 요지야. 사용자가 묻지 않았으니 예전 얘기를 먼저 "
-                     "꺼내지 마. 같은 결론을 되풀이하지 말고, 거기서 더 나아가거나 다른 쪽을 보는 데만 조용히 참고해.")
+                     "꺼내지 마. 같은 결론을 되풀이하지 말고, 거기서 더 나아가거나 다른 쪽을 보는 데만 조용히 참고해."
+                     + (" user_said는 사용자가 그때 이미 알려 준 사정이니 다시 묻지 마." if any(t.get("user_said") for t in past.get("tables", [])) else ""))
     if view.get("memory_cue"):
         hints.append("사용자가 예전에 나눈 이야기를 꺼냈어. past_memory에서 맞는 걸 알아채서 이어 가." if past else
                      "사용자가 예전 이야기를 꺼냈는데 남은 기억이 없어. 아는 척하지 말고 어떤 얘기였는지 짧게 물어봐.")

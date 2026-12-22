@@ -105,7 +105,7 @@ class Settings(BaseSettings):
     memory_model_timeout_seconds: float = Field(20, ge=2, le=120)
     # One extra model call when the table ends on its message/time limit writes the user's result.
     result_on_end: bool = True
-    result_max_output_tokens: int = Field(1500, ge=256, le=8192)
+    result_max_output_tokens: int = Field(2500, ge=256, le=8192)
     reevaluate_seconds: float = Field(12, ge=0.05, le=120)
     speech_cooldown: float = Field(0, ge=0, le=60)
     # Minimum pause before the next friend line; longer lines still get len/turn_reading_chars_per_second.

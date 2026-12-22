@@ -16,7 +16,7 @@ from bstom.engine import Session
 from bstom.llm import ProviderError
 from bstom.models import Decision, Request
 from bstom.outcome import (Ledger, check_allocation, check_text, extract_constraints, extract_deliverables,
-                           fallback_outcome, finish_outcome, task_view, unsupported)
+                           fallback_outcome, finish_outcome, parse_result, task_view, unsupported)
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "v20_sessions.json").read_text(encoding="utf-8"))["sessions"]
 
@@ -297,3 +297,29 @@ def test_summary_text_has_no_markdown_emoji_or_turn_numbers():
     assert "3번째 말에서 나왔어요" in data["deliverable"] and data["insights"] == ["결국 기억이 핵심이었어요"]
     assert data["open"] == ["예산은 아직 몰라요"]
     assert plain("R&D 비용 50%! 좋아요") == "R&D 비용 50%! 좋아요"
+
+
+LONG = {"deliverable": "첫 줄이에요.\n둘째 줄에서 \"천천히\"라고 했어요.\n셋째 줄이에요.", "checked_text": "", "status": "complete",
+        "basis": [{"turns": [1], "note": "첫 말"}], "open": ["예산은 아직이에요"], "insights": ["하나예요", "둘이에요"],
+        "next_steps": ["내일 해 봐요"], "to_verify": []}
+
+
+@pytest.mark.parametrize("indent", [None, 1])
+def test_a_result_cut_off_anywhere_never_shows_json_on_the_card(indent):
+    raw = json.dumps(LONG, ensure_ascii=False, indent=indent)
+    for cut in range(1, len(raw)):
+        data = parse_result(raw[:cut])
+        shown = [data["deliverable"], *data["insights"], *data["open"], *data["next_steps"]]
+        assert not any(mark in text for text in shown for mark in ("{", "}", "deliverable", "checked_text", "insights", "줄이에요.n")), (cut, shown)
+    data = parse_result(raw[:raw.index("둘이에요") + 2])
+    assert data["deliverable"] == '첫 줄이에요.\n둘째 줄에서 "천천히"라고 했어요.\n셋째 줄이에요.'
+    assert data["open"] == ["예산은 아직이에요"] and data["insights"] == ["하나예요"] and data["status"] == "partial"
+
+
+def test_stray_quotes_raw_newlines_and_plain_text_are_still_readable():
+    stray = '{"deliverable": "그는 "안녕"이라고 했어요.", "status": "complete", "insights": ["하나예요"]}'
+    assert parse_result(stray)["deliverable"] == '그는 "안녕"이라고 했어요.' and parse_result(stray)["insights"] == ["하나예요"]
+    assert parse_result('{"deliverable": "한 줄\n두 줄", "status": "complete"}')["status"] == "complete"
+    assert parse_result("그냥 글로 답했어요.")["deliverable"] == "그냥 글로 답했어요."
+    with pytest.raises(ValueError):
+        finish_outcome(Ledger([]), '{"deliverable": "')
