@@ -5,6 +5,15 @@ export type PatchNote = {id:string; date:string; title:[string,string]; items:[s
 
 export const PATCH_NOTES:PatchNote[] = [
   {
+    id:'2026-12-22a',
+    date:'2026-12-22',
+    title:['맴도는 대화를 더 빨리 알아채요','Circling talks are noticed sooner'],
+    items:[
+      ['친구들이 말만 바꿔 같은 얘기를 하면 테이블이 식은 걸로 봐요. 새로운 각도로 한 번 더 살펴보고, 그래도 새 얘기가 없으면 정리 카드로 마무리해요.',
+       'When the friends say the same thing in other words, the table now counts as cooling. They try one new angle, and if nothing new comes up, the talk wraps up with a summary card.'],
+    ],
+  },
+  {
     id:'2026-12-16a',
     date:'2026-12-16',
     title:['크레딧이 매일 채워져요','Credits now refill every day'],

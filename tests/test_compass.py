@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from bstom.compass import FRAME_LINES, GATHER_AFTER, GATHER_LINES, MIN_LINES, OPEN_IDEAS, WARM_MAX, WIDEN_MAX, Compass, Heat
+from bstom.compass import FRAME_LINES, GATHER_AFTER, GATHER_LINES, MIN_LINES, OPEN_IDEAS, WARM_MAX, WIDEN_MAX, Compass, Heat, freshness
 from bstom.config import Settings
 from bstom.engine import Session
 from bstom.llm import MockLLM
@@ -366,6 +366,47 @@ def test_the_temperature_runs_on_through_the_table_and_a_new_stretch_only_resets
     assert (c.heat.value, c.heat.rounds) == (value, rounds) and c.can_call() and not c.call_now
 
 
+NEW_THINGS = ["종이비행기 날리기 대회를 열자", "즉석 사진관에 옛날 교복을 빌려 놓자", "타로 카드로 고민 상담을 해 주자",
+              "솜사탕 기계를 대여해서 색깔별로 팔자", "방탈출 퍼즐을 교실 두 칸에 꾸미자", "선생님 캐리커처 그려 주는 코너 어때",
+              "추억의 오락기를 중고로 구해 보자", "향수 만들기 체험은 재료비가 싸", "물총 과녁으로 음료 쿠폰을 걸자",
+              "졸업생 인터뷰 영상을 틀어 놓자", "거꾸로 걷는 미로를 복도에 만들자", "라디오처럼 신청곡 받아서 틀어 주자"]
+SAME_THING = ["비가 그치면 고백하고 원래 몸으로 돌아와", "고백하는 순간 비가 그치고 몸이 돌아와야 해", "원래 몸으로 돌아오려면 비가 그칠 때 고백해야지",
+              "비가 그치는 건 고백했기 때문이고 몸도 돌아와", "몸이 돌아오는 순간에 고백하면 비가 그치겠네", "그치는 비를 보며 고백하면 원래 몸으로 돌아오지"]
+
+
+def friends_say(texts):
+    return lines_of(*[(FRIENDS[i % 3], text) for i, text in enumerate(texts)])
+
+
+def test_the_same_things_in_other_words_cool_the_table_however_keen_jev_says_the_friends_are():
+    """Live table 2026-12-16: 39 lines around one ending; JEV said "progressing" every time and the heat held at .65."""
+    fresh, stale = friends_say(NEW_THINGS), friends_say(SAME_THING * 2)
+    assert freshness(fresh, GOAL) > .9 and freshness(stale, GOAL) < .1
+    for lines, cooled in ((fresh, False), (stale, True)):
+        h = Heat()
+        for n in range(1, len(lines) + 1):
+            h.observe(scores((.7, .65)), freshness(lines[:n], GOAL))
+        assert h.cooled() is cooled and h.export()["heat"] == round(freshness(lines, GOAL), 2) and h.export()["keen"] > .6
+    c = Compass()
+    c.heat = h
+    assert read(c, stale, [node(i) for i in range(1, 5)], goal="비 오는 날 고백")["kind"] == "last_call"      # past the floor: one new angle first
+
+
+def test_new_things_warm_the_table_again_and_words_of_the_goal_and_the_user_do_not_count():
+    stale = [(FRIENDS[i % 3], t) for i, t in enumerate(SAME_THING * 2)]
+    again = lines_of(*stale, ("user", "다른 부스 없을까"), *[(FRIENDS[i % 3], t) for i, t in enumerate(NEW_THINGS[:4])])
+    assert freshness(lines_of(*stale)) < .1 and freshness(again) > .9
+    assert freshness(lines_of(("user", "종이비행기 대회"), ("sol", "종이비행기 대회"))) is None   # only repeats the user: nothing to judge
+    assert freshness([]) is None
+
+
+def test_freshness_reads_english_by_whole_words():
+    new = ["Rent a cotton candy machine", "Build an escape room with puzzles", "Offer tarot readings after lunch",
+           "Set up retro arcade games", "Sell handmade perfume samples", "Project alumni interview videos"]
+    same = ["Confess when the rain stops", "The rain stops because they confess", "Stop the rain, then confess"] * 3
+    assert freshness(friends_say(new)) > .9 and freshness(friends_say(same)) < .1
+
+
 def test_the_peak_is_the_most_recent_one():
     h = Heat()
     for _ in range(3):
@@ -498,6 +539,34 @@ async def test_a_live_table_that_cools_gets_a_last_call_gathers_and_concludes(tm
         assert provider.moves.index("last_call") < len(provider.moves) - 2   # friends already waiting may finish first
         assert sum(m.speaker != "user" for m in s.messages) > 14           # went on while the table was warm
         assert s.snapshot()["compass"]["cooled"] is True
+    finally:
+        await s.end("test")
+
+
+class Circling(Varied):
+    """Friends who say one thing over and over while JEV keeps scoring them as keen (live table 2026-12-16)."""
+
+    async def decide_all(self, session):
+        session.decision_source = "jev"
+        return {a.id: Decision(desire=.7, relevance=.6, novelty=.65, thought="보탤 생각", interest="부스") for a in session.agents}
+
+    async def stream(self, agent, view, decision, session):
+        self.moves.append((view.get("turn_shape") or {}).get("move"))
+        async with self.counted(session, "speech"):
+            text = SAME_THING[len(self.moves) % len(SAME_THING)] + "."
+        yield text
+
+
+@pytest.mark.asyncio
+async def test_a_live_table_that_circles_ends_before_the_ceiling_even_if_jev_stays_keen(tmp_path):
+    provider = Circling(live_settings(tmp_path))
+    s = Session("비 오는 날 고백 장면", provider, provider.settings, conversation_style="focused", drift="wild")
+    await s.start()
+    try:
+        await until(lambda: s.awaiting_user)
+        heat = [e["data"] for e in s.events if e["type"] == "table_heat"]
+        assert heat[-1]["heat"] < .5 and heat[-1]["keen"] > .6
+        assert sum(m.speaker != "user" for m in s.messages) < WARM_MAX["wild"]
     finally:
         await s.end("test")
 

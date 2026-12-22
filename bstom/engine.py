@@ -16,7 +16,7 @@ from .characters import LANGUAGES, make_agents
 from .variety import DRIFT, STALE, drift_fit, has_sentence_end, legacy_turn_shape, tidy_cut, turn_shape
 from .thinking import IdeaBoard
 from .consolidate import agent_notes, apply_model_notes, brief, consolidate, model_messages, new_memory
-from .compass import Compass
+from .compass import Compass, freshness
 from .goal import draft_goal, goal_messages, parse_goal
 from .outcome import Ledger, assemble_messages, fallback_outcome, finish_outcome, task_view
 from .memory import PastTables
@@ -324,11 +324,12 @@ class Session:
         return "hmm"
 
     def observe_heat(self, plans):
-        """One JEV round moves the table's temperature (compass.Heat): the scores JEV already gave, no call."""
+        """One JEV round moves the table's temperature (compass.Heat): the scores JEV already gave and how much of
+        the last lines is new, no call."""
         if not (plans and self.decision_source == "jev" and self.settings.natural_end and self.settings.thinking_engine
                 and self.settings.compass):
             return
-        score = self.compass.heat.observe(plans)
+        score = self.compass.heat.observe(plans, freshness(self.ledger().lines, self.goal or self.topic))
         self.emit("table_heat", score=round(score, 2), **self.compass.heat.export())
 
     def conclude(self, cause):

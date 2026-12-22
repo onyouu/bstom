@@ -754,7 +754,7 @@ span.dev-chip.is-bug {background:#effaf4;border-color:#9fe6c3;color:#1f6b47;}
 .dev-spark {width:100%;height:56px;background:#fff;border-radius:8px;}
 .dev-spark-ema {fill:none;stroke:#d9534f;stroke-width:2;}
 .dev-spark-raw {fill:none;stroke:#f0b4b2;stroke-width:1;}
-.dev-spark-cool, .dev-spark-cold {stroke:#bbb;stroke-dasharray:3 3;stroke-width:1;}
+.dev-spark-cool {stroke:#bbb;stroke-dasharray:3 3;stroke-width:1;}
 .dev-log {margin:0;padding-left:16px;font:11px/1.45 ui-monospace,Consolas,monospace;max-height:320px;overflow:auto;}
 .dev-log span {color:#8a8499;word-break:break-all;}
 

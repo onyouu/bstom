@@ -32,8 +32,9 @@ What it coordinates, most urgent first:
 
 When the round ends (Heat). YES AND asks each agent for a confidence score and ends when nobody clears the bar in
 one round. BSTOM reads the same kind of score from JEV (desire and novelty, already given every round, no extra
-call) but follows the whole table's temperature over several rounds: a lively table goes on, a table whose
-temperature has fallen from its peak gets a last call, then converges, then concludes. The line counts are a
+call), and measures from the lines themselves how much of what was just said is new to the table: a table that
+still brings new things goes on, one that keeps saying the same things in other words, or whose friends lose
+interest, gets a last call, then converges, then concludes. The line counts are a
 floor (no ending right after the user spoke), a ceiling (WARM_MAX: a table JEV keeps scoring warm while it circles
 the same ideas still ends) and, without JEV (rules fallback, mock), the old fixed point.
 
@@ -63,7 +64,18 @@ MIN_LINES = {"deep": 8, "balanced": 10, "wild": 12}
 # and every tester called the talk too long). Past this point it gets its last call, then gathers.
 WARM_MAX = {"deep": 18, "balanced": 20, "wild": 24}
 
-# Table temperature (Heat). Each JEV round scores the keenest friend: .6 * desire + .4 * novelty (both 0..1).
+# Table temperature (Heat), from two readings.
+# 1. Freshness, the temperature shown: the share of the last FRESH_LINES friend lines' words that nobody said in the
+#    FRESH_BACK lines before (words of the goal and the user do not count either way), rescaled to 0..1.
+#    JEV cannot see this. Over 46 recorded tables (753 lines, 2026-12-16) it called the talk "progressing" 881 times
+#    out of 882 and its score stayed at .61 (sd .05) or rose with length, while the share of new words fell from .9 to
+#    .5. Unrelated lines from different tables, the control, stay near .8 after 25 lines.
+FRESH_LINES = 4
+FRESH_BACK = 30
+FRESH_LOW, FRESH_HIGH = .4, .9  # shares of new words that read as temperature 0 and 1
+FRESH_COOL = .5                 # cooling below this (a share of .65), whatever JEV says
+# 2. Keenness: each JEV round scores the keenest friend, .6 * desire + .4 * novelty (both 0..1). Friends who lose
+#    interest still cool a table that is saying new things.
 HEAT_ALPHA = .5   # weight of the newest round in the running temperature
 HEAT_ROUNDS = 3   # rounds before the table's temperature says anything
 HEAT_COOL = .55   # cooling: below this and fallen HEAT_DROP from the most recent peak
@@ -135,19 +147,44 @@ def _name(names, speaker):
     return "사용자" if speaker == "user" else names.get(speaker, speaker)
 
 
+def freshness(lines, goal=""):
+    """How much of what the friends just said is new to the table, 0..1. None with no words to judge.
+
+    lines: ledger lines (speaker, text), oldest first. Local, no model call."""
+    given = terms(goal)
+    for line in lines:
+        if line["speaker"] == "user":
+            given |= terms(line["text"])
+    said = [terms(line["text"]) - given for line in lines if line["speaker"] != "user"]
+    cut = max(0, len(said) - FRESH_LINES)
+    seen = set().union(*said[max(0, cut - FRESH_BACK):cut])
+    new = total = 0
+    for words in said[cut:]:
+        new += len(words - seen)
+        total += len(words)
+        seen |= words
+    if not total:
+        return None
+    return max(0., min(1., (new / total - FRESH_LOW) / (FRESH_HIGH - FRESH_LOW)))
+
+
 class Heat:
-    """The table's temperature over its JEV rounds. It runs on through the whole table: when the user speaks, JEV
-    already reads the new line, so the scores follow it. The peak is the most recent one (each rise sets it), so a
-    new direction is not held to an older, hotter stretch."""
+    """The table's temperature over its JEV rounds: how fresh the talk is (fresh) and how keen the friends are
+    (value, with its peak). It runs on through the whole table: a new direction from the user brings new words, and
+    JEV already reads the user's line. The peak is the most recent one (each rise sets it), so a new direction is
+    not held to an older, hotter stretch."""
 
     def __init__(self):
         self.reset()
 
     def reset(self):
         self.value, self.peak, self.rounds = 0., 0., 0
+        self.fresh = None
 
-    def observe(self, plans):
-        """One JEV round: the keenest friend's score moves the running temperature. Returns that score."""
+    def observe(self, plans, fresh=None):
+        """One JEV round: the keenest friend's score moves the running keenness; fresh is freshness() of the lines
+        so far. Returns the round's score."""
+        self.fresh = fresh
         score = max((.6 * p.desire + .4 * p.novelty for p in plans.values() if p.thought), default=0.)
         before = self.value
         self.value = score if not self.rounds else self.value + HEAT_ALPHA * (score - self.value)
@@ -159,10 +196,13 @@ class Heat:
     def cooled(self):
         if self.rounds < HEAT_ROUNDS:
             return False
+        if self.fresh is not None and self.fresh < FRESH_COOL:
+            return True  # the same things in other words, however keen the friends are
         return self.value < HEAT_COLD or (self.value < HEAT_COOL and self.value <= self.peak - HEAT_DROP)
 
     def export(self):
-        return {"heat": round(self.value, 2), "peak": round(self.peak, 2), "rounds": self.rounds, "cooled": self.cooled()}
+        return {"heat": round(self.value if self.fresh is None else self.fresh, 2), "keen": round(self.value, 2),
+                "peak": round(self.peak, 2), "rounds": self.rounds, "cooled": self.cooled()}
 
 
 class Compass:

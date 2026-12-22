@@ -72,16 +72,15 @@ export function DevInsight({ events, name, settings }: { events: EngineEvent[]; 
       <section>
         <h4>테이블 온도</h4>
         {heat ? <>
-          <p>현재 {n2(heat.heat)} (이번 라운드 {n2(heat.score)}) · 최고 {n2(heat.peak)} · 라운드 {heat.rounds} · {heat.cooled ? "식는 중" : "유지"}</p>
+          <p>현재 {n2(heat.heat)} · 말하고 싶은 정도 {n2(heat.keen ?? heat.score)} · 라운드 {heat.rounds} · {heat.cooled ? "식는 중" : "유지"}</p>
           {heats.length > 1 && (
             <svg className="dev-spark" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="온도 추이">
-              <line x1="0" x2={W} y1={H - .55 * H} y2={H - .55 * H} className="dev-spark-cool" />
-              <line x1="0" x2={W} y1={H - .4 * H} y2={H - .4 * H} className="dev-spark-cold" />
+              <line x1="0" x2={W} y1={H - .5 * H} y2={H - .5 * H} className="dev-spark-cool" />
               <polyline points={raw} className="dev-spark-raw" />
               <polyline points={points} className="dev-spark-ema" />
             </svg>
           )}
-          <p className="dev-note">굵은 선: 지수평균 · 옅은 선: 라운드 점수 · 점선: 식음 기준 .55 / .40</p>
+          <p className="dev-note">굵은 선: 온도(최근 말에 새 내용이 있는 정도) · 옅은 선: 말하고 싶은 정도(JEV) · 점선: 식음 기준 .50</p>
         </> : <p className="dev-note">아직 JEV 판단 라운드가 없어요.</p>}
       </section>
       <section>
