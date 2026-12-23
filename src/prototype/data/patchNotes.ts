@@ -5,6 +5,19 @@ export type PatchNote = {id:string; date:string; title:[string,string]; items:[s
 
 export const PATCH_NOTES:PatchNote[] = [
   {
+    id:'2026-12-23a',
+    date:'2026-12-23',
+    title:['휴대폰과 PC에서 이어서 써요','Continue on your phone and PC'],
+    items:[
+      ['구글로 로그인하면 어느 기기에서든 같은 대화와 크레딧을 이어서 쓸 수 있어요. 위쪽 "로그인"이나 프로필에서 할 수 있어요.',
+       'Sign in with Google to use the same chats and credits on every device. Look for "Sign in" at the top or in your profile.'],
+      ['로그인은 선택이에요. 하지 않아도 지금까지처럼 그대로 쓸 수 있어요.',
+       'Signing in is optional. Without it, everything works as before.'],
+      ['메모와 아이디어, 프로젝트는 쓰던 브라우저에만 남아요.',
+       'Notes, ideas and projects stay in the browser where you made them.'],
+    ],
+  },
+  {
     id:'2026-12-22c',
     date:'2026-12-22',
     title:['휴대폰에서 누르기 편해졌어요','Easier to tap on phones'],
