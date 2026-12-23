@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Coins, Ticket } from "lucide-react";
+import { Coins, Gift, Ticket } from "lucide-react";
 import { Button, Card } from "./ui";
 import { errorText, request, type Credits } from "../data/engine";
+import { takeWelcome } from "./Welcome";
 import { tr, lang } from "../i18n";
 
 const day = (seconds?: number) =>
@@ -45,6 +46,12 @@ export function CreditCard({ credits, onChange, notify }: { credits?: Credits; o
     <Card className="credit-card">
       <h2><Coins size={18} aria-hidden="true" /> {tr("크레딧", "Credits")}</h2>
       <p className="credit-total"><strong>{(credits.remaining ?? 0).toLocaleString()}</strong> {tr("크레딧 남음", "credits left")}</p>
+      {credits.welcome && (
+        <p className="credit-gift">
+          <Gift size={17} aria-hidden="true" /> {tr(`첫 방문 선물 ${credits.welcome.credits} 크레딧`, `First-visit gift: ${credits.welcome.credits} credits`)}
+          <Button variant="primary" disabled={busy} onClick={() => { setBusy(true); void takeWelcome(credits.welcome!, onChange, notify).finally(() => setBusy(false)); }}>{tr("받기", "Get it")}</Button>
+        </p>
+      )}
       <ul className="credit-lines">
         <li>{daily
           ? tr(`오늘 기본 크레딧 ${credits.grant_left ?? 0} / ${credits.grant ?? 0}`, `Today: ${credits.grant_left ?? 0} of ${credits.grant ?? 0}`)

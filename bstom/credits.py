@@ -115,9 +115,15 @@ class CreditBook:
             entry["period"], entry["used"] = current, 0
         return entry
 
+    def peek(self, visitor, now=None):
+        """The wallet for looking only: a browser that has not used anything yet is not written to the book."""
+        if visitor in self.data["wallets"]:
+            return self.wallet(visitor, now)
+        return {"period": period(now, self.cycle), "used": 0, "bonus": 0, "redeemed": [], "lines": 0}
+
     def remaining(self, visitor):
         with self.lock:
-            entry = self.wallet(visitor)
+            entry = self.peek(visitor)
             return max(0, self.grant_size - entry["used"]) + max(0, entry["bonus"])
 
     def spend(self, visitor, amount=1):
@@ -167,10 +173,10 @@ class CreditBook:
 
     def view(self, visitor):
         with self.lock:
-            return self.view_of(visitor, self.wallet(visitor))
+            return self.view_of(visitor, self.peek(visitor))
 
     # ---- coupons ------------------------------------------------------------------------------------------
-    def create_coupon(self, credits, max_uses=1, expires_days=0, note="", code=None, now=None):
+    def create_coupon(self, credits, max_uses=1, expires_days=0, note="", code=None, now=None, welcome=False):
         now = now or time.time()
         with self.lock:
             key = normalize(code) if code else None
@@ -183,7 +189,9 @@ class CreditBook:
             label = code.strip().upper() if code else f"{key[:4]}-{key[4:]}"
             coupon = {"code": label, "credits": int(credits), "max_uses": int(max_uses), "uses": 0,
                       "expires": round(now + expires_days * 86400) if expires_days else None,
-                      "created": round(now), "note": note.strip()[:80], "disabled": False}
+                      "created": int(now), "note": note.strip()[:80], "disabled": False}
+            if welcome:
+                coupon["welcome"] = True
             self.data["coupons"][key] = coupon
             self.save()
             return dict(coupon)
@@ -201,9 +209,27 @@ class CreditBook:
         with self.lock:
             return sorted((dict(c) for c in self.data["coupons"].values()), key=lambda c: -c["created"])
 
-    def redeem(self, visitor, code, now=None):
+    # A welcome coupon is for browsers that first came after it was made. The page offers it in a window; the code
+    # also works when typed. Someone who signs in keeps one per person: merge() does not pay the same coupon twice.
+    def is_welcome(self, code):
+        with self.lock:
+            return bool(self.data["coupons"].get(normalize(code), {}).get("welcome"))
+
+    def welcome_for(self, visitor, first_seen=None, now=None):
+        """{"code", "credits"} of the newest welcome coupon this visitor can still take, or None."""
+        now = now or time.time()
+        with self.lock:
+            redeemed = self.peek(visitor, now).get("redeemed", [])
+            for key, c in sorted(self.data["coupons"].items(), key=lambda item: -item[1]["created"]):
+                if (c.get("welcome") and not c.get("disabled") and not (c.get("expires") and now >= c["expires"])
+                        and not (c["max_uses"] and c["uses"] >= c["max_uses"]) and key not in redeemed
+                        and (first_seen is None or first_seen >= c["created"])):
+                    return {"code": c["code"], "credits": c["credits"]}
+        return None
+
+    def redeem(self, visitor, code, now=None, first_seen=None):
         """Add a coupon's credits to the visitor's wallet. Returns the wallet view, or raises ValueError with
-        coupon_not_found / coupon_expired / coupon_used_up / coupon_already_used / coupon_too_many_tries."""
+        coupon_first_visit_only / coupon_not_found / coupon_expired / coupon_used_up / coupon_already_used / coupon_too_many_tries."""
         now = now or time.time()
         with self.lock:
             tries = [t for t in self.failed.get(visitor, []) if now - t < FAILED_WINDOW]
@@ -217,8 +243,10 @@ class CreditBook:
                 error = "coupon_not_found"
             elif coupon.get("expires") and now >= coupon["expires"]:
                 error = "coupon_expired"
-            elif key in self.wallet(visitor, now).get("redeemed", []):
+            elif key in self.peek(visitor, now).get("redeemed", []):
                 error = "coupon_already_used"
+            elif coupon.get("welcome") and first_seen is not None and first_seen < coupon["created"]:
+                error = "coupon_first_visit_only"
             elif coupon["max_uses"] and coupon["uses"] >= coupon["max_uses"]:
                 error = "coupon_used_up"
             if error:

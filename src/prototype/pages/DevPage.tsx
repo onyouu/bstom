@@ -1,13 +1,10 @@
-import {useEffect,useState,type FormEvent} from 'react';
-import {KeyRound,LogOut,RefreshCw,Smartphone,Globe,Wallet,MessageSquareHeart,Activity,Milestone} from 'lucide-react';
+import {useEffect,useState} from 'react';
+import {RefreshCw,Smartphone,Globe,Wallet,MessageSquareHeart,Activity,Milestone} from 'lucide-react';
 import {request,EngineError} from '../data/engine';
 import {Button,Card} from '../components/ui';
 import {PageHeading} from './Pages';
 import {CreditPanel} from './DevCredits';
 import {DevTimeline} from './DevTimeline';
-
-/** Developer mode shows for the profile name "개발자"; the server still asks for the developer key. */
-export const isDeveloper=(name:string)=>name.trim()==='개발자';
 
 type Visitor={id:string;name:string;ip:string;device:string;first_seen:number;last_seen:number;online:boolean;visits:number;days:number;developer?:boolean;account?:boolean;consent?:{version:string;at:number}};
 type Stats={visitors:number;consented:number;returning:number;return_rate:number;multi_day:number;today:number;week:number;visits:number};
@@ -74,7 +71,8 @@ export function DevPage(){
     return()=>{gone=true;clearTimeout(timer);};
   },[picked,locked]);
 
-  if(locked)return <DevLogin onDone={()=>setTick(n=>n+1)}/>;
+  if(locked)return (
+    <div className="page dev-page"><PageHeading eyebrow="개발자" title="개발자 모드" description="운영자 구글 계정으로 로그인하면 열려요."/></div>);
   const now=view?.now||Date.now()/1000;
   const tables=(view?.tables||[]).filter(t=>!person||t.visitor===person);
   const online=view?.visitors.filter(v=>v.online).length||0;
@@ -90,7 +88,6 @@ export function DevPage(){
       <div className="dev-toolbar">
         <span className="dev-refresh">{failed?'서버에 연결하지 못했어요. 잠시 후 다시 시도해요.':'5초마다 새로고침'}</span>
         <Button variant="ghost" onClick={()=>setTick(n=>n+1)}><RefreshCw size={15}/> 새로고침</Button>
-        <Button variant="ghost" onClick={()=>void request('/api/dev/logout',{}).then(()=>setTick(n=>n+1))}><LogOut size={15}/> 키 잠그기</Button>
       </div>
       <div className="stats-grid dev-stats">
         <Card><strong>{online}</strong><span>지금 접속 중</span></Card>
@@ -208,35 +205,6 @@ function UsagePanel({usage,now,onRefresh}:{usage:Usage|null;now:number;onRefresh
       </div>
       <p className="dev-sub">OpenRouter의 하루는 한국 시간 오전 9시에 바뀌어요. 1분마다 다시 확인해요.</p>
     </Card>
-  );
-}
-
-function DevLogin({onDone}:{onDone:()=>void}){
-  const [key,setKey]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [wrong,setWrong]=useState(false);
-  async function submit(event:FormEvent){
-    event.preventDefault();
-    if(!key.trim()||busy)return;
-    setBusy(true);setWrong(false);
-    try{await request('/api/dev/login',{key:key.trim()});setKey('');onDone();}
-    catch{setWrong(true);}
-    finally{setBusy(false);}
-  }
-  return (
-    <div className="page dev-page">
-      <PageHeading eyebrow="개발자" title="개발자 모드" description="이 서버의 개발자 키를 한 번 넣으면 이 브라우저에서 30일 동안 열려요."/>
-      <Card className="dev-card dev-login">
-        <form onSubmit={submit}>
-          <label htmlFor="dev-key"><KeyRound size={16}/> 개발자 키</label>
-          {/* Plain text, not password: the key can be Korean with spaces, and password fields block the Korean IME. */}
-          <input id="dev-key" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key}
-            onChange={e=>setKey(e.target.value)} maxLength={200}/>
-          {wrong&&<p className="dev-error" role="alert">키가 맞지 않아요.</p>}
-          <Button variant="primary" disabled={busy||!key.trim()}>{busy?'확인 중…':'열기'}</Button>
-        </form>
-      </Card>
-    </div>
   );
 }
 

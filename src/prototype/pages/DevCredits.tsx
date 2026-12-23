@@ -3,7 +3,7 @@ import {Coins,Ticket,Copy} from 'lucide-react';
 import {request,errorText} from '../data/engine';
 import {Button,Card} from '../components/ui';
 
-type Coupon={code:string;credits:number;max_uses:number;uses:number;expires:number|null;created:number;note:string;disabled:boolean};
+type Coupon={code:string;credits:number;max_uses:number;uses:number;expires:number|null;created:number;note:string;disabled:boolean;welcome?:boolean};
 type WalletRow={visitor:string;name:string;remaining:number;grant:number;grant_left:number;bonus:number;lines:number;last_used?:number|null};
 type Cycle='day'|'month';
 type CapCycle='total'|'day'|'month';
@@ -20,6 +20,7 @@ export function CreditPanel({tick}:{tick:number}){
   const [amount,setAmount]=useState('');
   const [cycle,setCycle]=useState<Cycle|''>('');
   const [form,setForm]=useState({credits:'100',max_uses:'1',expires_days:'0',note:'',code:''});
+  const [forFirst,setForFirst]=useState(false);
   const [made,setMade]=useState<Coupon|null>(null);
   const [message,setMessage]=useState('');
   const [grant,setGrant]=useState<Record<string,string>>({});
@@ -42,7 +43,7 @@ export function CreditPanel({tick}:{tick:number}){
     catch(err){setMessage(errorOf(err));}};
   const makeCoupon=async(e:FormEvent)=>{e.preventDefault();
     try{const c=await request<Coupon>('/api/dev/coupons',{credits:Number(form.credits),max_uses:Number(form.max_uses),
-      expires_days:Number(form.expires_days),note:form.note,code:form.code});setMade(c);setMessage('');setForm(f=>({...f,note:'',code:''}));refresh();}
+      expires_days:Number(form.expires_days),note:form.note,code:form.code,welcome:forFirst});setMade(c);setForFirst(false);setMessage('');setForm(f=>({...f,note:'',code:''}));refresh();}
     catch(err){setMessage(errorOf(err));}};
   const stop=async(code:string)=>{try{await request(`/api/dev/coupons/${encodeURIComponent(code)}/disable`,{});refresh();}catch(err){setMessage(errorOf(err));}};
   const give=async(visitor:string)=>{const n=Number(grant[visitor]);if(!n)return;
@@ -81,6 +82,7 @@ export function CreditPanel({tick}:{tick:number}){
         {field('expires_days','유효 기간 일수 (0 = 무기한)',{type:'number',min:0})}
         {field('note','메모',{maxLength:80,placeholder:'예: 1차 테스터'})}
         {field('code','코드 (비우면 자동)',{maxLength:32,placeholder:'WELCOME2026'})}
+        <label className="dev-check"><input type="checkbox" checked={forFirst} onChange={e=>setForFirst(e.target.checked)}/> 첫 방문 선물로 쓰기 (지금부터 처음 오는 사람에게 창으로 보여 줘요. 한 사람에 한 번)</label>
         <Button variant="primary">쿠폰 만들기</Button>
       </form>
       {made&&<p className="dev-coupon-made">새 쿠폰 <b>{made.code}</b> · {made.credits} 크레딧
@@ -89,7 +91,7 @@ export function CreditPanel({tick}:{tick:number}){
         <thead><tr><th>코드</th><th>크레딧</th><th>사용</th><th>만료</th><th>메모</th><th/></tr></thead>
         <tbody>{data.coupons.map(c=>(
           <tr key={c.code} className={c.disabled?'is-off':''}>
-            <td><code>{c.code}</code></td><td>{c.credits}</td><td>{c.uses}/{c.max_uses||'∞'}</td><td>{date(c.expires)}</td><td>{c.note}</td>
+            <td><code>{c.code}</code></td><td>{c.credits}</td><td>{c.uses}/{c.max_uses||'∞'}</td><td>{date(c.expires)}</td><td>{c.welcome&&<b>첫 방문 </b>}{c.note}</td>
             <td>{c.disabled?'중지됨':<button type="button" className="text-link" onClick={()=>void stop(c.code)}>사용 중지</button>}</td>
           </tr>))}</tbody>
       </table>}

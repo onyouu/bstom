@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_anyone_can_read_the_policy_and_gets_no_cookie(tmp_path, monkeypatch):
     for closed in ({"share_open": False, "share_code": "a-code"}, {"share_open": False, "share_code": ""},
                    {"share_open": True, "share_code": ""}):
-        for key, value in {"data_dir": str(tmp_path), "dev_key": "", **closed}.items():
+        for key, value in {"data_dir": str(tmp_path), "dev_email": "", **closed}.items():
             monkeypatch.setattr(settings, key, value)
         page = TestClient(app, base_url="https://demo-share.trycloudflare.com")
         for path in ("/privacy", "/static/privacy.css"):

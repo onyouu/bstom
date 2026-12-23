@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import bstom.app as appmod
+from developer import sign_in_developer
 from bstom.app import app, settings
 from bstom.config import Settings
 from bstom.credits import CreditBook, Wallet, next_reset, period
@@ -207,7 +208,7 @@ def site(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", str(tmp_path))
     monkeypatch.setattr(settings, "share_open", True)
     monkeypatch.setattr(settings, "share_code", "fake-share-code")
-    monkeypatch.setattr(settings, "dev_key", "fake-dev-key")
+    monkeypatch.setattr(settings, "dev_email", "dev@example.com")
     monkeypatch.setattr(settings, "credits_grant", 100)
     monkeypatch.setattr(settings, "credits_cycle", "day")
     monkeypatch.setattr(settings, "openrouter_api_key", "fake-openrouter-key")
@@ -251,15 +252,15 @@ def test_a_visitor_without_credits_cannot_open_a_model_table(site):
     reply = guest.post("/api/sessions", json=body)
     assert reply.status_code == 402 and reply.json()["detail"] == "credits_exhausted"
     assert guest.post("/api/sessions", json={"topic": "주제", "mode": "mock"}).status_code == 201
-    visitor = local.get("/api/dev/credits").json()["wallets"][0]["visitor"]
+    visitor = guest.cookies["bstom_share"].partition(".")[0]
     local.post("/api/dev/credits/grant", json={"visitor": visitor, "credits": 5})
     table = guest.post("/api/sessions", json={**body, "replace_active": True})
     assert table.status_code == 201 and table.json()["credits"]["remaining"] == 5
     guest.delete(f"/api/sessions/{table.json()['id']}")
 
 
-def test_a_browser_with_the_developer_key_is_free(site):
+def test_the_signed_in_developer_is_free(site):
     _, guest = site
     assert guest.get("/api/credits").json()["enabled"]
-    guest.post("/api/dev/login", json={"key": "fake-dev-key"})
+    sign_in_developer(guest)
     assert guest.get("/api/credits").json() == {"enabled": False}

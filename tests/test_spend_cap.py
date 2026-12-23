@@ -78,7 +78,7 @@ def site(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", str(tmp_path))
     monkeypatch.setattr(settings, "share_open", True)
     monkeypatch.setattr(settings, "share_code", "fake-share-code")
-    monkeypatch.setattr(settings, "dev_key", "fake-dev-key")
+    monkeypatch.setattr(settings, "dev_email", "dev@example.com")
     monkeypatch.setattr(settings, "openrouter_api_key", "fake-openrouter-key")
     monkeypatch.setattr(settings, "llm_provider", "openrouter")
     monkeypatch.setattr(settings, "decision_provider", "jev")

@@ -19,14 +19,14 @@ CLIENT = "fake-client.apps.googleusercontent.com"
 
 def id_token(sub, nonce, /, **changes):
     claims = {"iss": "https://accounts.google.com", "aud": CLIENT, "exp": time.time() + 3600, "sub": sub,
-              "email": f"{sub}@example.com", "nonce": nonce, **changes}
+              "email": f"{sub}@example.com", "email_verified": True, "nonce": nonce, **changes}
     part = lambda value: base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=").decode()
     return ".".join([part({"alg": "RS256"}), part({k: v for k, v in claims.items() if v is not None}), "sig"])
 
 
 @pytest.fixture
 def server(tmp_path, monkeypatch):
-    for key, value in {"data_dir": str(tmp_path), "share_code": "", "share_open": True, "public_host": HOST, "dev_key": "",
+    for key, value in {"data_dir": str(tmp_path), "share_code": "", "share_open": True, "public_host": HOST, "dev_email": "",
                        "bstom_mode": "mock", "google_client_id": CLIENT, "google_client_secret": "fake-secret"}.items():
         monkeypatch.setattr(settings, key, value)
     for name in ("visitors", "sessions", "owners", "account_books", "credit_books"):
@@ -83,7 +83,7 @@ def test_the_same_person_finds_the_same_tables_on_a_phone_and_a_pc(server):
     pc, phone, stranger = browser(), browser(), browser()
     first = talk(pc, "카페 이름")
     guest = me(pc)
-    assert pc.get("/api/account").json() == {"available": True, "signed_in": False, "email": "", "space": "", "tables": 1}
+    assert pc.get("/api/account").json() == {"available": True, "signed_in": False, "email": "", "developer": False, "space": "", "tables": 1}
     done = sign_in(pc, "mina")
     assert done.status_code == 303 and done.headers["location"] == "/?login=kept"
     assert me(pc) != guest and tables(pc) == {first}       # a new id, so an id planted in the browser is worth nothing
@@ -170,6 +170,7 @@ def test_cancelling_on_googles_page_changes_nothing(server):
                                  {"nonce": None}, {"sub": None}, {"sub": ""}])
 def test_an_id_token_meant_for_someone_else_is_refused(bad):
     assert accounts.read_id_token(id_token("mina", "n1"), CLIENT, "n1") == ("google:mina", "mina@example.com")
+    assert accounts.read_id_token(id_token("mina", "n1", email_verified=False), CLIENT, "n1") == ("google:mina", "")
     with pytest.raises(accounts.LoginError):
         accounts.read_id_token(id_token("mina", "n1", **bad), CLIENT, "n1")
     for junk in ("", "a.b", "a.b.c", None):

@@ -161,7 +161,7 @@ def test_the_share_code_cannot_mint_this_pc_or_any_visitor(shared, monkeypatch):
     forged = {"cookie": f"bstom_share={_signed('local', b'fake-share-code')}"}
     assert friend.get("/api/sessions", headers=forged).status_code == 401
     monkeypatch.setattr(settings, "share_open", True)
-    monkeypatch.setattr(settings, "dev_key", "fake-dev-key")
+    monkeypatch.setattr(settings, "dev_email", "dev@example.com")
     assert friend.get("/api/dev/overview", headers=forged).status_code == 403
     assert [row["topic"] for row in friend.get("/api/sessions", headers=forged).json()] == []
     # A well-formed id is still refused when it is signed with anything but the server's own key.

@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import bstom.app as appmod
+from developer import sign_in_developer
 from bstom.app import app, settings
 
 SITE = "https://demo-share.trycloudflare.com"
@@ -16,7 +17,7 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", str(tmp_path))
     monkeypatch.setattr(settings, "share_code", "fake-share-code")
     monkeypatch.setattr(settings, "share_open", True)
-    monkeypatch.setattr(settings, "dev_key", "fake-dev-key")
+    monkeypatch.setattr(settings, "dev_email", "dev@example.com")
     monkeypatch.setattr(appmod, "shared_tables", 0)
     monkeypatch.setattr(appmod, "visitors", {})
     yield tmp_path
@@ -76,7 +77,7 @@ def test_one_shot_requests_without_a_returned_cookie_are_not_visitors(server):
 def test_developer_sees_return_stats_without_their_own_visits(server):
     with browser() as friend, browser() as dev:
         friend.get("/"), friend.get("/api/config")
-        dev.get("/"), dev.post("/api/dev/login", json={"key": "fake-dev-key"}), dev.get("/api/config")
+        dev.get("/"), sign_in_developer(dev), dev.get("/api/config")
         mine = next(key for key, seen in appmod.visitors.items() if seen.get("developer"))
         theirs = next(key for key in appmod.visitors if key != mine)
         appmod.visitors[theirs]["last_seen"] -= 3600
@@ -115,7 +116,7 @@ def test_agreeing_to_the_notice_is_kept_with_the_device(server):
         assert seen["consent"]["version"] == "2026-12-07" and seen["real"]
         saved = json.loads((server / "meta" / "visitors.json").read_text(encoding="utf-8"))
         assert saved[who]["consent"]["version"] == "2026-12-07"
-        dev.get("/"), dev.post("/api/dev/login", json={"key": "fake-dev-key"})
+        dev.get("/"), sign_in_developer(dev)
         assert dev.get("/api/dev/overview").json()["stats"]["consented"] == 1
     # This PC itself has nothing to record.
     with TestClient(app) as local:

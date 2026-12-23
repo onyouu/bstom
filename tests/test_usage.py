@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import bstom.app as appmod
+from developer import sign_in_developer
 from bstom.app import app, settings
 
 SITE = "https://demo-share.trycloudflare.com"
@@ -24,7 +25,7 @@ def openrouter(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "openrouter_api_key", "fake-openrouter-key")
     monkeypatch.setattr(settings, "share_open", True)
     monkeypatch.setattr(settings, "share_code", "fake-share-code")
-    monkeypatch.setattr(settings, "dev_key", "fake-dev-key")
+    monkeypatch.setattr(settings, "dev_email", "dev@example.com")
     monkeypatch.setattr(appmod, "usage_cache", {"at": 0.0, "data": None})
     monkeypatch.setattr(appmod, "visitors", {})
     return seen
@@ -35,7 +36,7 @@ def test_usage_is_for_the_developer_only_and_never_shows_the_key(openrouter):
         guest.get("/")
         assert guest.get("/api/dev/usage").status_code == 403
         assert not openrouter
-        guest.post("/api/dev/login", json={"key": "fake-dev-key"})
+        sign_in_developer(guest)
         reply = guest.get("/api/dev/usage")
     body = reply.json()
     assert body["available"] and body["limit"] == 100 and body["used"] == 78.97 and body["remaining"] == 21.03

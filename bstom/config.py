@@ -143,12 +143,22 @@ class Settings(BaseSettings):
     spend_cap_usd: float = Field(0, ge=0, le=100000)
     spend_cap_cycle: Literal["total", "day", "month"] = "total"
     credits_local: bool = False
+    # Brakes against abuse, per network address (bstom/guard.py; memory only, private networks not counted; 0 = off).
+    guard_requests_per_minute: int = Field(600, ge=0, le=100000)   # all /api calls and live connections
+    guard_tables_per_hour: int = Field(40, ge=0, le=100000)        # tables with a real model
+    guard_guests_per_day: int = Field(20, ge=0, le=100000)         # different browsers without a sign-in
+    guard_welcome_per_day: int = Field(10, ge=0, le=100000)        # first-visit coupons
+    guard_wrong_codes_per_hour: int = Field(8, ge=0, le=1000)       # wrong entry codes
+    guard_messages_per_minute: int = Field(20, ge=0, le=1000)      # one visitor's own lines
+    # Tables kept in memory. Past this, tables nobody is watching are saved to history to make room.
+    max_open_tables: int = Field(200, ge=10, le=10000)
     # Optional sign-in with Google (bstom/accounts.py). Both values come from a "Web application" OAuth client whose
     # redirect address is https://<PUBLIC_HOST>/auth/google/callback; while either is empty there is no sign-in button.
     google_client_id: str = Field(default="", max_length=200)
     google_client_secret: str = Field(default="", repr=False)
-    # Unlocks the developer view (every visitor and table) from a non-local address; this PC needs no key.
-    dev_key: str = Field(default="", repr=False)
+    # Who sees the developer view (every visitor and table) from another address: the person signed in with Google
+    # under this e-mail address. Empty = nobody. On this PC it is always open.
+    dev_email: str = Field(default="", max_length=254, repr=False)
 
     @property
     def active_api_key(self):

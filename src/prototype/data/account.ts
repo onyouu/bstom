@@ -3,7 +3,7 @@ import {STORAGE_KEY,STORE_KEY,SPACE_KEY,SPACE,mergeStores,type Store} from './mo
 import {tr} from '../i18n';
 
 /** Who this browser is to the server. `space` names the account so its notes and ideas stay apart from a guest's. */
-export type Account={available:boolean;signed_in:boolean;email:string;space:string;tables:number};
+export type Account={available:boolean;signed_in:boolean;email:string;space:string;tables:number;developer?:boolean};
 export const fetchAccount=()=>request<Account>('/api/account');
 
 const read=(key:string):Store|null=>{try{const v=JSON.parse(localStorage.getItem(key)||'null');return v?.version===1&&Array.isArray(v.sessions)?v:null;}catch{return null;}};

@@ -27,6 +27,7 @@ from .config import APP_REVISION, Settings
 from .credits import CreditBook, Wallet
 from .spendcap import SpendCap
 from .engine import Session
+from .guard import Limiter, address_of
 from .llm import CallGate, make_provider, MockLLM
 
 settings = Settings()
@@ -83,7 +84,11 @@ async def lifespan(app):
     await live.close()
 
 
-app = FastAPI(title="Bstom Conversation Engine", lifespan=lifespan)
+# No /docs or /openapi.json: visitors do not need a list of every address, developer ones included.
+app = FastAPI(title="Bstom Conversation Engine", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+limiter = Limiter()
+MAX_BODY = 64 * 1024  # bytes; the longest thing anyone sends is a 2000-letter message
+MAX_VIEWERS = 20      # live connections to one table
 # Configured public and tunnel hosts still meet the share-code gate in origin_guard.
 allowed_hosts = ["127.0.0.1", "localhost", "testserver", "*.trycloudflare.com",
                  "*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.app"]
@@ -194,7 +199,13 @@ def korea_day(timestamp):
 
 
 def is_developer_conn(conn):
-    return bool(settings.dev_key) and hmac.compare_digest(conn.cookies.get(DEV_COOKIE, ""), dev_sign())
+    """Whether this browser is signed in with Google as the operator (DEV_EMAIL). Names and keys do not count. An old
+    cookie signed with the share code does not either: friends know that code."""
+    who, old_signature = cookie_visitor(conn)
+    if not settings.dev_email.strip() or not who or old_signature:
+        return False
+    _, mine = account_book().of_visitor(who)
+    return bool(mine) and mine.get("email", "").strip().casefold() == settings.dev_email.strip().casefold()
 
 
 def note_visitor(conn, who, newcomer=False):
@@ -241,12 +252,19 @@ def without_addresses(record):
 logging.getLogger("uvicorn.error").addFilter(without_addresses)
 
 
+def content_policy(request):
+    # Only this very address for live connections. The port part of Host is not checked elsewhere, so keep it plain.
+    host = request.headers.get("host") or ""
+    live_at = f" ws://{host} wss://{host}" if re.fullmatch(r"[A-Za-z0-9.-]+(:[0-9]{1,5})?", host) else ""
+    return (f"default-src 'self'; connect-src 'self'{live_at}; img-src 'self' blob: data:; style-src 'self'; "
+            "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
 @app.middleware("http")
 async def origin_guard(request: Request, call_next):
     if request.method in ("GET", "HEAD") and request.url.path in PUBLIC_PAGES:
         # Readable by anyone, also Google and people without an entry code; nobody gets a cookie for reading it.
         response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
         return response
     if request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin(request.headers.get("origin"), request.headers.get("host")):
@@ -269,7 +287,6 @@ async def origin_guard(request: Request, call_next):
     changed = getattr(request.state, "identity_changed", False)
     if newcomer or renew or resign or changed:  # a returning phone or PC is remembered for another year
         give_visitor_cookie(response, request, request.state.visitor)
-    response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.path.startswith("/static/"):
         # Versioned bundles (?v=) never change under the same URL; images and fonts change rarely.
         # "private": these sit behind the share gate, so only the visitor's own browser keeps them.
@@ -277,7 +294,30 @@ async def origin_guard(request: Request, call_next):
                                              else "private, max-age=86400")
     else:
         response.headers["Cache-Control"] = "no-store"  # pages and API answers stay fresh
-    response.headers["Content-Security-Policy"] = "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' blob: data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'"
+    response.headers["Content-Security-Policy"] = content_policy(request)
+    return response
+
+
+@app.middleware("http")
+async def safe_headers(request: Request, call_next):
+    """Outermost: refuses oversized bodies and floods before anything reads them, and every answer gets the headers."""
+    size = request.headers.get("content-length", "0")
+    if "transfer-encoding" in request.headers:
+        response = JSONResponse({"detail": "length_required"}, status_code=411)
+    elif not size.isdigit() or int(size) > MAX_BODY:
+        response = JSONResponse({"detail": "too_large"}, status_code=413)
+    elif request.url.path.startswith("/api/") and not limiter.allow(
+            "request", address_of(request), settings.guard_requests_per_minute, 60):
+        response = JSONResponse({"detail": "too_many_requests"}, status_code=429)
+    else:
+        response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    if is_https(request):
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
 
 
@@ -304,10 +344,31 @@ async def share_page():
     return HTMLResponse(SHARE_PAGE.format(message="받은 입장 코드를 입력해 주세요."))
 
 
+def guess_allowed(request):
+    """Whether this address may still try an entry code. The second count is for guesses spread over many addresses."""
+    host = request.client.host if request.client else ""
+    if host in LOOPBACK_CLIENTS:
+        return True
+    limit = settings.guard_wrong_codes_per_hour
+    return not (limiter.full("wrong_code", address_of(request) or host, limit, 3600)
+                or limiter.full("wrong_code", "everyone", limit * 25, 24 * 3600))
+
+
+def note_wrong_guess(request):
+    host = request.client.host if request.client else ""
+    if host not in LOOPBACK_CLIENTS:
+        limit = settings.guard_wrong_codes_per_hour
+        limiter.allow("wrong_code", address_of(request) or host, limit, 3600)
+        limiter.allow("wrong_code", "everyone", limit * 25, 24 * 3600)
+
+
 @app.post("/share")
 async def share_login(request: Request):
+    if not guess_allowed(request):
+        return HTMLResponse(SHARE_PAGE.format(message="여러 번 틀렸어요. 한 시간 뒤에 다시 해 주세요."), status_code=429)
     code = parse_qs((await request.body()).decode("utf-8", "replace")).get("code", [""])[0].strip()
     if not settings.share_code or not hmac.compare_digest(code.encode(), settings.share_code.encode()):
+        note_wrong_guess(request)
         return HTMLResponse(SHARE_PAGE.format(message="코드가 맞지 않아요. 다시 확인해 주세요."), status_code=403)
     visitor = secrets.token_hex(8)
     response = RedirectResponse("/", status_code=303)
@@ -359,8 +420,6 @@ async def reopen_table(session_id: str, request: Request):
             return session.snapshot()
         others = [s for key, s in sessions.items() if s is not session and s.status != "ended" and owners.get(key, "local") == who]
         await asyncio.gather(*(s.end("new_topic") for s in others))
-        if sum(s.status != "ended" for s in sessions.values()) >= 4:
-            raise HTTPException(429, "active_session_limit")
         if session.mode == "compatible" and metered(request) and session.wallet is None:
             session.wallet = Wallet(credit_book(), who)
             session.spend_cap = spend_cap()
@@ -383,8 +442,14 @@ async def redeem_coupon(body: CouponRedeem, request: Request):
     who = visitor(request)
     if not metered(request):
         raise HTTPException(400, "credits_not_used")
+    book, address = credit_book(), address_of(request)
+    welcome = book.is_welcome(body.code)
+    if welcome and limiter.full("welcome", address, settings.guard_welcome_per_day, 24 * 3600):
+        raise HTTPException(429, "welcome_limit")
     try:
-        view = credit_book().redeem(who, body.code)
+        view = book.redeem(who, body.code, first_seen=first_seen(who))
+        if welcome:
+            limiter.allow("welcome", address, settings.guard_welcome_per_day, 24 * 3600)
     except ValueError as error:
         await asyncio.sleep(.5)  # slows guessing
         raise HTTPException(400, str(error))
@@ -472,8 +537,8 @@ def credit_book():
 
 
 def metered(request):
-    """Whether this visitor's model tables use credits. This PC (unless credits_local) and a browser holding the
-    developer key are free."""
+    """Whether this visitor's model tables use credits. This PC (unless credits_local) and the signed-in developer
+    are free."""
     who = request.state.visitor
     if not settings.credits_enabled or not who or (who == "local" and not settings.credits_local):
         return False
@@ -484,7 +549,38 @@ def credit_view(request):
     if not metered(request):
         return {"enabled": False}
     # Visitors only learn whether the shared cap is used up, never its amount.
-    return {**credit_book().view(request.state.visitor), "service_full": spend_cap().reached()}
+    who = request.state.visitor
+    view = {**credit_book().view(who), "service_full": spend_cap().reached()}
+    offer = credit_book().welcome_for(who, first_seen(who))
+    return {**view, "welcome": offer} if offer else view
+
+
+def first_seen(who):
+    """When this browser first came, or None when that is not known (then it counts as new)."""
+    return visitors.get(who, {}).get("first_seen")
+
+
+def check_table_limits(request, who):
+    """Refuses a paid table when this address opened many, or when many new browsers came from it today."""
+    address = address_of(request)
+    if not account_book().of_visitor(who)[0] and not limiter.allow(
+            "guest", address, settings.guard_guests_per_day, 24 * 3600, item=who):
+        raise HTTPException(429, "too_many_guests")
+    if not limiter.allow("table", address, settings.guard_tables_per_hour, 3600):
+        raise HTTPException(429, "too_many_tables")
+
+
+async def make_room():
+    """Tables nobody is watching go to history when too many are in memory; their owners can go on from there."""
+    extra = len(sessions) - settings.max_open_tables + 1
+    if extra <= 0:
+        return
+    quiet = sorted((key for key, s in sessions.items() if not s.watching()),
+                   key=lambda key: sessions[key].events[-1]["timestamp"] if sessions[key].events else 0)
+    for key in quiet[:extra]:
+        await sessions[key].end("server_shutdown")
+        del sessions[key]
+        owners.pop(key, None)
 
 
 @app.post("/api/sessions", status_code=201)
@@ -499,6 +595,10 @@ async def create_session(body: NewSession, request: Request):
         raise HTTPException(402, "credits_exhausted")
     if body.mode == "compatible" and metered(request) and spend_cap().reached():
         raise HTTPException(402, "spend_cap")
+    if body.mode == "compatible" and metered(request):
+        check_table_limits(request, who)
+    elif not limiter.allow("table", address_of(request), settings.guard_tables_per_hour, 3600):
+        raise HTTPException(429, "too_many_tables")
     # The local UI explicitly replaces its table. Serialize cancellation and creation
     # so simultaneous submissions from different tabs cannot leave competing loops.
     if who != "local" and settings.share_max_tables and shared_tables >= settings.share_max_tables:
@@ -516,6 +616,7 @@ async def create_session(body: NewSession, request: Request):
             if sessions[key].status == "ended":
                 del sessions[key]
                 owners.pop(key, None)
+        await make_room()
         session = Session(body.topic.strip(), live if body.mode == "compatible" else mock, settings, body.mode,
                           agent_ids=list(dict.fromkeys(body.agent_ids)), theme=body.theme,
                           conversation_style=body.conversation_style, goal=body.goal, drift=body.drift,
@@ -696,7 +797,7 @@ async def account(request: Request):
     key, mine = account_book().of_visitor(who)
     available = login_site(request) is not None
     return {"available": available, "signed_in": bool(key), "email": mine["email"] if key else "",
-            "space": space_of(key) if key else "", "tables": table_count(who) if available and not key else 0}
+            "developer": who == "local" or is_developer_conn(request), "space": space_of(key) if key else "", "tables": table_count(who) if available and not key else 0}
 
 
 class LoginStart(BaseModel):
@@ -779,40 +880,11 @@ async def unlink(request: Request):
     return response
 
 
-DEV_COOKIE = "bstom_dev"
-
-
-def dev_sign():
-    return hmac.new(settings.dev_key.encode(), b"bstom-developer", hashlib.sha256).hexdigest()
-
-
 def require_developer(request: Request):
     if request.state.visitor == "local":
         return
-    if not settings.dev_key or not hmac.compare_digest(request.cookies.get(DEV_COOKIE, ""), dev_sign()):
+    if not is_developer_conn(request):
         raise HTTPException(403, "developer_only")
-
-
-class DevLogin(BaseModel):
-    key: str = Field(min_length=1, max_length=200)
-
-
-@app.post("/api/dev/login")
-async def dev_login(body: DevLogin, request: Request):
-    if not settings.dev_key or not hmac.compare_digest(body.key.strip().encode(), settings.dev_key.encode()):
-        await asyncio.sleep(1)  # slows guessing
-        raise HTTPException(403, "dev_key_wrong")
-    response = JSONResponse({"ok": True})
-    response.set_cookie(DEV_COOKIE, dev_sign(), max_age=30 * 24 * 3600, httponly=True, samesite="strict",
-                        secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https")
-    return response
-
-
-@app.post("/api/dev/logout")
-async def dev_logout():
-    response = JSONResponse({"ok": True})
-    response.delete_cookie(DEV_COOKIE)
-    return response
 
 
 def dev_row(data, live_session=None, updated=0.0):
@@ -992,6 +1064,7 @@ class CouponIn(BaseModel):
     expires_days: int = Field(0, ge=0, le=3650)   # 0 = never
     note: str = Field("", max_length=80)
     code: str = Field("", max_length=32)          # empty = a random code
+    welcome: bool = False                         # offered in a window to browsers that come for the first time
 
 
 class CreditGrant(BaseModel):
@@ -1041,7 +1114,8 @@ async def dev_credit_config(body: CreditConfig, request: Request):
 async def dev_create_coupon(body: CouponIn, request: Request):
     require_developer(request)
     try:
-        return credit_book().create_coupon(body.credits, body.max_uses, body.expires_days, body.note, body.code.strip() or None)
+        return credit_book().create_coupon(body.credits, body.max_uses, body.expires_days, body.note, body.code.strip() or None,
+                                           welcome=body.welcome)
     except ValueError as error:
         raise HTTPException(400, str(error))
 
@@ -1082,6 +1156,9 @@ async def dev_session(session_id: str, request: Request):
 async def user_message(session_id: str, body: UserInput, request: Request):
     if not body.text.strip():
         raise HTTPException(422, "message_required")
+    # Each line makes the friends think again, so a flood of them costs money without showing (or charging) a line.
+    if visitor(request) != "local" and not limiter.allow("message", visitor(request), settings.guard_messages_per_minute, 60):
+        raise HTTPException(429, "too_many_messages")
     try:
         await get_session(session_id, visitor(request)).user_message(body.text.strip())
     except ValueError:
@@ -1202,7 +1279,8 @@ async def websocket(websocket: WebSocket, session_id: str):
     who = visitor_of(websocket)
     note_visitor(websocket, who)
     session = sessions.get(session_id) if who and owns(session_id, who) else None
-    if not session:
+    if (not session or len(session.subscribers) >= MAX_VIEWERS
+            or not limiter.allow("request", address_of(websocket), settings.guard_requests_per_minute, 60)):
         await websocket.close(code=1008)
         return
     await websocket.accept()

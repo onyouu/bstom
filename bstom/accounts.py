@@ -128,7 +128,8 @@ def read_id_token(token, client_id, nonce, now=None):
         good = (claims["iss"] in ISSUERS and claims["aud"] == client_id and claims["exp"] > now - CLOCK_SKEW
                 and secrets.compare_digest(str(claims["nonce"]).encode(), nonce.encode()))
         subject = claims["sub"]
-        email = claims.get("email")
+        # Only an address Google has confirmed: the developer is recognised by it.
+        email = claims.get("email") if claims.get("email_verified") in (True, "true") else ""
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         raise LoginError("login_failed") from None
     if not good or not isinstance(subject, str) or not subject:

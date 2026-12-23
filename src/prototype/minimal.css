@@ -461,10 +461,6 @@ body,.app {background:#fff;}
 .dev-lines b {white-space:nowrap;}
 .dev-lines time {font-size:11px;color:var(--muted,#7d7387);}
 .dev-empty {margin:6px 0;font-size:13px;color:var(--muted,#7d7387);}
-.dev-login {max-width:420px;}
-.dev-login form {display:flex;flex-direction:column;gap:10px;}
-.dev-login label {display:flex;align-items:center;gap:6px;font-weight:700;}
-.dev-login input {padding:10px 12px;border:1px solid #ddd6e6;border-radius:12px;font:inherit;}
 .dev-error {margin:0;font-size:13px;color:#c0392b;}
 @media (max-width:820px){.dev-grid {grid-template-columns:1fr;}.dev-talk {position:static;max-height:none;}}
 .dev-outlooks {list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:6px;}
@@ -844,3 +840,17 @@ span.dev-chip.is-bug {background:#effaf4;border-color:#9fe6c3;color:#1f6b47;}
  .header-right {margin-left:auto;}
  .header nav {order:3;width:100%;margin:0;justify-content:space-between;}
 }
+
+/* First-visit gift */
+.welcome-dialog {width:400px;max-width:calc(100vw - 24px);text-align:center;word-break:keep-all;}
+.welcome-friends {display:flex;justify-content:center;align-items:flex-end;gap:2px;height:84px;margin-bottom:12px;}
+.welcome-friends img {height:72px;width:auto;}
+.welcome-friends img:nth-child(2) {height:84px;}
+.welcome-dialog h2 {margin:0;font-size:20px;line-height:1.4;color:#3b2f4d;}
+.welcome-ticket {display:inline-flex;align-items:center;gap:8px;margin:14px 0 0;padding:10px 20px;border:2px dashed #c9b3e4;border-radius:14px;background:#f8f3fd;color:#5b4180;}
+.welcome-ticket strong {font-size:26px;line-height:1;}
+.welcome-later {display:block;margin:12px auto 0;padding:8px;min-height:36px;}
+.credit-gift {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:#f8f3fd;color:#5b4180;}
+.credit-gift button {margin-left:auto;}
+.dev-check {display:flex !important;flex-direction:row !important;align-items:center;gap:8px;flex-basis:100%;}
+.dev-check input {width:auto !important;}

@@ -57,7 +57,8 @@ import { useDialogueStage, useMotionPreference } from './hooks/useDialogueStage'
 import {useEngineConnection} from './hooks/useEngineConnection';
 import {applyEngineEvent,fromSnapshot,importHistory,request,sendUserMessage,errorText,EngineError,SERVER_AGENT,type Credits,type EngineConfig,type EngineEvent,type Snapshot} from './data/engine';
 import {StartProgress,preloadSceneArt} from './components/Progress';
-import {DevPage,isDeveloper} from './pages/DevPage';
+import {DevPage} from './pages/DevPage';
+import {WelcomeDialog,welcomeUnseen,rememberWelcome} from './components/Welcome';
 import {DEV_KEEP,keepForDev} from './components/DevInsight';
 import {NoticeDialog,noticeAgreed,rememberNotice} from './components/Notice';
 import {WrapUp} from './components/WrapUp';
@@ -130,6 +131,7 @@ function App() {
     [signIn, setSignIn] = useState(false),
     [notice, setNotice] = useState<'first'|'again'|null>(()=>noticeAgreed()?null:'first'),
     // What changed: opens once after an update for anyone who has agreed to the notice before (new visitors skip it).
+    [welcome, setWelcome] = useState(welcomeUnseen),
     [patch, setPatch] = useState(()=>{try{return patchUnseen()&&localStorage.getItem('bstom.notice')!==null;}catch{return false;}}),
     [storageError, setStorageError] = useState(false),
     [modal, setModal] = useState<"project" | "topic" | null>(null),
@@ -152,7 +154,7 @@ function App() {
   const pending=useRef(false);
   // Developer mode: the table's internal events, per engine table (kept in memory only, for the 개발 tab).
   const [devLog,setDevLog]=useState<Record<string,EngineEvent[]>>({});
-  const developer=isDeveloper(store.name);
+  const developer=!!account?.developer;  // the server decides: this PC, or the operator's Google account
   const devOn=useRef(developer);devOn.current=developer;
   const onEngineEvent=(event:EngineEvent)=>{
     if(devOn.current&&event.session_id&&keepForDev(event))
@@ -162,8 +164,8 @@ function App() {
     // Safety limits pause a table or make the friends wait; say why, since nothing else on screen does.
     if(event.type==='budget_reached'&&(event.data.scope==='hard'||event.data.scope==='credits'||event.data.scope==='spend_cap'))setToast(errorText(new EngineError(event.data.reason)));
     // One friend line on screen = one credit; the server sends what is left after each line and after a coupon.
-    if(event.type==='credits')setCredits({...event.data,enabled:true});
-    if(event.type==='budget_reached'&&event.data.credits)setCredits({...event.data.credits,enabled:true});
+    if(event.type==='credits')setCredits(old=>({welcome:old?.welcome,...event.data,enabled:true}));
+    if(event.type==='budget_reached'&&event.data.credits)setCredits(old=>({welcome:old?.welcome,...event.data.credits,enabled:true}));
     // Phase 2: a table may also go quiet because it needs the user's answer or kept circling one point.
     // A concluded round shows its own card (Concluded) instead of a toast.
     if(event.type==='conversation_idle'&&event.data?.reason!=='concluded')setToast(event.data?.reason==='needs_more'
@@ -475,7 +477,7 @@ function App() {
       <a className="skip-link" href="#main">
         {tr('본문으로 이동','Skip to content')}
       </a>
-      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} developer={isDeveloper(store.name)} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} onFriends={()=>setFriends({})} credits={credits} account={account} onSignIn={()=>void openSignIn()} />
+      <Header route={route} onNewBrainstorm={()=>void newBrainstorm()} name={store.name} developer={developer} sidebarOpen={sidebarOpen} onToggleSidebar={()=>setSidebarOpen(open=>!open)} onFriends={()=>setFriends({})} credits={credits} account={account} onSignIn={()=>void openSignIn()} />
       <div
         className={`workspace ${hasTable ? 'brainstorm-workspace panel-open' : ''} ${sidebarOpen ? '' : 'sidebar-collapsed'}`}
       >
@@ -626,15 +628,15 @@ function App() {
               {route === "history" && (
                 <HistoryPage store={store} onSession={chooseSession} onRename={id=>openManage("renameSession",id)} onMove={id=>openManage("moveSession",id)} onDelete={id=>openManage("deleteSession",id)} />
               )}
-              {route === "dev" && (isDeveloper(store.name) ? <DevPage /> : (
-                <div className="page"><p>{tr("개발자 모드는 프로필 이름이 '개발자'일 때만 열려요.","Developer mode opens only when the profile name is '개발자'.")}</p></div>
+              {route === "dev" && (developer ? <DevPage /> : account && (
+                <div className="page"><p>{tr("이 페이지는 운영자만 볼 수 있어요.","Only the operator can open this page.")}</p></div>
               ))}
               {route === "profile" && (
                 <ProfilePage
                   store={store}
                   onSave={(name) => {
                     setStore((old) => ({ ...old, name }));
-                    notify(isDeveloper(name)?tr('개발자 모드가 켜졌어요. 위쪽 메뉴에서 열 수 있어요.','Developer mode is on. Open it from the top menu.'):tr('프로필을 저장했어요.','Profile saved.'));
+                    notify(tr('프로필을 저장했어요.','Profile saved.'));
                   }}
                   onMotion={(reduceMotion) =>
                     setStore((old) => ({ ...old, reduceMotion }))
@@ -683,6 +685,7 @@ function App() {
       )}
       {notice==='first'&&<NoticeDialog onAgree={()=>{rememberNotice();if(!patch)rememberPatch();setNotice(null);}}/>}
       {patch&&notice===null&&<PatchNotesDialog onClose={()=>{rememberPatch();setPatch(false);}}/>}
+      {welcome&&notice===null&&!patch&&!signIn&&credits?.welcome&&<WelcomeDialog offer={credits.welcome} onCredits={setCredits} notify={notify} onClose={()=>{rememberWelcome();setWelcome(false);}}/>}
       {notice==='again'&&<NoticeDialog onClose={()=>setNotice(null)}/>}
       {signIn&&account&&notice===null&&<SignInDialog account={account} onClose={()=>setSignIn(false)} notify={notify}/>}
       {newBuild && (
