@@ -1,0 +1,9 @@
+body {margin:0;background:#faf9f7;color:#3d3546;font:16px/1.7 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere;}
+main {max-width:680px;margin:0 auto;padding:28px 20px 64px;}
+h1 {font-size:26px;line-height:1.35;margin:24px 0 12px;}
+h2 {font-size:18px;margin:30px 0 8px;color:#5a3f8c;}
+ul {margin:0;padding-left:20px;}
+li {margin:6px 0;}
+a {color:#6b4fa0;}
+.top {margin:0;font-size:14px;}
+#en {margin-top:56px;padding-top:12px;border-top:1px solid #e4d9ef;}

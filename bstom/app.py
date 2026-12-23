@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -101,6 +102,7 @@ def same_origin(origin, host):
     return parsed.scheme in ("http", "https") and parsed.netloc == host
 
 
+PUBLIC_PAGES = {"/privacy", "/static/privacy.css"}
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "testserver"}
 # "local" also needs the connection itself to come from this machine. The Host header alone is set by the client, so
 # behind a published port (Docker, a LAN server) anyone could send "Host: localhost". "testclient" is the test client.
@@ -230,8 +232,23 @@ def note_visitor(conn, who, newcomer=False):
     return started
 
 
+def without_addresses(record):
+    """uvicorn writes a line with the visitor's IP address whenever a table's live connection opens, even with its
+    access log off. The notice says addresses are not stored, so those lines are dropped."""
+    return '"WebSocket ' not in str(record.msg)
+
+
+logging.getLogger("uvicorn.error").addFilter(without_addresses)
+
+
 @app.middleware("http")
 async def origin_guard(request: Request, call_next):
+    if request.method in ("GET", "HEAD") and request.url.path in PUBLIC_PAGES:
+        # Readable by anyone, also Google and people without an entry code; nobody gets a cookie for reading it.
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+        return response
     if request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin(request.headers.get("origin"), request.headers.get("host")):
         return JSONResponse({"detail": "origin_denied"}, status_code=403)
     request.state.visitor = visitor_of(request)
@@ -262,6 +279,11 @@ async def origin_guard(request: Request, call_next):
         response.headers["Cache-Control"] = "no-store"  # pages and API answers stay fresh
     response.headers["Content-Security-Policy"] = "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' blob: data:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'"
     return response
+
+
+@app.get("/privacy")
+async def privacy():
+    return FileResponse(STATIC / "privacy.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/")

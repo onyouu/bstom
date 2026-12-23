@@ -39,6 +39,7 @@ export function NoticeDialog({onAgree,onClose}:{onAgree?:()=>void;onClose?:()=>v
         <li><strong>{tr('더 좋아지도록','To make it better')}</strong>{tr('운영자가 서비스를 다듬기 위해 대화 내용과 접속 기기 종류, IP 주소를 볼 수 있어요. IP 주소는 따로 저장하지 않아요.','To improve the service, the operator can see chat contents, your device type and IP address. The IP address is not stored.')}</li>
         <li><strong>{tr('지운 대화','Deleted chats')}</strong>{tr('목록에서 지워도 서버 기록에는 남아 있을 수 있어요.','A chat deleted from your list may remain in the server records.')}</li>
         <li><strong>{tr('한 가지 부탁','One request')}</strong>{tr('이름·연락처·비밀번호 같은 개인정보는 적지 않는 게 안전해요.','It is safer not to write personal details such as names, contacts or passwords.')}</li>
+        <li><a href="/privacy" target="_blank" rel="noreferrer">{tr('개인정보처리방침 읽기','Read the privacy policy')}</a></li>
       </ul>
       {blocking
         ?<><Button variant="primary" className="notice-agree" onClick={onAgree}>{tr('좋아요, 시작할게요','OK, let’s start')}</Button>

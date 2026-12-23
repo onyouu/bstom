@@ -45,7 +45,8 @@ export function SignInDialog({ account, onClose, notify }: { account: Account; o
         <LogIn size={17} aria-hidden="true" />{busy ? tr("구글로 이동하는 중…", "Opening Google…") : tr("구글로 계속하기", "Continue with Google")}
       </Button>
       <p className="signin-foot">{tr("구글에서 받아 저장하는 건 이메일 주소와 계정 번호뿐이에요. 비밀번호는 BSTOM에 오지 않아요. 프로필에서 언제든 지울 수 있어요.",
-        "We store only your e-mail address and Google account number. Your password never reaches BSTOM. You can remove both in your profile at any time.")}</p>
+        "We store only your e-mail address and Google account number. Your password never reaches BSTOM. You can remove both in your profile at any time.")}{" "}
+        <a href="/privacy" target="_blank" rel="noreferrer">{tr("개인정보처리방침", "Privacy policy")}</a></p>
     </Modal>
   );
 }
