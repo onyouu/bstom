@@ -24,7 +24,7 @@ import re
 
 re_words = re.compile(r"[가-힣]{2,}|[A-Za-z0-9']{2,}")
 
-from .outcome import _CHANGE, _GROUND, _STOP, _mentions_removed, nfc
+from .outcome import EN_STOP, _CHANGE, _GROUND, _STOP, _mentions_removed, nfc
 
 MERGE = 0.42      # share of a line's word pairs already in an idea: the same idea (same value as the map)
 TOUCH = 0.18      # enough overlap to count as touching an idea (for combinations)
@@ -54,8 +54,8 @@ _ASK = re.compile(r"\?|뭐야|뭘까|어떻게|왜|할까|있을까|어때|인�
 # "X만 하는 거야?" is a complaint about narrowness: the user wants something other than X.
 _ONLY = re.compile(r"([가-힣A-Za-z0-9]{1,10})만\s*[가-힣\s]{0,10}?(?:거야|건가|건지|냐|니|나요|는\s*거지)\s*\?")
 _OTHER = re.compile(r"다른\s*(?:거|것|방법|전략|아이디어|쪽|방향|방안|안)|새로운\s*(?:거|것|방법|방향)|something else|other (?:ways|ideas|options)", re.I)
-_ADOPT = re.compile(r"그걸로\s*하자|그거\s*좋다|그거\s*좋아|채택|그걸로\s*가|이걸로\s*하자|마음에\s*들어|좋네\s*그거")
-_HOLD = re.compile(r"보류|나중에|일단\s*빼|접어\s*두|미뤄")
+_ADOPT = re.compile(r"그걸로\s*하자|그거\s*좋다|그거\s*좋아|채택|그걸로\s*가|이걸로\s*하자|마음에\s*들어|좋네\s*그거|\blet's (?:go with|do) (?:that|this|it)\b|\bgo(?:ing)? with (?:that|this)\b|\bI (?:love|like) (?:that|this)(?: one| idea)?\b", re.I)
+_HOLD = re.compile(r"보류|나중에|일단\s*빼|접어\s*두|미뤄|\b(?:park|shelve|save) (?:that|this|it)\b|\bnot (?:right )?now\b", re.I)
 
 USER_INTENTS = {
     "redirect": "지금까지와 다른 방향을 찾으라는 요청(불만·질문 형태 포함, 'X만 하는 거야?', 'X 말고')",
@@ -83,12 +83,6 @@ FLOWS = {"progressing": "생각이 실제로 발전 중",
          "needs_user": "사용자만 아는 정보 없이는 못 나아감"}
 
 
-_EN_STOP = set("the and but for with that this then than just what when where which while into onto from have has had "
-               "was were are is be been being not only also even still very much more most some any all our your their "
-               "its it's you we they them him her she his i'd i'm let's lets can could would should will won't don't "
-               "doesn't isn't about like make makes made first one two three every each other there here maybe".split())
-
-
 def terms(text):
     """Units of meaning for overlap. Korean words give 2-character pieces (so 조사/어미 changes still match);
     Latin words count whole (2-letter pieces of English words overlap between any two sentences)."""
@@ -96,7 +90,7 @@ def terms(text):
     for word in re_words.findall(nfc(_mentions_removed(text))):
         if word.isascii():
             word = word.lower()
-            if len(word) >= 3 and word not in _EN_STOP:
+            if len(word) >= 3 and word not in EN_STOP:
                 out.add(word[:6])  # a crude stem: tag/tags/tagging, test/tested
         elif word not in _STOP:
             out.update(word[i:i + 2] for i in range(len(word) - 1))

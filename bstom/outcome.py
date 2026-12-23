@@ -251,6 +251,15 @@ def is_request(text):
     return len(re.findall(r"[가-힣A-Za-z0-9]", URL.sub(" ", nfc(text)))) >= 4
 
 
+_BACK = re.compile(r"뭐였|뭐라고\s*했|기억\s*나|다시\s*(말해|알려)|\bwhat (?:was|were|did (?:you|we))\b.*\b(?:again|earlier|before|first|last|said|say|mention|mentioned|suggest|decide)\b"
+                   r"|\bremind me\b|\b(?:do you|don't you) remember\b", re.I)
+
+
+def points_back(text):
+    """True for a short question that only asks for something already said."""
+    return len(text) <= 90 and bool(_BACK.search(nfc(text)))
+
+
 def extract_deliverables(text):
     text = nfc(text)
     items = []
@@ -272,16 +281,26 @@ def extract_deliverables(text):
 
 _STOP = set("그럼 근데 그런데 차라리 그냥 아예 우리 이거 그거 저거 하자 해보자 해봐 같아 거야 있어 없어 너무 진짜 먼저 바로 지금 "
             "이번 다음 아까 그게 이게 그건 이건 정도 하면 하는 하고 해서 되는 된다 좋아 좋은 같은 그래서 그러면 근데요 맞아".split())
+EN_STOP = set("the and but for with that this then than just what when where which while into onto from have has had "
+              "was were are is be been being not only also even still very much more most some any all our your their "
+              "its it's you we they them him her she his i'd i'm let's lets can could would should will won't don't "
+              "doesn't isn't about like make makes made first one two three every each other there here maybe".split())
 _OBJECT = re.compile(r"^(근데|그런데|그럼|차라리|아니|그보단|그보다|하지만|대신|그건|그러면)|.{0,20}말고|"
-                     r"(잖아|텐데|걸\??$|을걸|ㄹ걸|꼴|안\s*돼|못\s|위험|헷갈|가려|안\s*보|문제야)")
-_PROPOSE = re.compile(r"(자[.!?]?$|자\.|어때|게\s*하|해\s*보|두자|하면\s*돼|면\s*돼|야\s*해|는\s*게\s*나|편이\s*나|붙여야|써야|해야)")
+                     r"(잖아|텐데|걸\??$|을걸|ㄹ걸|꼴|안\s*돼|못\s|위험|헷갈|가려|안\s*보|문제야)"
+                     r"|^(?:but|hmm|nah|though|however|instead|actually|wait)\b|\b(?:instead of|rather than|the (?:problem|catch|trouble) is|I doubt|not sure|risky|backfire)\b"
+                     r"|\b(?:won't|wouldn't|doesn't|don't|can't|isn't going to)\s+(?:really\s+|actually\s+)?(?:work|last|help|hold|fix|solve)\b", re.I)
+_PROPOSE = re.compile(r"(자[.!?]?$|자\.|어때|게\s*하|해\s*보|두자|하면\s*돼|면\s*돼|야\s*해|는\s*게\s*나|편이\s*나|붙여야|써야|해야)"
+                      r"|\b(?:let's|how about|what about|what if|why not|we could|you could|we should|you should|I'd|try)\b", re.I)
 
 
-_CHECK = re.compile(r"확인|테스트|시험|실험|검증|물어보|재\s*보|세어|측정|체크|투표|대조|비교해")
+_CHECK = re.compile(r"확인|테스트|시험|실험|검증|물어보|재\s*보|세어|측정|체크|투표|대조|비교해"
+                    r"|\b(?:test|tests|testing|trial|try (?:it|this|that) (?:out|for)|check|measure|survey|vote|compare)\b", re.I)
 _CHANGE = re.compile(r"대신|말고|빼고|추가|더해|더하|바꿔|바꾸|줄이|줄여|늘리|늘려|나눠|나누|쪼개|섞|합치|합쳐|붙이|붙여|"
-                     r"조건|라면|경우|때만|확인|검증|테스트|재보|세어")
+                     r"조건|라면|경우|때만|확인|검증|테스트|재보|세어"
+                     r"|\b(?:instead|rather than|swap|replace|add|combine|merge|split|cut|unless|only (?:if|when)|as long as|test|check)\b", re.I)
 # Words that tie an idea to the conditions it must work under (who, when, cost, order, safety), or a check.
-_GROUND = re.compile(_CHECK.pattern + r"|조건|비용|예산|돈이|시간이|순서|담당|누가|어디서|언제|안전|위험|현실|실제로|준비물|관리|유지|규칙")
+_GROUND = re.compile(_CHECK.pattern + r"|조건|비용|예산|돈이|시간이|순서|담당|누가|어디서|언제|안전|위험|현실|실제로|준비물|관리|유지|규칙"
+                     r"|\$\d|\b(?:cost|costs|budget|afford|cheap|schedule|deadline|minutes?|hours?|permit|permission|safe|safety|risk|risky|realistic|rule|rules)\b", re.I)
 _TEXT_DELIVERABLES = {"편지 전문": "편지", "작품 전문": "작품", "사용자에게 보여줄 문장": "안내 문장"}
 # A drafted line: a quoted sentence of 12+ characters, or text after a colon ("첫 줄: ...").
 _BODY = re.compile(r"[\"“‘'「]([^\"”’'」]{12,})[\"”’'」]|[:：]\s*(\S.{14,})")
@@ -292,15 +311,26 @@ def _stems(text):
 
 
 def _grams(text):
-    words = [w for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", nfc(_mentions_removed(text))) if w not in _STOP]
-    return {w[i:i + 2] for w in words for i in range(len(w) - 1)}
+    """What two lines share. Korean words give letter pairs (endings change); a Latin word counts whole, as two units
+    like a three-letter Korean word, because letter pairs of English words overlap between any two sentences."""
+    out = set()
+    for w in re.findall(r"[가-힣A-Za-z0-9']{2,}", nfc(_mentions_removed(text))):
+        if w.isascii() and not w.isdigit():
+            w = w.lower().strip("'")
+            if len(w) >= 3 and w not in EN_STOP:
+                out |= {w[:6], w[:6] + "+"}
+        elif w not in _STOP:
+            w = w.replace("'", "")
+            out.update(w[i:i + 2] for i in range(len(w) - 1))
+    return out
 
 
 class Ledger:
     """Recomputed from published lines; holds no state of its own beyond them."""
 
-    def __init__(self, lines, names=None, topic="", strict_chains=False):
+    def __init__(self, lines, names=None, topic="", strict_chains=False, language="ko"):
         self.strict_chains = strict_chains
+        self.language = language if language in WORDS else "ko"
         # lines: [{"speaker": id, "name": display, "text": str}] in published order (T1 = first).
         self.topic = topic or ""
         self.lines = [{**line, "turn": i, "text": nfc(line.get("text", ""))} for i, line in enumerate(lines, 1)
@@ -313,6 +343,9 @@ class Ledger:
         latest = asking[-1]["text"] if asking else self.topic
         first = self.users[0]["text"] if self.users else self.topic
         self.request = latest
+        # "What was that first idea again?" is answered at the table; the summary is still about what they came for.
+        own = [u for u in asking[1:] if not points_back(u["text"])]
+        self.summary_request = own[-1]["text"] if own else latest
         self.original_request = first
         self.deliverables = extract_deliverables(" ".join(u["text"] for u in self.users) or self.topic)
         self._link()
@@ -589,7 +622,7 @@ def transcript(ledger, max_chars=12000):
 def assemble_messages(ledger, end_reason="", tool_results=()):
     capacity_checks = [{"turn": f"T{l['turn']}", "name": l["name"], **{k: v for k, v in l["allocation_check"].items() if k != "remaining"}}
                        for l in ledger.lines if l.get("allocation_check")]
-    payload = {"latest_request": ledger.request, "original_request": ledger.original_request,
+    payload = {"latest_request": ledger.summary_request, "original_request": ledger.original_request,
                "requested_output": ledger.deliverables, "conditions": [c["label"] for c in ledger.constraints],
                "end_reason": end_reason, "tool_results": list(tool_results),
                "checks": {"allocations": capacity_checks if len(capacity_checks) <= 10 else capacity_checks[:3] + capacity_checks[-7:]},
@@ -597,6 +630,8 @@ def assemble_messages(ledger, end_reason="", tool_results=()):
                "unverified": [f"{u['turn']} {u['name']}: {u['value']}" for u in ledger.unverified(limit=8)],
                "open_questions": ledger.open_questions(),
                "dialogue": transcript(ledger)}
+    if ledger.users and points_back(ledger.users[-1]["text"]) and len(ledger.users) > 1:
+        payload["note"] = "마지막 사용자 말은 앞에 나온 말을 되물은 것이고 대화에서 이미 다뤘다. 결과는 그 답이 아니라 original_request에 대해 테이블 전체가 만든 것으로 쓴다."
     return [{"role": "system", "content": RESULT_SYSTEM},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
 
@@ -611,7 +646,7 @@ _TURN_PAREN = re.compile(r"[ \t]*[(\[][ \t]*T\d+(?:[ \t]*[,~·→-][ \t]*T?\d+)*
 _TURN_BARE = re.compile(r"(?<![A-Za-z0-9])T(\d+)((?:[ \t]*[,·][ \t]*T?\d+)*)(?!\d)")
 
 
-def plain(text, turns=True):
+def plain(text, turns=True, language="ko"):
     """Text as the friends would write it on the summary card: no markdown marks, emoji or decorative symbols.
     The model is asked for this too (RESULT_SYSTEM); this catches what slips through. A range like 3~5 stays.
     turns=False also drops T-number references, which mean nothing to the user."""
@@ -629,12 +664,34 @@ def plain(text, turns=True):
     text = _EMOJI.sub("", text)
     if not turns:
         text = _TURN_PAREN.sub("", text)
-        text = _TURN_BARE.sub(lambda m: "·".join([m.group(1), *re.findall(r"\d+", m.group(2))]) + "번째 말", text)
+        text = _TURN_BARE.sub(lambda m: spoken([m.group(1), *re.findall(r"\d+", m.group(2))], language), text)
         text = re.sub(r"번째 말(를|는|가|와)", lambda m: "번째 말" + {"를": "을", "는": "은", "가": "이", "와": "과"}[m.group(1)], text)
     text = re.sub(r"[ \t]{2,}", " ", text)
     text = re.sub(r"[ \t]+([,.!?])", r"\1", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return "\n".join(line.strip() for line in text.split("\n")).strip()
+
+
+# The words around the summary, in the table's language.
+WORDS = {
+    "ko": {"insights": "인사이트", "basis": "어디서 나왔나", "open": "아직 갈리는 점", "next_steps": "다음에 해 볼 것", "to_verify": "확인이 필요해요",
+           "checks": "조건 확인", "pass": "지켰어요", "fail": "어긋났어요", "unknown": "확인 못 했어요",
+           "budget": "호출 한도에 닿아 대화에서 바로 찾은 내용만 보여요.", "failed": "결과 정리를 만들지 못해 대화에서 바로 찾은 내용만 보여요."},
+    "en": {"insights": "Insights", "basis": "Where it came from", "open": "Still open", "next_steps": "What to try next", "to_verify": "Worth checking",
+           "checks": "Your conditions", "pass": "met", "fail": "not met", "unknown": "couldn't check",
+           "budget": "This table reached its limit, so this shows only what was found directly in the talk.",
+           "failed": "The summary couldn't be written, so this shows only what was found directly in the talk."},
+}
+
+
+def spoken(turns, language="ko"):
+    """Turn numbers the way a person says them: "2·3번째 말", "lines 2, 3"."""
+    numbers = [str(t) for t in turns if isinstance(t, int) or str(t).isdigit()]
+    if not numbers:
+        return ""
+    if language == "en":
+        return ("line " if len(numbers) == 1 else "lines ") + ", ".join(numbers)
+    return "·".join(numbers) + "번째 말"
 
 
 _RESULT_KEYS = "deliverable|checked_text|status|basis|open|insights|next_steps|to_verify"
@@ -680,7 +737,7 @@ def _salvage(raw):
     return data
 
 
-def parse_result(raw):
+def parse_result(raw, language="ko"):
     raw = (raw or "").strip()
     if raw.startswith("```"):
         raw = re.sub(r"^```\w*\s*|\s*```$", "", raw)
@@ -692,18 +749,22 @@ def parse_result(raw):
         # Never show the JSON itself on the card (30-day persona run 2026-12-22). Plain text is an answer as it is.
         coded = raw.startswith(("{", "[")) or re.search(r'"(?:%s)"\s*:' % _RESULT_KEYS, raw)
         data = _salvage(raw) if coded else {"deliverable": raw, "status": "partial"}
-    data["deliverable"] = plain(data.get("deliverable", ""), turns=False)
-    data["checked_text"] = plain(data.get("checked_text", ""), turns=False)
+    data["deliverable"] = plain(data.get("deliverable", ""), turns=False, language=language)
+    data["checked_text"] = plain(data.get("checked_text", ""), turns=False, language=language)
     for key in ("basis", "open", "insights", "next_steps", "to_verify"):
         data[key] = data.get(key) if isinstance(data.get(key), list) else []
     for key in ("open", "insights", "next_steps", "to_verify"):
-        data[key] = [t for t in (re.sub(r"^· ", "", plain(i, turns=False)) for i in data[key]) if t]
+        data[key] = [t for t in (re.sub(r"^· ", "", plain(i, turns=False, language=language)) for i in data[key]) if t]
     data["insights"] = data["insights"][:3]
-    data["basis"] = [{**b, "note": plain(b.get("note", ""), turns=False)} if isinstance(b, dict) else plain(b, turns=False)
+    data["basis"] = [{**b, "note": plain(b.get("note", ""), turns=False, language=language)} if isinstance(b, dict) else plain(b, turns=False, language=language)
                      for b in data["basis"]]
     if data.get("status") not in ("complete", "partial", "open"):
         data["status"] = "partial"
     return data
+
+
+# A specific the user never gave (a price, a time, a link).
+UNBACKED = {"ko": "근거 없는 구체 수치", "en": "Specifics you didn't give"}
 
 
 def condition_checks(ledger, deliverable, checked_text=""):
@@ -720,79 +781,83 @@ def condition_checks(ledger, deliverable, checked_text=""):
     sources = [ledger.topic] + [u["text"] for u in ledger.users]
     for claim in unsupported(deliverable, sources):
         mentioned = [l for l in ledger.lines if compact(claim["value"]) in compact(l["text"])]
-        where = f" (대화 T{mentioned[0]['turn']} {mentioned[0]['name']}의 가정)" if mentioned else ""
-        checks.append({"constraint": "근거 없는 구체 수치", "outcome": "unknown", "scope": "결과 전체",
-                       "evidence": f"{claim['kind']} ‘{claim['value']}’은 입력에 없음{where}"})
+        if ledger.language == "en":
+            where = f" ({mentioned[0]['name']} assumed it in line {mentioned[0]['turn']})" if mentioned else ""
+            evidence = f"“{claim['value']}” was not in what you wrote{where}"
+        else:
+            where = f" (대화 T{mentioned[0]['turn']} {mentioned[0]['name']}의 가정)" if mentioned else ""
+            evidence = f"{claim['kind']} ‘{claim['value']}’은 입력에 없음{where}"
+        checks.append({"constraint": UNBACKED[ledger.language], "outcome": "unknown", "scope": "결과 전체", "evidence": evidence})
     return checks
 
 
-def spoken(turns):
-    """Turn numbers the way a person says them: "2·3번째 말"."""
-    numbers = [str(t) for t in turns if isinstance(t, int)]
-    return f"{'·'.join(numbers)}번째 말" if numbers else ""
-
-
-def render(data, checks):
+def render(data, checks, language="ko"):
     """The summary as plain BSTOM text (Notes tab, copy to notes): a title line, then one "· " line per item."""
     def section(title, items):
         return title + "\n" + "\n".join(f"· {o}" for o in items)
+    words = WORDS[language]
     parts = [data["deliverable"]]
     if data.get("insights"):
-        parts.append(section("인사이트", data["insights"]))
+        parts.append(section(words["insights"], data["insights"]))
     if data["basis"]:
         lines = []
         for item in data["basis"][:6]:
             if isinstance(item, dict):
-                said = spoken(item.get("turns", []))
+                said = spoken(item.get("turns", []), language)
                 lines.append(f"{said + ': ' if said else ''}{item.get('note', '')}".rstrip(": "))
             else:
                 lines.append(str(item))
-        parts.append(section("어디서 나왔나", lines))
+        parts.append(section(words["basis"], lines))
     if data["open"]:
-        parts.append(section("아직 갈리는 점", data["open"][:5]))
+        parts.append(section(words["open"], data["open"][:5]))
     if data.get("next_steps"):
-        parts.append(section("다음에 해 볼 것", data["next_steps"][:3]))
+        parts.append(section(words["next_steps"], data["next_steps"][:3]))
     if data["to_verify"]:
-        parts.append(section("확인이 필요해요", data["to_verify"][:5]))
-    shown = [c for c in checks if c["outcome"] != "pass" or c["constraint"] != "근거 없는 구체 수치"]
+        parts.append(section(words["to_verify"], data["to_verify"][:5]))
+    shown = [c for c in checks if c["outcome"] != "pass" or c["constraint"] not in UNBACKED.values()]
     if shown:
-        mark = {"pass": "지켰어요", "fail": "어긋났어요", "unknown": "확인 못 했어요"}
-        parts.append(section("조건 확인", [f"{c['constraint']}: {mark[c['outcome']]} ({plain(c['evidence'], turns=False)})" for c in shown]))
+        parts.append(section(words["checks"], [f"{c['constraint']}: {words[c['outcome']]} ({plain(c['evidence'], turns=False, language=language)})" for c in shown]))
     return "\n\n".join(p for p in parts if p.strip())
 
 
 def finish_outcome(ledger, raw, end_reason="", source="model"):
-    data = parse_result(raw)
+    data = parse_result(raw, ledger.language)
     if not data["deliverable"]:
         raise ValueError("no readable result")  # the caller shows what the dialogue itself holds instead
     checks = condition_checks(ledger, data["deliverable"], data.get("checked_text", ""))
     return {"source": source, "status": data["status"], "upto_turn": ledger.lines[-1]["turn"] if ledger.lines else 0,
             "end_reason": end_reason, "deliverable": data["deliverable"], "checks": checks,
             "basis": data["basis"], "open": data["open"], "insights": data["insights"], "next_steps": data["next_steps"][:3],
-            "to_verify": data["to_verify"], "text": render(data, checks)}
+            "to_verify": data["to_verify"], "text": render(data, checks, ledger.language)}
 
 
 def local_insights(ledger, ideas, chains, disputed):
     """Without a model: what the shape of the talk itself shows (where it kept returning, what it built, what split it)."""
     out = []
+    english = ledger.language == "en"
     if ideas:
         top = ideas[0]
-        out.append(f"가장 많이 되돌아온 생각은 {top['name']}의 ‘{top['text'][:50]}’였어요.")
+        out.append(f"The idea the table kept coming back to was {top['name']}'s “{top['text'][:90]}”" if english else
+                   f"가장 많이 되돌아온 생각은 {top['name']}의 ‘{top['text'][:50]}’였어요.")
     if chains:
         names = []
         for t in chains[0]["turns"]:
             line = next((l for l in ledger.lines if l["turn"] == t), None)
             if line and line["name"] not in names:
                 names.append(line["name"])
-        out.append(f"{'·'.join(names)}가 {chains[0]['turns'][0]}번째 말부터 한 생각을 이어 고쳐 가며 키웠어요.")
+        out.append(f"{' and '.join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names)} kept building on one idea from line {chains[0]['turns'][0]}." if english else
+                   f"{'·'.join(names)}가 {chains[0]['turns'][0]}번째 말부터 한 생각을 이어 고쳐 가며 키웠어요.")
     if disputed:
-        out.append(f"‘{disputed[0][:60]}’에서는 아직 의견이 갈려요.")
+        out.append(f"The table still disagrees about “{re.sub(r'^T[0-9]+ ', '', disputed[0])[:110]}”" if english else
+                   f"‘{disputed[0][:60]}’에서는 아직 의견이 갈려요.")
     return out[:3]
 
 
 def fallback_outcome(ledger, end_reason="", note=""):
     """No model call: what a person could already pull out of the dialogue, labelled as such."""
-    lines = [f"요청: {ledger.request[:300]}"]
+    if ledger.language == "en":
+        return _fallback_english(ledger, end_reason, note)
+    lines = [f"요청: {ledger.summary_request[:300]}"]
     if ledger.deliverables["items"]:
         lines.append("요청한 결과물: " + ", ".join(ledger.deliverables["items"]) + ". 아직 정리된 완성본은 없어요.")
     ideas = ledger.earlier_ideas(visible_from=10 ** 6, limit=4)
@@ -811,6 +876,28 @@ def fallback_outcome(ledger, end_reason="", note=""):
     if disputed:
         lines.append("아직 풀리지 않은 반론:")
         lines += [f"· {plain(d, turns=False)}" for d in disputed]
+    return _ledger_outcome(ledger, end_reason, lines, ideas, chains, disputed)
+
+
+def _fallback_english(ledger, end_reason, note):
+    lines = [f"You asked: {ledger.summary_request[:300]}"]
+    ideas, chains = ledger.earlier_ideas(visible_from=10 ** 6, limit=4), ledger.chains()
+    disputed = ledger.unresolved_objections()
+    if ideas:
+        lines.append("Ideas the friends kept building on:")
+        lines += [f"· {i['name']}: {i['text']}" for i in ideas]
+    unverified = ledger.unverified()
+    if unverified:
+        lines.append("Assumed, not from you (worth checking): " + ", ".join(f"{u['value']} (line {u['turn'].lstrip('T')})" for u in unverified))
+    if note:
+        lines.append(note)
+    if disputed:
+        lines.append("Objections nobody answered:")
+        lines += [f"· {plain(d, turns=False, language='en')}" for d in disputed]
+    return _ledger_outcome(ledger, end_reason, lines, ideas, chains, disputed)
+
+
+def _ledger_outcome(ledger, end_reason, lines, ideas, chains, disputed):
     return {"source": "ledger", "status": "open", "upto_turn": ledger.lines[-1]["turn"] if ledger.lines else 0,
             "end_reason": end_reason, "deliverable": "", "checks": [], "basis": [],
             "insights": local_insights(ledger, ideas, chains, disputed),

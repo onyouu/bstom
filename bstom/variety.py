@@ -117,7 +117,7 @@ def drift_fit(drift, relevance, novelty):
 # Habits the model falls into; always steer away from them.
 TICS = ("진짜 신기해", "만만치 않", "빼놓을 수 없", "세지 않아")
 
-REPLACE = re.compile(r"(대신|말고|차라리|보단|보다는|아예 .{0,8}(하자|바꾸))")
+REPLACE = re.compile(r"(대신|말고|차라리|보단|보다는|아예 .{0,8}(하자|바꾸)|\b(?:instead|rather than)\b)", re.I)
 _END = re.compile(r"[.!?…~](?=\s|$)|[.!?…~]$")
 
 

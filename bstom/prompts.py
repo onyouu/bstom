@@ -252,7 +252,8 @@ def turn_instructions(agent, view, focused):
                      + (" user_said는 사용자가 그때 이미 알려 준 사정이니 다시 묻지 마." if any(t.get("user_said") for t in past.get("tables", [])) else ""))
     if view.get("memory_cue"):
         hints.append("사용자가 예전에 나눈 이야기를 꺼냈어. past_memory에서 맞는 걸 알아채서 이어 가." if past else
-                     "사용자가 예전 이야기를 꺼냈는데 남은 기억이 없어. 아는 척하지 말고 어떤 얘기였는지 짧게 물어봐.")
+                     "사용자가 앞서 나온 이야기를 꺼냈어. 지금 보이는 이 테이블의 말에 있으면 누가 뭐라고 했는지 바로 답해. "
+                     "거기에도 없을 때만 남은 기억이 없으니 아는 척하지 말고 어떤 얘기였는지 짧게 물어봐.")
     links = [m for m in view.get("recent", []) if m.get("speaker") == "user" and URL.search(m.get("text", ""))]
     if links:
         hints.append("사용자가 보낸 링크는 열어 볼 수 없어. 그 안의 내용을 짐작해 말하지 말고, 사용자가 말해 준 것만 쓰거나 무엇이 있는지 물어봐.")
@@ -287,7 +288,8 @@ STANDING_RULES = """매 발언 공통 규칙:
 ENGLISH_RULE = """언어: 이 테이블은 영어로 대화한다. 지시와 참고 문맥이 한국어여도 네가 쓰는 말은 자연스러운 구어체 영어로만 쓴다. 친구끼리 하는 편한 말투로, 번역투 없이.
 사용자가 영어가 아닌 언어로 말하면 그 언어로 답한다. 친구 이름은 Mint, Violet, Pink다.
 길이 지시의 '자'는 한국어 글자 수다. 영어로는 그 두 배쯤 되는 글자(비슷한 단어 수)로 쓴다."""
-WRITE_ENGLISH = "\n\n언어: 사용자에게 보이는 모든 글은 자연스러운 영어로 쓴다. JSON 키와 형식은 그대로 둔다."
+WRITE_ENGLISH = ("\n\n언어: 사용자에게 보이는 모든 글은 자연스러운 영어로 쓴다. JSON 키와 형식은 그대로 둔다. "
+                 "사용자는 the user가 아니라 you라고 부르고, 발언 번호는 turn이 아니라 T3처럼 쓴다.")
 
 
 def in_language(messages, language):

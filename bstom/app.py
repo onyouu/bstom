@@ -1122,7 +1122,8 @@ async def result(session_id: str, request: Request):
     # A ledger summary is free to rebuild, so a saved table always gets the current shape of it.
     from .outcome import Ledger, fallback_outcome
     lines = [{"speaker": m["speaker"], "name": m["name"], "text": m["text"]} for m in saved.get("messages", []) if m.get("text")]
-    return fallback_outcome(Ledger(lines, topic=saved.get("topic", "")), saved.get("end_reason") or "archived")
+    return fallback_outcome(Ledger(lines, topic=saved.get("topic", ""), language=saved.get("language", "ko")),
+                            saved.get("end_reason") or "archived")
 
 
 @app.post("/api/sessions/{session_id}/next-topics")

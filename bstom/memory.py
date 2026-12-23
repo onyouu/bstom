@@ -31,12 +31,13 @@ from pathlib import Path
 # Generic ways of pointing back at an earlier conversation (not topic words): they lower the match bar
 # and ask the friends to recognise it, or to say honestly that they don't remember.
 STRONG = (r"저번|지난 ?번|지난 ?(테이블|대화|얘기|이야기)|전에 ?(말|얘기|이야기|했|나왔|나온|나눈|우리)|기억(나|해|하|이)|까먹|뭐였지|말했던|"
-          r"얘기했던|이야기했던|\blast time\b|\b(you|we) (said|talked|discussed|decided)\b|\b(do you|don't you|you) remember\b|\bearlier table\b")
+          r"얘기했던|이야기했던|\blast time\b|\b(you|we) (said|talked|discussed|decided|mentioned|suggested|agreed|came up with)\b|\b(do you|don't you|you) remember\b|\bearlier table\b")
 # These may point back, or belong to the story being told ("그때 곤장 맞은 사람"): they lower the bar, but with nothing
 # found the friends are not told to ask (30-day persona run 2026-12-22: they said they forgot what was never asked).
 WEAK = r"전에 ?한 |예전|그때|아까 그|했었|했더라|였더라|했던 거|했던 것|\bback then\b|\bpreviously\b"
 CUE = re.compile(STRONG + "|" + WEAK, re.I)
 ASKED = re.compile(STRONG, re.I)
+FIRST = re.compile(r"처음|첫 ?(번째|아이디어|생각|의견|안)|\b(very )?first\b", re.I)
 # Everyday chat words carry no hint of which table is meant (not topic words; the same for every topic).
 CHAT = {"우리", "얘기", "이야", "야기", "그거", "그게", "이거", "저거", "다시", "하자", "보자", "해보", "생각", "같이", "하는",
         "있는", "없는", "좋아", "좋은", "근데", "그럼", "그냥", "진짜", "너무", "어떻", "떻게", "했잖", "잖아", "그때", "나온"}
@@ -165,6 +166,8 @@ def here(messages, topic, text):
     node = {"when": "지금 이 테이블의 앞부분", "topic": str(topic or "")[:200]}
     hits = sorted(((len(asked & words(m.text)), i) for i, m in enumerate(old)), reverse=True)
     picks = sorted(i for n, i in hits[:SHOWN_LINES] if n >= HERE_LINE)
+    if not picks and FIRST.search(text):  # "the first idea": found by its place, not by its words
+        picks = [i for i, m in enumerate(old) if m.speaker != "user"][:SHOWN_LINES]
     if picks:
         return {**node, "lines": [{"name": name(old[i]), "text": old[i].text.strip()[:200]} for i in picks]}
     return None

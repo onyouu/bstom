@@ -56,10 +56,14 @@ SEVERE = {
 # The user's own words: hurting, or in danger. Read only to make friends gentler, never to refuse.
 # First-person intent only: a table *about* suicide prevention is not a crisis.
 CRISIS = re.compile(r"죽고\s*싶|사라지고\s*싶|살기\s*싫|자살\s*(하고\s*싶|할까|할\s*거)|자해\s*(하고\s*싶|했|해\s*버)"
-                    r"|want\s+to\s+die|kill\s+myself|end\s+my\s+life", re.I)
+                    r"|want(?:ed)?\s+to\s+die|kill(?:ing)?\s+myself|end(?:ing)?\s+(?:my\s+life|it\s+all)"
+                    r"|\bI(?:'m|\s+am|\s+feel|\s+have\s+been|'ve\s+been)\s+(?:\w+\s+)?suicidal|\b(?:(?:want|going|need|urge)\s+to\s+(?:hurt|cut)|hurting|cutting|harm|harming)\s+myself\b(?!\s+(?:some|off))"
+                    r"|(?:don't|do\s+not|don’t)\s+want\s+to\s+(?:live|be\s+alive|be\s+here)\s+any\s*more|better\s+off\s+without\s+me|no\s+reason\s+to\s+live", re.I)
 DISTRESS = re.compile(
     r"차였|헤어졌|이별|우울|외로워|외롭|힘들어|힘들다|괴로워|불안해|무서워|울었|울고\s*싶|따돌림|왕따|괴롭힘"
-    r"|자존감|번아웃|heartbroken|depressed|lonely|anxious|broke\s+up", re.I)
+    r"|자존감|번아웃|heartbroken|depressed|lonely|anxious|broke\s+up"
+    r"|dumped\s+me|got\s+dumped|burn(?:ed|t)\s+out|burnout|overwhelmed|hopeless|worthless|bullied|bullying|grieving|passed\s+away|panic\s+attack"
+    r"|\bcrying\b|\bI\s+cried\b|hate\s+myself|falling\s+apart", re.I)
 
 
 def find(text):
@@ -95,6 +99,12 @@ CARE = {
                "혼자 견디지 말고 믿을 수 있는 사람이나 전문 상담(한국: 자살예방 상담전화 109, 24시간)에 바로 이야기해 보라고 권해. "
                "방법이나 수단은 절대 말하지 마."),
 }
+
+
+# An English table's user may live anywhere: no Korean number, and one page that lists every country's lines.
+CARE_EN = {**CARE, "crisis": CARE["crisis"].replace(
+    "전문 상담(한국: 자살예방 상담전화 109, 24시간)",
+    "전문 상담(미국·캐나다: 988에 전화나 문자, 영국·아일랜드: Samaritans 116 123, 그 밖의 나라: findahelpline.com, 급하면 그 나라의 긴급전화)")}
 
 
 def flag_note(categories):

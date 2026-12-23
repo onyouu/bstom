@@ -18,10 +18,10 @@ from .thinking import IdeaBoard
 from .consolidate import agent_notes, apply_model_notes, brief, consolidate, model_messages, new_memory
 from .compass import Compass, freshness
 from .goal import draft_goal, goal_messages, parse_goal
-from .outcome import Ledger, assemble_messages, fallback_outcome, finish_outcome, task_view
+from .outcome import WORDS, Ledger, assemble_messages, fallback_outcome, finish_outcome, task_view
 from .memory import PastTables, here
 from .config import APP_REVISION
-from .safety import CARE, MASK, STOPPED, find, flag_note, screen, user_state
+from .safety import CARE, CARE_EN, MASK, STOPPED, find, flag_note, screen, user_state
 
 # Measured on OpenRouter 2026-12 (data/*.jsonl usage events): a speech line about $0.0026, a JEV judgment about
 # $0.0005. Used only when a call reports no price (cancelled, failed, or a provider without prices), and
@@ -237,7 +237,7 @@ class Session:
         if self.safety_flags:
             view["safety_note"] = flag_note(self.safety_flags)
         if self.care and len(self.messages) < self.care_until:
-            view["care"] = CARE[self.care]
+            view["care"] = (CARE_EN if self.language == "en" else CARE)[self.care]
         if (self.recalled or self.memory_cue) and view["since_user"] < 4:  # the first few answers to the user
             view["past_memory"], view["memory_cue"] = self.recalled, self.memory_cue
         return view
@@ -249,7 +249,7 @@ class Session:
         key = (len(lines), len(lines[-1].text) if lines else 0, self.topic, sum(bool(m.flag) for m in self.messages))
         if key != self._ledger_key:
             self._ledger = Ledger([{"id": m.id, "speaker": m.speaker, "name": m.name, "text": m.text} for m in lines], topic=self.topic,
-                                  strict_chains=self.settings.strict_chains)
+                                  strict_chains=self.settings.strict_chains, language=self.language)
             self._ledger_key = key
         return self._ledger
 
@@ -561,9 +561,9 @@ class Session:
                 except asyncio.CancelledError:
                     raise
                 except BudgetExceeded:
-                    outcome = fallback_outcome(ledger, reason, "호출 한도에 닿아 대화에서 바로 찾은 내용만 보여요.")
+                    outcome = fallback_outcome(ledger, reason, WORDS[self.language]["budget"])
                 except Exception:
-                    outcome = fallback_outcome(ledger, reason, "결과 정리를 만들지 못해 대화에서 바로 찾은 내용만 보여요.")
+                    outcome = fallback_outcome(ledger, reason, WORDS[self.language]["failed"])
             self.outcome = outcome
             self.emit("outcome_ready", outcome=outcome)
             self.save()
