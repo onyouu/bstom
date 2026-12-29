@@ -28,6 +28,8 @@ import re
 import time
 from pathlib import Path
 
+from .quotes import quoted
+
 # Generic ways of pointing back at an earlier conversation (not topic words): they lower the match bar
 # and ask the friends to recognise it, or to say honestly that they don't remember.
 STRONG = (r"저번|지난 ?번|지난 ?(테이블|대화|얘기|이야기)|전에 ?(말|얘기|이야기|했|나왔|나온|나눈|우리)|기억(나|해|하|이)|까먹|뭐였지|말했던|"
@@ -110,19 +112,19 @@ def gist_and_points(lines, signals):
     """The table's middle levels: where it landed (one line) and its main ideas (short labels)."""
     ideas = sorted((i for i in signals["idea_list"] if str(i.get("label", "")).strip()), key=_idea_weight, reverse=True)
     mark = {"adopted": "정함", "held": "보류"}
-    points = [f"‘{str(i['label']).strip()[:40]}’" + (f"({mark[i.get('status')]})" if i.get("status") in mark else "")
+    points = [quoted(str(i['label']).strip()[:40]) + (f"({mark[i.get('status')]})" if i.get("status") in mark else "")
               + ("(의견 갈림)" if i.get("objectors") and i.get("status") not in mark else "") for i in ideas[:SHOWN_POINTS]]
     if not points:
         said = sorted((l for l in lines if l["speaker"] != "user"), key=lambda l: l["importance"], reverse=True)
-        points = [f"‘{re.split(r'[.!?]', l['text'])[0][:40]}’" for l in said[:SHOWN_POINTS]]
+        points = [quoted(re.split(r"[.!?]", l["text"])[0], 40) for l in said[:SHOWN_POINTS]]
     picked = [str(i["label"]).strip()[:40] for i in ideas if i.get("status") == "adopted"][:2]
     held = [str(i["label"]).strip()[:40] for i in ideas if i.get("status") == "held"][:2]
     if picked:
-        gist = "‘" + "’, ‘".join(picked) + "’ 쪽으로 정했음"
+        gist = ", ".join(map(quoted, picked)) + " 쪽으로 정했음"
     elif signals["deliverable"] and (summary := _first_sentence(signals["deliverable"])):
         gist = "정리: " + summary
     elif held:
-        gist = "‘" + "’, ‘".join(held) + "’를 보류해 둠"
+        gist = ", ".join(map(quoted, held)) + "를 보류해 둠"
     elif points:
         gist = points[0] + " 같은 이야기가 나왔음"
     else:

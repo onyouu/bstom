@@ -30,10 +30,13 @@ export type Session = {id:string; topic:string; project:string; created:string; 
  outcome?:Outcome|null; outcomePending?:boolean;
  /** The user chose to finish an ended table (not to go on); the summary card stops asking. Reset when it reopens. */
  settled?:boolean;
+ /** What the user said about the talk's length, and after how many friend lines (see LengthAsk). */
+ lengthVote?:{answer:LengthAnswer; at:number};
  /** Set while a new table is being opened (before the server answers); drives the start-up progress. */
  launching?:'table'|'message'|'failed';
  /** The shared goal the friends keep in view; set from the user's opening line and revised by the user's lines. */
  goal?:string};
+export type LengthAnswer = 'short'|'right'|'long';
 export type Outcome = {source:string; status:string; upto_turn:number; end_reason?:string|null; text:string;
  deliverable?:string; open?:string[]; insights?:string[]; next_steps?:string[]; to_verify?:string[]; highlights?:{turn:string;name:string;text:string}[];
  checks?:{constraint:string; outcome:string; scope?:string; evidence:string}[]};

@@ -213,8 +213,10 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
     return `M${x1},${a.y} C${mx},${a.y} ${mx},${b.y} ${x2},${b.y}`;
   };
   const parentOf = focus?.parent ? byId.get(focus.parent) : undefined;
+  // The label goes inside quotation marks here, so it loses its own (an apostrophe between letters stays).
+  const parentLabel = parentOf?.label.replace(/[“”"「」『』‘]|(?<![A-Za-z])['’]|['’](?![A-Za-z])/g, "");
   const said = focus?.relation && parentOf && parentOf.kind !== "root"
-    ? tr(`‘${parentOf.label}’${focus.relation === "object" ? "에 반대했어요" : focus.relation === "revise" ? "에 대한 고친 제안이에요" : "에서 이어졌어요"}`, `${focus.relation === "object" ? "Objects to" : focus.relation === "revise" ? "Revises" : "Grew from"} ‘${parentOf.label}’`)
+    ? tr(`‘${parentLabel}’${focus.relation === "object" ? "에 반대했어요" : focus.relation === "revise" ? "에 대한 고친 제안이에요" : "에서 이어졌어요"}`, `${focus.relation === "object" ? "Objects to" : focus.relation === "revise" ? "Revises" : "Grew from"} ‘${parentLabel}’`)
     : "";
   return (
     <div className={`idea-map ${full ? "is-full" : ""}`}>

@@ -46,6 +46,7 @@ import re
 
 from .meaning import closeness
 from .outcome import _OBJECT, _PROPOSE
+from .quotes import quoted
 from .thinking import short, terms
 
 # A friend's reply that pushes back instead of building on (a counter-proposal is already a way through).
@@ -337,8 +338,8 @@ class Compass:
                     if key in self.keys:
                         break
                     return {"kind": "mediate", "move": "mediate", "key": key,
-                            "hint": (f"{_name(names, line['speaker'])}가 사용자의 ‘{short(last_user['text'])}’에 "
-                                     f"‘{short(line['text'])}’라며 반대했어. 어느 편도 들지 말고, 사용자가 원하는 건 지키면서 "
+                            "hint": (f"{_name(names, line['speaker'])}가 사용자의 {quoted(short(last_user['text']))}에 "
+                                     f"{quoted(short(line['text']))}라며 반대했어. 어느 편도 들지 말고, 사용자가 원하는 건 지키면서 "
                                      "그 걱정도 풀리는 방법이나 조건 하나를 찾아 둘을 이어 줘.")}
         for node in board.nodes:
             if node["status"] == "adopted" and node["objectors"]:
@@ -347,7 +348,7 @@ class Compass:
                     continue
                 who = ", ".join(_name(names, s) for s in node["objectors"])
                 return {"kind": "mediate", "move": "mediate", "key": key,
-                        "hint": (f"사용자가 고른 ‘{node['label']}’에 {who}가 반대했어. 사용자의 선택을 버리지 말고, "
+                        "hint": (f"사용자가 고른 {quoted(node['label'])}에 {who}가 반대했어. 사용자의 선택을 버리지 말고, "
                                  "그 반론을 풀어 안을 살리는 쪽으로 조율해. 정말 안 되는 이유가 있으면 대신 고칠 점을 분명히.")}
         return None
 
@@ -367,8 +368,8 @@ class Compass:
             pro = ", ".join(_name(names, s) for s in backers)
             con = ", ".join(_name(names, s) for s in node["objectors"])
             return {"kind": "settle", "move": "settle", "key": key,
-                    "hint": (f"‘{node['label']}’를 두고 {pro}는 밀고 {con}는 반대해서 의견이 갈렸어. 네가 당사자라도 네 편만 들지 말고, "
-                             f"목표(‘{short(goal, 50)}’)에 비춰 무엇이 갈림길인지 짚고, 판가름할 기준이나 양쪽을 살리는 절충안 하나를 내.")}
+                    "hint": (f"{quoted(node['label'])}를 두고 {pro}는 밀고 {con}는 반대해서 의견이 갈렸어. 네가 당사자라도 네 편만 들지 말고, "
+                             f"목표({quoted(short(goal, 50))})에 비춰 무엇이 갈림길인지 짚고, 판가름할 기준이나 양쪽을 살리는 절충안 하나를 내.")}
         return None
 
     def _bridge(self, lines, stretch, target, goal, drift, count):
@@ -384,7 +385,7 @@ class Compass:
                for l in stretch[-window:]):
             return None
         return {"kind": "bridge", "move": "bridge",
-                "hint": (f"최근 몇 마디가 목표(‘{short(goal, 50)}’)에서 멀어졌어. 지금 이야기를 버리지 말고, 그게 목표에 어떻게 닿는지 "
+                "hint": (f"최근 몇 마디가 목표({quoted(short(goal, 50))})에서 멀어졌어. 지금 이야기를 버리지 말고, 그게 목표에 어떻게 닿는지 "
                          "다리 하나를 놓거나, 목표에 더 직접 닿는 쪽으로 한 걸음 돌아와.")}
 
     def _widen(self, stretch, target, goal, drift, count):
@@ -403,7 +404,7 @@ class Compass:
             return None
         about = "·".join(cluster[:3])
         return {"kind": "widen", "move": "widen",
-                "hint": (f"최근 몇 마디가 ‘{about}’ 한 갈래에 계속 세부를 얹고 있어. 그 얘기를 더 잇지 말고, 목표(‘{short(goal, 50)}’)로 "
+                "hint": (f"최근 몇 마디가 {quoted(about)} 한 갈래에 계속 세부를 얹고 있어. 그 얘기를 더 잇지 말고, 목표({quoted(short(goal, 50))})로 "
                          "한 걸음 물러나 아직 아무도 안 본 다른 갈래(다른 종류의 답이나 관점)를 하나 열어. 앞 이야기는 짧게만 언급해도 돼.")}
 
     def _spread(self, stretch, board, goal, drift, count, names):
@@ -422,12 +423,12 @@ class Compass:
         main = short(recent[0]["text"], 30)
         if scored and len((units(scored[0]["text"]) - frame) & thread) <= 1:
             pick = scored[0]
-            hint = (f"최근 {window}마디가 바로 앞 말만 받아서 ‘{main}’ 하나를 여러 방향으로 늘리고 있어. 그 흐름은 그대로 두고, "
-                    f"앞에서 {_name(names, pick['speaker'])}가 낸 ‘{short(pick['text'], 40)}’ 쪽에 구체적인 살(누가·언제·어떻게, 예시 하나)을 "
+            hint = (f"최근 {window}마디가 바로 앞 말만 받아서 {quoted(main)} 하나를 여러 방향으로 늘리고 있어. 그 흐름은 그대로 두고, "
+                    f"앞에서 {_name(names, pick['speaker'])}가 낸 {quoted(short(pick['text'], 40))} 쪽에 구체적인 살(누가·언제·어떻게, 예시 하나)을 "
                     "붙여 봐. 목표에 대한 안 여러 개가 각각 조금씩 구체적이 되는 게 좋아.")
         else:
-            hint = (f"최근 {window}마디가 바로 앞 말만 받아서 ‘{main}’ 하나의 변형만 만들고 있어. 그 흐름은 그대로 두고, "
-                    f"목표(‘{short(goal, 50)}’)에 대한 전혀 다른 종류의 답을 하나 나란히 놓아. 변형이 아니라 다른 안이어야 해.")
+            hint = (f"최근 {window}마디가 바로 앞 말만 받아서 {quoted(main)} 하나의 변형만 만들고 있어. 그 흐름은 그대로 두고, "
+                    f"목표({quoted(short(goal, 50))})에 대한 전혀 다른 종류의 답을 하나 나란히 놓아. 변형이 아니라 다른 안이어야 해.")
         step = {"kind": "spread", "move": "spread", "hint": hint}
         if scored and len((units(scored[0]["text"]) - frame) & thread) <= 1 and scored[0].get("id"):
             step["reply_to"] = scored[0]["id"]  # the line answers that idea, not the relay's last line
@@ -443,9 +444,9 @@ class Compass:
         if asked:
             line = asked[-1]
             hint = (f"테이블이 식어 가. 새 안을 막 던지지 말고, 앞에서 {_name(names, line['speaker'])}가 던지고 아무도 답하지 않은 "
-                    f"‘{short(line['text'])}’에 목표(‘{short(goal, 50)}’)에 비춰 답해 봐.")
+                    f"{quoted(short(line['text']))}에 목표({quoted(short(goal, 50))})에 비춰 답해 봐.")
         else:
-            hint = (f"테이블이 식어 가. 세부를 더 파거나 새 안을 막 던지지 말고, 목표(‘{short(goal, 50)}’)를 아직 아무도 안 본 큰 각도 하나"
+            hint = (f"테이블이 식어 가. 세부를 더 파거나 새 안을 막 던지지 말고, 목표({quoted(short(goal, 50))})를 아직 아무도 안 본 큰 각도 하나"
                     f"({LAST_CALL_ANGLE} 중 하나)에서 보고, 지금까지 나온 안이 그 각도에서 어떤지 짧게 짚어.")
         return {"kind": "last_call", "move": "last_call", "hint": hint}
 
@@ -453,7 +454,7 @@ class Compass:
         if stage != "gather":
             return None
         if self.gathered < GATHER_LINES and not thin:
-            return {"kind": "gather", "move": "gather", "hint": f"{GATHER[drift]} 목표: ‘{short(goal, 60)}’."}
+            return {"kind": "gather", "move": "gather", "hint": f"{GATHER[drift]} 목표: {quoted(short(goal, 60))}."}
         if handoff:
             return {"kind": "conclude"}  # not a move: the engine ends the round instead of starting a line
         return None

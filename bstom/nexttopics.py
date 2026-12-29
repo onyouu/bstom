@@ -9,6 +9,7 @@ import json
 import re
 
 from .outcome import Ledger, nfc, transcript
+from .quotes import quoted, tidy_quotes
 
 KINDS = ("deepen", "resolve", "widen")
 
@@ -48,7 +49,7 @@ def next_messages(ledger, goal="", max_chars=7000):
 
 
 def _clean(text, limit):
-    text = " ".join(nfc(str(text or "")).split()).strip(" \"'“”‘’")
+    text = tidy_quotes(" ".join(nfc(str(text or "")).split()), line=True)
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
 
@@ -104,11 +105,11 @@ def fallback_topics(ledger):
     out = []
     for idea in ledger.earlier_ideas(visible_from=10 ** 6, limit=1):
         turn = int(str(idea["turn"]).lstrip("T"))
-        out.append({"topic": f"{subject}에서 ‘{_gist(idea['text'])}’ 안을 실제로 해 보려면 무엇이 필요할까?", "kind": "deepen",
+        out.append({"topic": f"{subject}에서 {quoted(_gist(idea['text']))} 안을 실제로 해 보려면 무엇이 필요할까?", "kind": "deepen",
                     "hook": "여럿이 이어받은 안이에요", "source": source_of(ledger, turn)})
     for line in ledger.lines:
         if line["relation"] == "object" and line.get("links_to"):
-            out.append({"topic": f"{subject}에서 ‘{_gist(line['text'])}’ 문제는 어떻게 풀 수 있을까?", "kind": "resolve",
+            out.append({"topic": f"{subject}에서 {quoted(_gist(line['text']))} 문제는 어떻게 풀 수 있을까?", "kind": "resolve",
                         "hook": "풀리지 않고 남은 반론이에요", "source": source_of(ledger, line["turn"])})
             break
     question = next((l for l in reversed(ledger.lines) if l["speaker"] != "user" and l["text"].rstrip().endswith("?")), None)

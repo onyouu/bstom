@@ -19,6 +19,7 @@ import json
 import time
 
 from .outcome import nfc
+from .quotes import quoted
 
 MAX_IDEAS = 20          # ideas kept in memory; adopted/held/objected ones are never the ones dropped
 MAX_NOTES = 12          # model notes kept
@@ -118,7 +119,7 @@ def consolidate(memory, ledger, board, agents, mode="local"):
                                 [f"{u['turn']} {u['name']}: {u['value']} (확인 안 됨)" for u in ledger.unverified()], 6)
     out["explored"] = _union(out["explored"], board.explored(5), 6)
     pair = board.combinable()
-    out["directions"] = ([f"아직 안 합친 두 생각: ‘{pair[0]['label']}’ + ‘{pair[1]['label']}’"] if pair else []) + \
+    out["directions"] = ([f"아직 안 합친 두 생각: {quoted(pair[0]['label'])} + {quoted(pair[1]['label'])}"] if pair else []) + \
         [f"{a.name}: {board.stance(a.id).get('unexplored_angle')}" for a in agents if board.stance(a.id).get("unexplored_angle")]
 
     # Each friend's own position. Their outlook (yardstick, firmness, openness) is the character, not memory:

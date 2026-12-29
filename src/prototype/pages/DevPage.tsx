@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {RefreshCw,Smartphone,Globe,Wallet,MessageSquareHeart,Activity,Milestone} from 'lucide-react';
+import {RefreshCw,Ruler,Smartphone,Globe,Wallet,MessageSquareHeart,Activity,Milestone} from 'lucide-react';
 import {request,EngineError} from '../data/engine';
 import {Button,Card} from '../components/ui';
 import {PageHeading} from './Pages';
@@ -104,6 +104,7 @@ export function DevPage(){
         <Card><strong>{view.stats.week}</strong><span>최근 7일</span></Card>
       </div>}
       <FeedbackPanel now={now} tick={tick} onPerson={id=>{setPerson(id);document.querySelector('.dev-grid')?.scrollIntoView({block:'start',behavior:'smooth'});}}/>
+      <LengthPanel tick={tick}/>
       <UsagePanel usage={usage} now={now} onRefresh={()=>setUsageTick(n=>n+1)}/>
       <CreditPanel tick={tick}/>
       <div className="dev-grid">
@@ -204,6 +205,38 @@ function UsagePanel({usage,now,onRefresh}:{usage:Usage|null;now:number;onRefresh
         <Card><strong>{usage.open_table_calls}</strong><span>열린 테이블의 모델 호출</span></Card>
       </div>
       <p className="dev-sub">OpenRouter의 하루는 한국 시간 오전 9시에 바뀌어요. 1분마다 다시 확인해요.</p>
+    </Card>
+  );
+}
+
+type LengthCount={short:number;right:number;long:number};
+type LengthView={friends:LengthCount;user:LengthCount;modes:Record<string,Record<keyof LengthCount,{count:number;lines:number|null}>>};
+const LENGTH:[keyof LengthCount,string][]=[['short','짧았어요'],['right','딱 좋아요'],['long','길었어요']];
+const MODE:[string,string][]=[['deep','파고들기'],['balanced','적당히'],['wild','마음껏']];
+
+/** What people said about the length of talks the friends ended, per mode, with how long those talks ran. */
+function LengthPanel({tick}:{tick:number}){
+  const [view,setView]=useState<LengthView|null>(null);
+  useEffect(()=>{
+    let gone=false;
+    const load=()=>request<LengthView>('/api/dev/length').then(data=>{if(!gone)setView(data);}).catch(()=>{});
+    load();
+    const id=setInterval(load,30000);
+    return()=>{gone=true;clearInterval(id);};
+  },[tick]);
+  if(!view)return null;
+  const sum=(c:LengthCount)=>c.short+c.right+c.long;
+  const rows=MODE.filter(([id])=>view.modes[id]);
+  return (
+    <Card className="dev-card dev-length">
+      <h2><Ruler size={16}/> 대화 길이 <small>친구들이 끝낸 대화 {sum(view.friends)}개의 답</small></h2>
+      {rows.length?<table>
+        <thead><tr><th scope="col">모드</th>{LENGTH.map(([id,name])=><th key={id} scope="col">{name}</th>)}</tr></thead>
+        <tbody>{rows.map(([id,name])=><tr key={id}><th scope="row">{name}</th>{LENGTH.map(([answer])=>{
+          const cell=view.modes[id][answer];
+          return <td key={answer}><b>{cell.count}</b>{cell.lines!=null&&<small> 평균 {cell.lines}줄</small>}</td>;})}</tr>)}</tbody>
+      </table>:<p className="dev-empty">아직 받은 답이 없어요.</p>}
+      <p className="dev-sub">줄 수는 사용자가 마지막으로 말한 뒤 친구들이 한 말이에요.{sum(view.user)>0&&` 사용자가 직접 끝낸 대화: ${LENGTH.map(([id,name])=>`${name} ${view.user[id]}`).join(' · ')}`}</p>
     </Card>
   );
 }

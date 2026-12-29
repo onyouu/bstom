@@ -988,6 +988,75 @@ def feedback_done():
         return set()
 
 
+class LengthIn(BaseModel):
+    answer: Literal["short", "right", "long"]
+
+
+LENGTH_PER_DAY = 60  # answers one visitor may send a day; each change of mind counts
+length_sent: dict = {}
+
+
+def length_path():
+    return Path(settings.data_dir) / "length.jsonl"
+
+
+@app.post("/api/sessions/{session_id}/length", status_code=201)
+async def rate_length(session_id: str, body: LengthIn, request: Request):
+    """Was the talk too short, right or too long? Asked once a round is over; keeps numbers, never the words said.
+    Answering again about the same round replaces the earlier answer (see length_summary)."""
+    who = visitor(request)
+    table = await history(session_id, request)  # 404 unless the table is the caller's own
+    if table["status"] in ("running", "paused") and not table.get("concluded"):
+        raise HTTPException(409, "still_talking")
+    said = [m["speaker"] for m in table["messages"] if (m.get("text") or "").strip()]
+    friends = [i for i, speaker in enumerate(said) if speaker != "user"]
+    if not friends:
+        raise HTTPException(409, "nothing_said")
+    key = (who, korea_day(time.time()))
+    if length_sent.get(key, 0) >= LENGTH_PER_DAY:
+        raise HTTPException(429, "feedback_limit")
+    length_sent[key] = length_sent.get(key, 0) + 1
+    last_user = max((i for i, speaker in enumerate(said) if speaker == "user"), default=-1)
+    ended_by = "friends" if table.get("concluded") or table.get("end_reason") in ("message_budget", "time_budget") else "user"
+    row = {"at": time.time(), "session": table["id"], "answer": body.answer, "ended_by": ended_by,
+           "cause": table.get("concluded") or "", "lines": sum(i > last_user for i in friends), "total": len(friends),
+           "drift": table.get("drift", ""), "speed": table.get("speed", ""), "language": table.get("language", "")}
+    path = length_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as out:
+        out.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return {"ok": True, "answer": body.answer}
+
+
+def length_summary(rows):
+    """The last answer per round, counted per mode for the talks the friends ended; talks the user ended apart."""
+    latest = {(r["session"], r["total"]): r for r in rows}.values()
+    modes = {}
+    for r in latest:
+        if r["ended_by"] == "friends":
+            modes.setdefault(r["drift"], {"short": [], "right": [], "long": []})[r["answer"]].append(r["lines"])
+    count = lambda kept: {a: sum(r["answer"] == a for r in kept) for a in ("short", "right", "long")}
+    return {"friends": count([r for r in latest if r["ended_by"] == "friends"]),
+            "user": count([r for r in latest if r["ended_by"] == "user"]),
+            "modes": {drift: {a: {"count": len(n), "lines": round(sum(n) / len(n), 1) if n else None}
+                              for a, n in answers.items()} for drift, answers in modes.items()}}
+
+
+@app.get("/api/dev/length")
+async def dev_length(request: Request):
+    require_developer(request)
+    rows = []
+    if length_path().exists():
+        for line in length_path().read_text(encoding="utf-8").splitlines()[-5000:]:
+            try:
+                row = json.loads(line)
+                if row["answer"] in ("short", "right", "long") and row["session"] and row["total"] and row["ended_by"]:
+                    rows.append({"drift": "", "lines": row["total"], **row})
+            except (ValueError, KeyError, TypeError):
+                continue
+    return length_summary(rows)
+
+
 @app.get("/api/dev/feedback")
 async def dev_feedback(request: Request):
     """Every note visitors sent, newest first, with whether the developer marked it handled."""

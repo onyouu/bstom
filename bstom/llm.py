@@ -17,6 +17,7 @@ from pydantic import Field
 
 from .models import Decision
 from .prompts import decision_messages, local_decision_messages, speech_messages
+from .quotes import bare
 
 
 class BudgetExceeded(Exception):
@@ -550,6 +551,67 @@ def make_provider(settings, gate):
     return speech
 
 
+# What the friends say in practice mode. They fit any topic and never repeat the previous line back: a line that
+# quoted the one before it was quoted by the next, and the quotation marks piled up.
+PRACTICE_LINES = {
+    "ko": {
+        "naru": {"user": ["오 그거 재밌겠다. 일부러 거꾸로 해 보면 어떤 장면이 나올까?",
+                          "좋아, 그 방향으로 가 보자. 나는 아무도 예상 못 한 장소부터 떠올랐어."],
+                 "talk": ["평소에 아무도 안 쳐다보는 물건을 주인공으로 세우면 분위기가 확 달라질걸.",
+                          "전혀 상관없어 보이는 두 가지를 하나로 묶어 보자. 의외로 잘 붙을 때가 있어.",
+                          "시간을 바꿔 보는 건 어때? 아침에 하던 걸 밤에 하면 완전히 다른 일이 되잖아.",
+                          "규칙을 하나만 이상하게 바꿔 보자. 말하지 않고 하기 같은 걸로.",
+                          "다들 당연하게 여기는 순서를 뒤집으면 거기서 새 아이디어가 나올 것 같아.",
+                          "작게 숨겨 둔 비밀이 하나 있으면 사람들이 계속 찾아보게 될 거야."]},
+        "sol": {"user": ["알겠어. 그럼 오늘 바로 해 볼 수 있는 제일 작은 것부터 정하자.",
+                         "그 조건이면 준비물이 적은 쪽이 낫겠다. 종이랑 펜만으로 먼저 그려 보자."],
+                "talk": ["먼저 세 명한테만 보여 주고 반응을 적어 보자. 고칠 점이 금방 보일 거야.",
+                         "십 분 안에 끝나는 버전을 만들어 보자. 길면 시작을 못 해.",
+                         "두 가지를 나란히 해 보고 손이 덜 가는 쪽을 남기면 돼.",
+                         "순서를 종이에 네 칸으로 그려 보면 빠진 게 바로 보여.",
+                         "필요한 걸 적어 보고 이미 있는 것부터 써 보자. 새로 사는 건 나중에.",
+                         "한 번 해 보고 어디서 멈췄는지만 기록하자. 그게 다음에 고칠 곳이야."]},
+        "mio": {"user": ["그 말 들으니까 좀 설렌다. 처음 보는 사람도 편하게 낄 수 있으면 좋겠어.",
+                         "그거 겪는 사람 마음이 먼저 떠올라. 부담 없이 웃을 수 있는 쪽으로 가자."],
+                "talk": ["끝나고 집에 갈 때 한 번 더 생각나면 성공이야. 주머니에 남은 사탕처럼.",
+                         "혼자 온 사람이 어색하지 않게 말 걸어 주는 순간이 하나 있으면 좋겠어.",
+                         "너무 완벽하면 오히려 다가가기 어렵더라. 조금 엉성한 게 더 다정해 보여.",
+                         "기다리는 시간도 즐거우면 좋겠어. 비 오는 날 처마 밑처럼 말이야.",
+                         "고맙다는 말을 자연스럽게 하게 되는 장치가 있으면 마음이 오래 남을 거야.",
+                         "실패해도 웃고 넘어갈 수 있어야 다들 한 번 더 해 볼 용기가 나."]},
+    },
+    "en": {
+        "naru": {"user": ["Ooh, that sounds fun. What would happen if we did it backwards on purpose?",
+                          "Okay, let's go that way. The first thing I pictured was a place nobody expects."],
+                 "talk": ["Let's make the star of it something people walk past every day.",
+                          "Try tying two things together that have nothing in common. Sometimes they click.",
+                          "What if we changed the time of day? A morning thing at night feels brand new.",
+                          "Let's change one rule to something odd, like doing it without talking.",
+                          "Flip the order everyone takes for granted and see what falls out.",
+                          "One small hidden secret would keep people looking around."]},
+        "sol": {"user": ["Got it. Let's pick the smallest piece we could try today.",
+                         "Then I'd go with whatever needs the least stuff. Paper and a pen first."],
+                "talk": ["Show it to three people first and write down what they do. The weak spot shows up fast.",
+                         "Let's make a version that takes ten minutes. If it's long, nobody starts.",
+                         "Try two versions side by side and keep the one that takes less work.",
+                         "Draw the steps in four boxes. Whatever is missing will be obvious.",
+                         "List what we need and start with what we already have. Buying comes later.",
+                         "Run it once and only note where it got stuck. That's the part to fix."]},
+        "mio": {"user": ["That makes me a little excited. I'd love for a newcomer to feel at ease in it.",
+                         "I keep thinking about how it feels for the person there. Let's keep it light."],
+                "talk": ["If they think of it again on the way home, it worked. Like a candy left in a pocket.",
+                         "There should be one moment where someone who came alone gets a hello.",
+                         "Too perfect is hard to walk up to. A bit clumsy feels kinder.",
+                         "Waiting should be nice too, like standing under a roof while it rains.",
+                         "Something that makes people say thanks without trying would stay with them.",
+                         "If you can laugh off a mistake, you're brave enough to try again."]},
+    },
+}
+
+
+PRACTICE_RECALL = {"ko": "아까 {topic} 얘기로 돌아가 보면,", "en": "Back to {topic} for a second."}
+
+
 class MockLLM:
     """Deterministic content/state approximation, never a claim of real AI."""
     def __init__(self, settings):
@@ -594,14 +656,14 @@ class MockLLM:
             desire *= 0.55
         kind = "recall" if count > 7 and value > 0.55 else "association"
         if user:
-            thought = f'방금 네가 말한 “{latest["text"][:70]}”, {agent.seed_interest}이랑도 연결될까?'
             kind = "reaction"
-        elif kind == "recall":
-            thought = f'아까 {view["topic"]} 얘기로 돌아가면, {agent.memory[-1] if agent.memory else "처음 떠올린 장면"}이 다시 생각나.'
-        elif latest:
-            thought = f'“{latest["text"][:30]}”에서 갑자기 {agent.seed_interest} 쪽으로 생각이 샜어. 작은 실험 하나로 볼 수도 있나?'
-        else:
-            thought = f'{view["topic"]}라니, 나는 {agent.seed_interest}부터 떠올랐어. 막상 어디서 시작하면 재밌을까?'
+        language = "en" if view.get("language") == "en" else "ko"
+        lines = PRACTICE_LINES[language][agent.id]["user" if user else "talk"]
+        # Every friend walks through their own lines, so none repeats before the list runs out.
+        thought = lines[count // (1 if user else 2) % len(lines)]
+        if kind == "recall":
+            topic = " ".join(bare(view["topic"]).split())
+            thought = PRACTICE_RECALL[language].format(topic=topic if len(topic) <= 30 else topic[:30].rstrip() + "…") + " " + thought
         return Decision(desire=desire, relevance=0.8 if user else 0.5 + value / 2,
                         novelty=0.6 + value / 3, interrupt=bool(user and view["active_speaker"]),
                         thought=thought[:180], interest=agent.seed_interest,

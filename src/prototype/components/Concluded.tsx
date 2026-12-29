@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Check, Flag, Lightbulb, Play } from "lucide-react";
-import type { Session } from "../data/model";
+import type { LengthAnswer, Session } from "../data/model";
+import { LengthAsk } from "./LengthAsk";
 import { tr } from "../i18n";
 
 /** Why this round of talk ended. The table stays open; the user decides whether it goes on. */
@@ -15,15 +16,17 @@ const CAUSE: Record<string, [string, string]> = {
 /** Tables this page has seen talking. Their card is brought into view once, as it appears; opening a table that
  *  ended earlier starts at its top instead of jumping down to the card. */
 const talking = new Set<string>();
-export const markTalking = (id: string) => { talking.add(id); };
+/** The same tables, kept: only a talk this page watched is asked about its length, not an old one opened again. */
+const watched = new Set<string>();
+export const markTalking = (id: string) => { talking.add(id); watched.add(id); };
 export const justEnded = (id: string) => talking.has(id);
 
 /** The end of one round, the way YES AND's Sage closes a session: what the table found so far, then
  *  "go on?". Going on starts a new round on the same table; finishing ends it. Saying something also goes on.
  *  final: the table has ended; the same summary and insights stay, and the user picks once more: go on at this
  *  table, or finish (settled: the card then just says the talk is over; a message still reopens it). */
-export function Concluded({ session, busy = false, motionOff, onContinue, onFinish, final = false, settled = false }: {
-  session: Session; busy?: boolean; motionOff: boolean; onContinue?: () => void; onFinish?: () => void; final?: boolean; settled?: boolean;
+export function Concluded({ session, busy = false, motionOff, onContinue, onFinish, onLength, final = false, settled = false }: {
+  session: Session; busy?: boolean; motionOff: boolean; onContinue?: () => void; onFinish?: () => void; onLength?: (vote: { answer: LengthAnswer; at: number }) => void; final?: boolean; settled?: boolean;
 }) {
   const box = useRef<HTMLElement>(null);
   const outcome = session.outcome;
@@ -77,6 +80,7 @@ export function Concluded({ session, busy = false, motionOff, onContinue, onFini
           <button type="button" disabled={busy} onClick={onFinish}><Flag size={14} />{tr('여기서 마무리', 'Finish here')}</button>
         </div>
       </>}
+      {onLength && !pending && (!final || watched.has(session.id) || session.lengthVote) && <LengthAsk session={session} onAnswer={onLength} />}
     </section>
   );
 }

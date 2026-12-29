@@ -7,6 +7,8 @@ backs up the prompt, and `tidy_cut` trims an over-long turn at a sentence end.
 import random
 import re
 
+from .quotes import quoted
+
 # name: (instruction, hard character cap, weight)
 SHAPES = {
     "quip": ("짧은 한마디에 새 방법·이유·허점 중 하나. 25자 안쪽.", 45, 25),
@@ -182,10 +184,10 @@ def steer(signals, recent_moves):
     signals = signals or {}
     if signals.get("objection") and recent_moves[-1:] != ["refine"]:
         o = signals["objection"]
-        return "refine", (f"{o['name']}가 ‘{o['idea']}’에 ‘{o['objection']}’라고 짚었어. 그 안을 버리거나 다른 안으로 갈아타지 말고, "
+        return "refine", (f"{o['name']}가 {quoted(o['idea'])}에 {quoted(o['objection'])}라고 짚었어. 그 안을 버리거나 다른 안으로 갈아타지 말고, "
                           "이 반론을 풀 방법을 붙여 안을 고쳐. 실제로 하려면 확인해야 할 조건(누가·언제·어디서·순서·비용·안전 등) 하나도 짚어.")
     if signals.get("narrow") and "widen" not in recent_moves[-5:]:
-        return "widen", (f"최근 몇 마디가 ‘{signals['narrow']}’ 언저리에서 방법만 바꿔 가며 맴돌았어. 지금 안을 깎아내리지 말고 한 걸음 물러서서, "
+        return "widen", (f"최근 몇 마디가 {quoted(signals['narrow'])} 언저리에서 방법만 바꿔 가며 맴돌았어. 지금 안을 깎아내리지 말고 한 걸음 물러서서, "
                          "아직 안 본 쪽 하나를 주제에 맞게 꺼내: 이 일이 생기는 다른 원인, 다른 대상·시간·장소, 결과를 어떻게 재고 확인할지 같은 것. "
                          "'다른 원인도 볼까?'처럼 자연스럽게 시야를 넓혀.")
     if signals.get("untested") and "refine" not in recent_moves[-6:]:
@@ -251,7 +253,7 @@ def turn_shape(recent, recent_shapes, recent_moves, message_count, rng=random, d
         hint = MOVES[name]
     if name == "combine" and table.get("pair"):
         a, b = table["pair"]
-        hint += f" 예: ‘{a}’와 ‘{b}’."
+        hint += f" 예: {quoted(a)}와 {quoted(b)}."
     shape = pick_shape(recent_shapes, rng)
     # Length follows the move, not a blanket cap: a reaction is short; a combination, cause or revision needs room.
     if name in ("react", "ask"):

@@ -20,6 +20,7 @@ from .compass import FRESH_BACK, FRESH_LINES, Compass, freshness, newness
 from .goal import draft_goal, goal_messages, parse_goal
 from .outcome import WORDS, Ledger, assemble_messages, fallback_outcome, finish_outcome, task_view
 from .memory import PastTables, here
+from .quotes import tidy_quotes
 from .config import APP_REVISION
 from .safety import CARE, CARE_EN, MASK, STOPPED, find, flag_note, screen, user_state
 
@@ -1350,6 +1351,9 @@ class Session:
         finally:
             if capped and not (interrupted or failed):
                 message.text = tidy_cut(message.text)
+            if not blocked:
+                # Shown as it streamed; the finished copy that replaces it has no nested or unpaired quotation marks.
+                message.text = tidy_quotes(message.text, line=True)
             if blocked:
                 # Take back whatever part of the severe phrase was already on screen (the final copy of the
                 # message replaces the streamed one in the page) and say that the line was stopped.

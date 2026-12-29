@@ -16,6 +16,8 @@ import json
 import re
 import unicodedata
 
+from .quotes import quoted, tidy_quotes
+
 # ---------------------------------------------------------------- numbers and text
 
 _NATIVE = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "석": 3, "네": 4, "넷": 4, "다섯": 5,
@@ -669,6 +671,7 @@ def plain(text, turns=True, language="ko"):
     text = re.sub(r"[ \t]{2,}", " ", text)
     text = re.sub(r"[ \t]+([,.!?])", r"\1", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
+    text = tidy_quotes(text)
     return "\n".join(line.strip() for line in text.split("\n")).strip()
 
 
@@ -837,8 +840,8 @@ def local_insights(ledger, ideas, chains, disputed):
     english = ledger.language == "en"
     if ideas:
         top = ideas[0]
-        out.append(f"The idea the table kept coming back to was {top['name']}'s “{top['text'][:90]}”" if english else
-                   f"가장 많이 되돌아온 생각은 {top['name']}의 ‘{top['text'][:50]}’였어요.")
+        out.append(f"The idea the table kept coming back to was {top['name']}'s {quoted(top['text'], 90, '“”')}" if english else
+                   f"가장 많이 되돌아온 {top['name']}의 생각이에요: {quoted(top['text'], 50)}")
     if chains:
         names = []
         for t in chains[0]["turns"]:
@@ -848,8 +851,9 @@ def local_insights(ledger, ideas, chains, disputed):
         out.append(f"{' and '.join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names)} kept building on one idea from line {chains[0]['turns'][0]}." if english else
                    f"{'·'.join(names)}가 {chains[0]['turns'][0]}번째 말부터 한 생각을 이어 고쳐 가며 키웠어요.")
     if disputed:
-        out.append(f"The table still disagrees about “{re.sub(r'^T[0-9]+ ', '', disputed[0])[:110]}”" if english else
-                   f"‘{disputed[0][:60]}’에서는 아직 의견이 갈려요.")
+        name, _, said = re.sub(r"^T[0-9]+ ", "", disputed[0]).partition(": ")
+        out.append(f"The table still disagrees about {name}'s point: {quoted(said, 110, '“”')}" if english else
+                   f"{name}의 걱정은 아직 안 풀렸어요: {quoted(said, 60)}")
     return out[:3]
 
 

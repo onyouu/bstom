@@ -4,6 +4,7 @@ from pathlib import Path
 from .dialogue import response_target, speech_turn_context
 from .goal import goal_hint
 from .outcome import URL
+from .quotes import quoted
 from .variety import TICS, USER_REPLY_HINT
 
 PROFILE_DIR = Path(__file__).parent / 'prompt_profiles'
@@ -158,7 +159,7 @@ def thinking_hints(view):
     # The table's thinking mode is the same for every line of a table: it is in the system text (speech_messages).
     user = table.get("user") or {}
     if user.get("away_from"):
-        hints.append("사용자가 ‘" + "’, ‘".join(user["away_from"]) + "’ 쪽 말고 다른 방향을 원했어. 그쪽을 다시 꺼내지 말고 아직 안 본 방향을 찾아. "
+        hints.append("사용자가 " + ", ".join(quoted(a) for a in user["away_from"]) + " 쪽 말고 다른 방향을 원했어. 그쪽을 다시 꺼내지 말고 아직 안 본 방향을 찾아. "
                      "꼭 다시 꺼내야 하면 무엇이 다른지 밝혀.")
     elif user.get("exclude"):
         hints.append("사용자가 빼 달라고 한 것: " + ", ".join(user["exclude"]) + ".")
@@ -171,10 +172,10 @@ def thinking_hints(view):
     if user.get("held"):
         hints.append("사용자가 보류한 생각: " + " / ".join(user["held"][-2:]) + ". 지금은 꺼내지 마.")
     if stance.get("challenged_by"):
-        hints.append(f"네가 밀던 ‘{stance['backing']}’에 반론이 왔어. 납득되면 맞는 부분을 인정하고 고치고, 아니면 새 근거로 지키거나 "
+        hints.append(f"네가 밀던 {quoted(stance['backing'])}에 반론이 왔어. 납득되면 맞는 부분을 인정하고 고치고, 아니면 새 근거로 지키거나 "
                      "판단을 보류해. 같은 주장을 그대로 되풀이하지 마.")
     if stance.get("changed_mind_on"):
-        hints.append("너는 ‘" + stance["changed_mind_on"][-1] + "’에 대해 이미 생각을 고쳤어. 예전 주장으로 슬쩍 돌아가지 마.")
+        hints.append("너는 " + quoted(stance["changed_mind_on"][-1]) + "에 대해 이미 생각을 고쳤어. 예전 주장으로 슬쩍 돌아가지 마.")
     if stance.get("unexplored_angle") and table.get("explored"):
         hints.append(f"네가 아직 꺼내지 않은 시선(맞을 때만): {stance['unexplored_angle']}.")
     hints += memory_hints(view.get("memory") or {}, (view.get("task") or {}).get("conditions") or [])
@@ -279,6 +280,7 @@ def turn_instructions(agent, view, focused):
 STANDING_RULES = """매 발언 공통 규칙:
 - 너는 지금 말하는 친구 한 명의 말 한 번만 쓴다. 다른 참여자나 사용자의 말은 대신 쓰지 않는다.
 - 이름표·인용 표시·해설·사고 과정 없이 실제로 할 말만 쓴다.
+- 앞 사람 말을 따옴표에 넣어 옮겨 적지 말고 네 말로 받는다. 따옴표는 새 이름이나 문구를 제안할 때만, 한 번에 하나만 쓴다.
 - 감탄·맞장구·'딱 좋겠다' 같은 평가만으로 끝내지 마. 새 방법·이유·반론, 아니면 앞 안을 더 구체적으로 다듬는 것 중 하나는 담아.
 - 앞 사람 말을 그대로 받아 '○○면 △△도'로 새 후보 이름만 하나 더 대는 릴레이는 하지 마.
 - 쓰지 말 입버릇: """ + ", ".join(TICS)

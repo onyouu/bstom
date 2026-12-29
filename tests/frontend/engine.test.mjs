@@ -318,6 +318,23 @@ test('the wrap-up shows proposals, disputed points, next steps and kept ideas wh
   assert.equal(renderToStaticMarkup(React.createElement(WrapUp,{session:{...session,messages:messages.slice(0,1)},ideas:[],onOutcome:()=>{},onNote:()=>{},onMap:()=>{},onJump:()=>{},notify:()=>{},motionOff:true})),'');
 });
 
+test('the end card asks about length once per table, and never for an old table opened again',()=>{
+  const {Concluded,markTalking}=load('src/prototype/components/Concluded.tsx');
+  const messages=[{id:'u',speaker:'user',text:'부스'},{id:'m1',speaker:'mint',text:'달고나'},{id:'m2',speaker:'pink',text:'퀴즈'}];
+  const session={id:'s1',topic:'부스',agents:['mint'],messages,outcome:{open:[]},engine:{id:'e',status:'running',concluded:'cooled'}};
+  const show=(more,props={})=>renderToStaticMarkup(React.createElement(Concluded,{session:{...session,...more},motionOff:true,onLength:()=>{},...props}));
+  const asks='대화 길이는 어땠나요?';
+  const first=show({});
+  assert.ok(first.includes(asks)&&['짧았어요','딱 좋아요','길었어요'].every(x=>first.includes(x))&&!first.includes('aria-pressed="true"'));
+  assert.ok(!show({outcomePending:true}).includes(asks));
+  const voted=show({lengthVote:{answer:'right',at:2}});
+  assert.ok(voted.includes('aria-pressed="true"')&&voted.includes('고마워요'));
+  assert.ok(!show({lengthVote:{answer:'right',at:1}}).includes(asks));       // answered in an earlier round
+  assert.ok(!show({},{final:true}).includes(asks));                           // an old table opened again
+  markTalking('s1');
+  assert.ok(show({},{final:true}).includes(asks));                            // this page watched it end
+});
+
 test('signing in moves a guest\'s notes and ideas to the account, and accounts never mix in one browser',()=>{
   const original=globalThis.localStorage,box=new Map();
   globalThis.localStorage={getItem:k=>box.has(k)?box.get(k):null,setItem:(k,v)=>box.set(k,String(v)),removeItem:k=>box.delete(k)};

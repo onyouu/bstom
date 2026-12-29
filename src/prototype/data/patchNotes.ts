@@ -5,12 +5,16 @@ export type PatchNote = {id:string; date:string; title:[string,string]; items:[s
 
 export const PATCH_NOTES:PatchNote[] = [
   {
-    id:'2026-12-29a',
+    id:'2026-12-29b',
     date:'2026-12-29',
     title:['대화가 늘어지지 않아요','Talks no longer drag on'],
     items:[
       ['같은 이야기를 맴돌면 친구들이 전보다 일찍 정리하고, 더 이어갈지 물어봐요.',
        'When the talk starts circling, the friends wrap up sooner than before and ask if you want to go on.'],
+      ['대화가 끝나면 길이가 어땠는지 한 번 눌러서 알려 줄 수 있어요. 답을 보고 끝나는 때를 맞춰 갈게요.',
+       'When a talk ends, you can tell us with one tap how its length felt. We use the answers to set when talks end.'],
+      ['친구들 말과 정리 글에서 따옴표가 겹치거나 쌓이지 않아요.',
+       'Quotation marks no longer nest or pile up in the friends’ lines and summaries.'],
       ['친구들이 내 말을 기다릴 때 위쪽에 "내 차례예요"라고 알려 줘요.',
        'When the friends are waiting for you, the top of the table says "Your turn".'],
       ['휴대폰에서 대화 중에 화면이 흔들리지 않고, 지도가 화면에 맞게 열려요.',
