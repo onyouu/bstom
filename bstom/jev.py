@@ -534,8 +534,9 @@ class JevSelector(CompatibleLLM):
 
 
 class HybridLLM:
-    def __init__(self, speech, selector):
+    def __init__(self, speech, selector, meaning=None):
         self.speech, self.selector = speech, selector
+        self.meaning = meaning  # reads how alike two lines are in meaning, for the table's temperature
         self.gate = speech.gate
 
     async def decide_all(self, session):
@@ -549,5 +550,7 @@ class HybridLLM:
         return await self.speech.complete(messages, session, **kwargs)
 
     async def close(self):
+        if self.meaning is not None:
+            await self.meaning.close()
         await self.selector.close()
         await self.speech.close()

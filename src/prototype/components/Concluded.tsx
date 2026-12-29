@@ -12,6 +12,12 @@ const CAUSE: Record<string, [string, string]> = {
   long: ["한참 이야기해서 여기서 한 번 정리했어요.", "The friends talked for a while, so here is a summary."],
 };
 
+/** Tables this page has seen talking. Their card is brought into view once, as it appears; opening a table that
+ *  ended earlier starts at its top instead of jumping down to the card. */
+const talking = new Set<string>();
+export const markTalking = (id: string) => { talking.add(id); };
+export const justEnded = (id: string) => talking.has(id);
+
 /** The end of one round, the way YES AND's Sage closes a session: what the table found so far, then
  *  "go on?". Going on starts a new round on the same table; finishing ends it. Saying something also goes on.
  *  final: the table has ended; the same summary and insights stay, and the user picks once more: go on at this
@@ -29,9 +35,10 @@ export function Concluded({ session, busy = false, motionOff, onContinue, onFini
   const insights = (outcome?.insights || []).slice(0, 3);
 
   useEffect(() => {
-    const t = setTimeout(() => box.current?.scrollIntoView({ block: "nearest", behavior: motionOff ? "auto" : "smooth" }), 200);
+    if (!justEnded(session.id)) return;
+    const t = setTimeout(() => { talking.delete(session.id); box.current?.scrollIntoView({ block: "nearest", behavior: motionOff ? "auto" : "smooth" }); }, 260);
     return () => clearTimeout(t);
-  }, [motionOff]);
+  }, [session.id, motionOff]);
 
   return (
     <section ref={box} className="concluded" aria-label={final ? tr('오늘 이야기 정리', 'Summary of this talk') : tr('이번 이야기 정리', 'Summary of this round')} aria-busy={pending}>
@@ -49,8 +56,8 @@ export function Concluded({ session, busy = false, motionOff, onContinue, onFini
           {!outcome.deliverable && highlights.length ? (
             <ul>{highlights.map((h, i) => <li key={i}><b>{h.name}</b> {h.text}</li>)}</ul>
           ) : null}
-          {steps.length ? <p className="concluded-sub"><b>{tr('다음에 해 볼 것', 'Next')}</b> {steps.join(' · ')}</p> : null}
-          {open.length ? <p className="concluded-sub"><b>{tr('아직 정할 것', 'Still open')}</b> {open.join(' · ')}</p> : null}
+          {steps.length ? <div className="concluded-sub"><b>{tr('다음에 해 볼 것', 'Next')}</b><ul>{steps.map((s, i) => <li key={i}>{s}</li>)}</ul></div> : null}
+          {open.length ? <div className="concluded-sub"><b>{tr('아직 정할 것', 'Still open')}</b><ul>{open.map((o, i) => <li key={i}>{o}</li>)}</ul></div> : null}
         </div>
       ) : null}
       {final && !settled && onContinue && <>

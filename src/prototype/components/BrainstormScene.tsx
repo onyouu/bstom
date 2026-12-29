@@ -27,8 +27,9 @@ export function BrainstormScene({selected,activeMessage,messages=[],stateFor,pau
  const lastOf=(p:Participant)=>activeMessage?.speaker===p?activeMessage:[...messages].reverse().find(m=>m.speaker===p);
  const nodes=INITIAL_LAYOUT.filter(n=>!n.participant||seated(n.participant));
  const table=nodes.find(n=>n.id==='tabletop');
+ const newest=[...messages].reverse().find(m=>m.text.trim())?.speaker;
  const compact=()=>!!host.current&&host.current.clientWidth<=550;
- const live=activeMessage?.speaker,readId:Participant=reading&&seated(reading)?reading:live&&seated(live as ScenePart)?live as Participant:'user';
+ const live=activeMessage?.speaker,readId:Participant=reading&&seated(reading)?reading:live&&seated(live as ScenePart)?live as Participant:newest&&seated(newest as ScenePart)?newest as Participant:'user';
  const readMessage=lastOf(readId);
  return <section className="scene-presentation assembled-presentation" aria-label={tr('착석한 친구들과 함께하는 원탁','The round table with the seated friends')}>
   <div ref={host} className="assembled-scene" style={{aspectRatio:`${SCENE.width}/${SCENE.height}`}}>
@@ -44,7 +45,7 @@ export function BrainstormScene({selected,activeMessage,messages=[],stateFor,pau
      if(!message)return null;
      // Narrow screens open the full line in the reading card; wide ones jump to that line in the log.
      const open=onRead||unitScale*SCENE.width<=550?()=>{if(compact())setReading(who);else onRead?.(message.id);}:undefined;
-     body=<SceneSpeech node={n} name={nameOf(who)} message={message} active={activeMessage?.speaker===who} paused={paused} onRead={open}/>;
+     body=<SceneSpeech node={n} name={nameOf(who)} message={message} active={activeMessage?.speaker===who} busy={activeMessage?.speaker===who||stateFor(who).mode==='thinking'} paused={paused} onRead={open}/>;
     }else body=<SpriteImage name={n.sprite}/>;
     return <div key={n.id} className={`scene-node node-${n.id} ${n.kind==='shadow'?'ground-art':''}`} data-node={n.id} data-occupant={who} style={style}>{body}</div>;
    })}

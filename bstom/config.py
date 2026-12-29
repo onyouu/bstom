@@ -84,6 +84,11 @@ class Settings(BaseSettings):
     # or the table is stuck after its mode's tries, the round concludes instead of a filler line. False keeps the
     # Phase 3 rule (a filler line from the best-fitting friend, and a plain quiet when stuck).
     natural_end: bool = True
+    # The temperature also reads meaning (bstom/meaning.py): one embedding call per round through OpenRouter, about
+    # $0.0000005 a line, so the same idea in other words cools the table too. False: new words alone, no call.
+    semantic_heat: bool = False
+    meaning_model: str = "baai/bge-m3"
+    meaning_timeout_seconds: float = Field(8, ge=.5, le=30)
     # The concluding summary: "model" (one result call, ~$0.01) or "local" (built from the ledger, free).
     end_summary: Literal["model", "local"] = "model"
     # Phase 4 (design/PHASE4-REPORT-*.md). "lean" drops what the speech prompt said twice (pointers to lines already in

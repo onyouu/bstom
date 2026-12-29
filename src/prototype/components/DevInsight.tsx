@@ -65,6 +65,7 @@ export function DevInsight({ events, name, settings }: { events: EngineEvent[]; 
   for (const u of usage) byCall[u.call || "?"] = (byCall[u.call || "?"] || 0) + 1;
   const log = events.slice(-40).reverse();
   const W = 220, H = 48;
+  const cool = typeof heat?.cool === "number" ? heat.cool : .5;
   const points = heats.slice(-30).map((h, i, arr) => `${(i / Math.max(1, arr.length - 1)) * W},${H - (h.heat ?? 0) * H}`).join(" ");
   const raw = heats.slice(-30).map((h, i, arr) => `${(i / Math.max(1, arr.length - 1)) * W},${H - (h.score ?? 0) * H}`).join(" ");
   return (
@@ -73,14 +74,15 @@ export function DevInsight({ events, name, settings }: { events: EngineEvent[]; 
         <h4>테이블 온도</h4>
         {heat ? <>
           <p>현재 {n2(heat.heat)} · 말하고 싶은 정도 {n2(heat.keen ?? heat.score)} · 라운드 {heat.rounds} · {heat.cooled ? "식는 중" : "유지"}</p>
+          {typeof heat.words === "number" && <p>새 낱말 {n2(heat.words)} · 새 의미 {typeof heat.meaning === "number" ? n2(heat.meaning) : "재지 않음"}</p>}
           {heats.length > 1 && (
             <svg className="dev-spark" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="온도 추이">
-              <line x1="0" x2={W} y1={H - .5 * H} y2={H - .5 * H} className="dev-spark-cool" />
+              <line x1="0" x2={W} y1={H - cool * H} y2={H - cool * H} className="dev-spark-cool" />
               <polyline points={raw} className="dev-spark-raw" />
               <polyline points={points} className="dev-spark-ema" />
             </svg>
           )}
-          <p className="dev-note">굵은 선: 온도(최근 말에 새 내용이 있는 정도) · 옅은 선: 말하고 싶은 정도(JEV) · 점선: 식음 기준 .50</p>
+          <p className="dev-note">굵은 선: 온도(새 낱말과 새 의미 중 낮은 쪽) · 옅은 선: 말하고 싶은 정도(JEV) · 점선: 식음 기준 {n2(cool)}</p>
         </> : <p className="dev-note">아직 JEV 판단 라운드가 없어요.</p>}
       </section>
       <section>

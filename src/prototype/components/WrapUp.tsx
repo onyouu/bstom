@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CornerDownRight, Footprints, Lightbulb, ListPlus, Network, Scale, Sparkles, Star, Target } from "lucide-react";
 import { FriendAvatar } from "./FriendAvatar";
+import { justEnded } from "./Concluded";
 import { errorText, requestOutcome } from "../data/engine";
 import { agents, type Idea, type Outcome, type Session } from "../data/model";
 import { tr } from '../i18n';
@@ -56,6 +57,7 @@ export function WrapUp({ session, ideas, onOutcome, onNote, onMap, onJump, notif
 
   // The card appears as the table ends: bring it into view once, gently.
   useEffect(() => {
+    if (!justEnded(session.id)) return;
     const t = setTimeout(() => box.current?.scrollIntoView({ block: "nearest", behavior: motionOff ? "auto" : "smooth" }), 250);
     return () => clearTimeout(t);
   }, [session.id]);

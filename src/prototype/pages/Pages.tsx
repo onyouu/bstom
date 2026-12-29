@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Check,
@@ -57,6 +57,7 @@ export function PageHeading({
     </div>
   );
 }
+let introShown = false;
 export function TopicPage({
   topic,
   setTopic,
@@ -85,8 +86,10 @@ export function TopicPage({
   credits?:Credits;
 }) {
   const full=selected.length>=MAX_FRIENDS;
+  const [intro]=useState(()=>!introShown);
+  useEffect(()=>{introShown=true;},[]);
   return (
-    <div className="page topic-page">
+    <div className={`page topic-page ${intro?'has-intro':''}`}>
       <div className="topic-intro">
         <img className="topic-logo" src={asset("branding/bstom-logo.webp")} alt="BSTOM · Brainstorm Together with AI Agents"
           width={760} height={384} draggable={false} />
@@ -211,8 +214,7 @@ export function ThemesPage({
         ))}
       </div>
       <div className="page-actions">
-        <Button variant="primary" onClick={onDone} aria-label={tr('테마 저장','Save theme')} title={tr('저장','Save')}>
-          <Check size={19} />
+        <Button variant="primary" onClick={onDone} ><Check size={18} aria-hidden="true" />{tr('테마 저장','Save theme')}
         </Button>
       </div>
     </div>

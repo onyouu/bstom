@@ -44,6 +44,7 @@ table's goal card when there is one, else the topic, plus the user's latest line
 """
 import re
 
+from .meaning import closeness
 from .outcome import _OBJECT, _PROPOSE
 from .thinking import short, terms
 
@@ -55,14 +56,14 @@ _PUSHBACK = re.compile(r"별로|안\s*돼|안\s*될|어렵|힘들|무리|반대(
 OPEN_IDEAS = {"deep": 2, "balanced": 3, "wild": 5}
 # Without JEV scores (rules fallback, mock): friend lines since the user last spoke (or pressed continue) before
 # the table gathers. With JEV the table's temperature decides instead (Heat).
-GATHER_AFTER = {"deep": 14, "balanced": 16, "wild": 20}
+GATHER_AFTER = {"deep": 11, "balanced": 13, "wild": 16}
 # With JEV: friend lines a stretch needs before cooling may close it (no ending right after the user spoke).
 MIN_LINES = {"deep": 8, "balanced": 10, "wild": 12}
 # With JEV: friend lines after which a stretch counts as cooled even if its temperature never fell. A warm table may
 # run past GATHER_AFTER, but not forever: JEV keeps scoring a table that recombines the same few ideas as warm
 # (crowd pilot 2026-12-16: four tables held .55-.69 for 29-35 lines with 13-16 `combine` moves each, never ended,
 # and every tester called the talk too long). Past this point it gets its last call, then gathers.
-WARM_MAX = {"deep": 18, "balanced": 20, "wild": 24}
+WARM_MAX = {"deep": 15, "balanced": 16, "wild": 20}
 
 # Table temperature (Heat), from two readings.
 # 1. Freshness, the temperature shown: the share of the last FRESH_LINES friend lines' words that nobody said in the
@@ -73,7 +74,16 @@ WARM_MAX = {"deep": 18, "balanced": 20, "wild": 24}
 FRESH_LINES = 4
 FRESH_BACK = 30
 FRESH_LOW, FRESH_HIGH = .4, .9  # shares of new words that read as temperature 0 and 1
-FRESH_COOL = .5                 # cooling below this (a share of .65), whatever JEV says
+FRESH_COOL = .6                 # cooling below this (a share of .7), whatever JEV says. Was .5 until 2026-12-29: in 32 long
+                                # saved stretches the summary would have come near line 17 with .5, near line 14 with .6.
+# 1b. Newness (semantic_heat): the same question asked of meaning instead of words. Each of the last FRESH_LINES friend
+#    lines is as new as its distance (1 - cosine) from the closest line before it. The table is as warm as the lower
+#    of the two: repeating words and repeating an idea in other words both cool it.
+LATE_LINES = 2                  # newest lines whose vector may still be on its way; read up to the line before them
+NEW_LOW, NEW_HIGH = .15, .45    # distances that read as temperature 0 and 1, so FRESH_COOL falls at .33. Measured
+                                # 2026-12-29 (baai/bge-m3): written talks that repeat one idea in new words sit at
+                                # .25-.37, ones with a new idea each line at .36-.46. Over 40 saved stretches .33 ends 3
+                                # sooner and cools none of 40 shuffled ones; .36 would already end 12 sooner.
 # 2. Keenness: each JEV round scores the keenest friend, .6 * desire + .4 * novelty (both 0..1). Friends who lose
 #    interest still cool a table that is saying new things.
 HEAT_ALPHA = .5   # weight of the newest round in the running temperature
@@ -168,6 +178,28 @@ def freshness(lines, goal=""):
     return max(0., min(1., (new / total - FRESH_LOW) / (FRESH_HIGH - FRESH_LOW)))
 
 
+def newness(lines, vectors):
+    """How far the last friend lines are in meaning from everything the friends said before them, 0..1. None until
+    they have their vectors (the newest LATE_LINES may lag) and something came before.
+
+    lines: ledger lines (id, speaker), oldest first. vectors: line id -> unit vector (meaning.py). Local."""
+    said = [vectors.get(line.get("id")) for line in lines if line["speaker"] != "user"]
+    for _ in range(LATE_LINES):
+        if said and said[-1] is None:
+            said.pop()
+    cut = max(1, len(said) - FRESH_LINES)
+    if len(said) < 2 or any(v is None for v in said[cut:]):
+        return None
+    gaps = []
+    for i in range(cut, len(said)):
+        before = [v for v in said[max(0, i - FRESH_BACK):i] if v is not None]
+        if before:
+            gaps.append(1 - max(closeness(said[i], v) for v in before))
+    if not gaps:
+        return None
+    return max(0., min(1., (sum(gaps) / len(gaps) - NEW_LOW) / (NEW_HIGH - NEW_LOW)))
+
+
 class Heat:
     """The table's temperature over its JEV rounds: how fresh the talk is (fresh) and how keen the friends are
     (value, with its peak). It runs on through the whole table: a new direction from the user brings new words, and
@@ -202,7 +234,7 @@ class Heat:
 
     def export(self):
         return {"heat": round(self.value if self.fresh is None else self.fresh, 2), "keen": round(self.value, 2),
-                "peak": round(self.peak, 2), "rounds": self.rounds, "cooled": self.cooled()}
+                "peak": round(self.peak, 2), "rounds": self.rounds, "cooled": self.cooled(), "cool": FRESH_COOL}
 
 
 class Compass:

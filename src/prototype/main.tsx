@@ -62,7 +62,7 @@ import {WelcomeDialog,welcomeUnseen,rememberWelcome} from './components/Welcome'
 import {DEV_KEEP,keepForDev} from './components/DevInsight';
 import {NoticeDialog,noticeAgreed,rememberNotice} from './components/Notice';
 import {WrapUp} from './components/WrapUp';
-import {Concluded} from './components/Concluded';
+import {Concluded,markTalking} from './components/Concluded';
 import {PatchNotesDialog} from './components/PatchNotes';
 import {patchUnseen,rememberPatch} from './data/patchNotes';
 import {FeedbackPage} from './pages/FeedbackPage';
@@ -180,6 +180,7 @@ function App() {
   const {connection,sendTyping}=useEngineConnection(session.engine?.id,onEngineEvent,setToast,reopened);
   // Fetch the table art while the user is still typing a topic, so the scene is ready when it opens.
   useEffect(()=>{preloadSceneArt();},[]);
+  useEffect(()=>{if(session.engine?.status==='running'&&!session.engine.concluded)markTalking(session.id);},[session.id,session.engine?.status,session.engine?.concluded]);
   useEffect(()=>{
     let cancelled=false;
     request<EngineConfig>('/api/config').then(value=>{if(!cancelled)setConfig(value);}).catch(()=>{if(!cancelled)setToast(['localhost','127.0.0.1','[::1]'].includes(location.hostname)?tr('대화 서버에 연결하지 못했어요. Bstom.cmd로 앱을 열어 주세요.','Could not reach the chat server. Please open the app with Bstom.cmd.'):tr('대화 서버에 연결하지 못했어요. 잠시 후 새로고침해 주세요.','Could not reach the chat server. Please refresh in a moment.'));});
@@ -468,9 +469,9 @@ function App() {
     }
   }
   const thinking=session.engine?.agents.filter(a=>a.typing||a.state==='THINKING').map(a=>agents.find(v=>v.id===a.id)?.name).join(', ');
-  const statusText=connection==='connecting'?tr('연결 중','Connecting'):session.engine?.status==='archived'?tr('보관됨','Archived'):session.engine?.status==='ended'?tr('종료됨','Ended'):paused?tr('일시정지','Paused'):session.engine?.waitingForStart?tr('준비됨','Ready'):thinking?tr(`${thinking} 입력 중`,`${thinking} is typing`):tr('대화 중','Chatting');
+  const statusText=connection==='connecting'?tr('연결 중','Connecting'):session.engine?.status==='archived'?tr('보관됨','Archived'):session.engine?.status==='ended'?tr('종료됨','Ended'):paused?tr('일시정지','Paused'):session.engine?.waitingForStart?tr('준비됨','Ready'):thinking?tr(`${thinking} 입력 중`,`${thinking} is typing`):session.engine?.awaitingUser?tr('내 차례예요','Your turn'):tr('대화 중','Chatting');
   const closed=!!session.engine&&['archived','ended'].includes(session.engine.status);
-  const statusKind=connection==='connecting'?'connecting':closed?'closed':paused?'paused':thinking?'thinking':'live';
+  const statusKind=connection==='connecting'?'connecting':closed?'closed':paused?'paused':thinking?'thinking':session.engine?.awaitingUser?'waiting':'live';
   const sessionIdeas = store.ideas.filter((i) => i.sessionId === session.id);
   return (
     <div className={motionOff ? "app reduce-motion" : "app"}>
@@ -518,7 +519,7 @@ function App() {
                 <div className="row">
                   <span className="live-label" data-state={statusKind} title={statusText} role="status">
                     <span className="status-dot" aria-hidden="true" />
-                    <span className={statusKind==='thinking'||statusKind==='closed'||statusKind==='paused'?'live-text':'sr-only'}>{statusText}</span>
+                    <span className="live-text">{statusText}</span>
                   </span>
                   {session.engine&&['running','paused'].includes(session.engine.status)&&<div className="table-controls" role="group" aria-label={tr('대화 조절','Chat controls')}>
                     <Button variant="ghost" className={`table-control ${paused||session.engine.awaitingUser?'is-resume':''}`} aria-pressed={paused} disabled={busy}

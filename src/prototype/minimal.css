@@ -19,12 +19,13 @@ body,.app {background:#fff;}
 /* Start screen: the friends' logo and the question rise in softly, then the logo drifts gently. */
 .topic-intro {display:flex;flex-direction:column;align-items:center;gap:6px;}
 .topic-logo {display:block;width:clamp(230px,31vw,330px);height:auto;user-select:none;-webkit-user-drag:none;
- animation:topic-rise .8s cubic-bezier(.2,.8,.2,1) both,topic-float 7s ease-in-out 1s infinite;}
-.topic-intro h1 {animation:topic-rise .8s cubic-bezier(.2,.8,.2,1) .14s both;}
-.topic-page .topic-form,.topic-page .credit-hint {animation:topic-rise .8s cubic-bezier(.2,.8,.2,1) .28s both;}
+ animation:topic-float 7s ease-in-out 1s infinite;}
+.has-intro .topic-logo {animation:topic-rise .5s cubic-bezier(.2,.8,.2,1) both,topic-float 7s ease-in-out 1s infinite;}
+.has-intro .topic-intro h1 {animation:topic-rise .5s cubic-bezier(.2,.8,.2,1) .06s both;}
+.has-intro .topic-form,.has-intro .credit-hint {animation:topic-rise .5s cubic-bezier(.2,.8,.2,1) .12s both;}
 @keyframes topic-rise {from {opacity:0;transform:translateY(14px);filter:blur(5px);} to {opacity:1;transform:none;filter:none;}}
 @keyframes topic-float {0%,100% {translate:0 0;} 50% {translate:0 -5px;}}
-@media (prefers-reduced-motion:reduce) {.topic-logo,.topic-intro h1,.topic-page .topic-form,.topic-page .credit-hint {animation:none;}}
+@media (prefers-reduced-motion:reduce) {.topic-page .topic-logo,.topic-page .topic-intro h1,.topic-page .topic-form,.topic-page .credit-hint {animation:none;}}
 .input-form,.topic-form.input-form {display:block;width:100%;max-width:none;margin:0;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none;}
 .input-shell {display:flex;flex-direction:column;width:100%;border:1px solid #dedee4;border-radius:24px;padding:15px 12px 10px 18px;background:#fff;box-shadow:0 2px 12px #20203006;transition:border-color 150ms,box-shadow 150ms;}
 .input-shell:focus-within {border-color:#95959e;box-shadow:0 0 0 3px #20203008;}
@@ -87,7 +88,7 @@ body,.app {background:#fff;}
  .sidebar {position:static;display:block;width:100%;max-height:none;height:auto;padding:0 0 12px;transform:none;overflow:visible;box-shadow:none;}
  .sidebar>* {display:none;}
  .sidebar .mobile-project-picker {display:flex;align-items:center;gap:6px;}
- .mobile-project-picker select {max-width:min(240px,70vw);width:auto;font-size:14px;min-height:38px;padding:7px 30px 7px 12px;border-color:#eeeef1;}
+ .mobile-project-picker select {max-width:min(240px,70vw);width:auto;font-size:14px;min-height:40px;padding:7px 30px 7px 14px;font-family:inherit;color:#484153;border:1px solid #e8e8ec;border-radius:12px;background-color:#fff;}
  .mobile-project-picker .button {min-width:38px;min-height:38px;padding:8px;}
  .topic-page.page {min-height:calc(100svh - 165px);padding:0 0 13vh;gap:24px;}
  .topic-page h1 {font-size:27px;}
@@ -218,7 +219,7 @@ body,.app {background:#fff;}
 .live-label .status-dot {width:8px;height:8px;}
 .live-label[data-state=live] .status-dot {background:#5fbf8c;box-shadow:0 0 0 3px #5fbf8c26;}
 .live-label[data-state=thinking] .status-dot {background:#a88be0;animation:status-pulse 1.1s ease-in-out infinite;}
-.live-label[data-state=paused] .status-dot {background:#e7b45a;}
+.live-label[data-state=paused] .status-dot,.live-label[data-state=waiting] .status-dot {background:#e7b45a;}
 .live-label[data-state=closed] .status-dot,.live-label[data-state=connecting] .status-dot {background:#c3bccb;}
 @keyframes status-pulse {50% {transform:scale(.6);opacity:.55;}}
 .reduce-motion .live-label .status-dot {animation:none;}
@@ -412,7 +413,9 @@ body,.app {background:#fff;}
 .typing-dots i:nth-child(2) {animation-delay:.15s;}
 .typing-dots i:nth-child(3) {animation-delay:.3s;}
 .reduce-motion .typing-dots i {animation:none;}
-@media(max-width:760px){.idea-map {height:70vh;} .start-steps {font-size:11px;}}
+/* Under the table the panel is 420-440px tall and scrolls: the map fits inside it, tools and all. */
+@media(max-width:1130px){.idea-map:not(.is-full) {height:348px;min-height:0;}}
+@media(max-width:760px){ .start-steps {font-size:11px;}}
 @media(prefers-reduced-motion:reduce){.start-friend,.typing-dots i,.dots::after {animation:none;}}
 /* ---- Pause / end: labelled pills right beside the live status, where the eye already checks what the table is doing ---- */
 .table-controls {display:inline-flex;align-items:center;gap:4px;padding:2px;border-radius:999px;background:#f6f4f9;}
@@ -620,6 +623,7 @@ body,.app {background:#fff;}
 .feedback-kind[aria-checked="true"].is-idea {background:#f5f0fd;border-color:#d7c6f7;color:#5a3f8c;}
 .feedback-kind[aria-checked="true"].is-bug {background:#effaf4;border-color:#9fe6c3;color:#1f6b47;}
 .feedback-text {width:100%;box-sizing:border-box;padding:14px 16px;border:1px solid #e4d9f4;border-radius:18px;background:#fff;font:inherit;font-size:14.5px;line-height:1.6;color:#3f3747;resize:vertical;min-height:140px;}
+.feedback-text::placeholder {color:#92929b;opacity:1;}
 .feedback-text:focus {outline:none;border-color:#a88be0;box-shadow:0 0 0 3px #a88be033;}
 .feedback-foot {display:flex;align-items:center;gap:10px;margin-top:10px;}
 .feedback-foot span {margin-right:auto;font-size:12px;color:#9a8fa8;}
@@ -712,6 +716,8 @@ span.dev-chip.is-bug {background:#effaf4;border-color:#9fe6c3;color:#1f6b47;}
 .concluded-body p {margin:0;}
 .concluded-body ul {margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;}
 .concluded-main {white-space:pre-wrap;}
+.concluded-sub ul {margin-top:2px;}
+.idea-box-link {display:inline-flex;align-items:center;gap:6px;min-height:36px;margin-top:8px;font-size:13px;}
 .concluded-sub {font-size:13px;color:#56665f;}
 .concluded-sub b, .concluded-body li b {margin-right:4px;color:#2f4b41;}
 .concluded-ask {margin:4px 0 10px;font-size:13.5px;color:#2f4b41;font-weight:600;}
@@ -854,3 +860,19 @@ span.dev-chip.is-bug {background:#effaf4;border-color:#9fe6c3;color:#1f6b47;}
 .credit-gift button {margin-left:auto;}
 .dev-check {display:flex !important;flex-direction:row !important;align-items:center;gap:8px;flex-basis:100%;}
 .dev-check input {width:auto !important;}
+/* With the map open wide the table column is narrow: the controls go to a second line instead of under the panel. */
+.scene-toolbar .row {flex-wrap:wrap;min-width:0;row-gap:6px;}
+/* The status word comes and goes with every line: it keeps its own room, so the buttons and the table never move. */
+.scene-toolbar .live-label {min-width:88px;white-space:nowrap;}
+html[lang=en] .scene-toolbar .live-label {min-width:104px;}
+@media(max-width:760px){
+ .brainstorm-workspace .topic-banner {min-height:48px;margin-bottom:2px;}
+ .scene-toolbar {position:relative;}
+ .scene-toolbar .row {width:100%;}
+ .scene-toolbar .live-label {flex:0 0 100%;min-height:36px;}
+ .scene-toolbar>a {position:absolute;top:0;right:0;margin:0;}
+}
+@container scene-shell (max-width:550px){
+ .scene-reading-card {margin-bottom:12px;}
+ .scene-reading-card p {min-height:76px;}
+}

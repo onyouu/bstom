@@ -16,7 +16,7 @@ from .characters import LANGUAGES, make_agents
 from .variety import DRIFT, STALE, drift_fit, has_sentence_end, legacy_turn_shape, tidy_cut, turn_shape
 from .thinking import IdeaBoard
 from .consolidate import agent_notes, apply_model_notes, brief, consolidate, model_messages, new_memory
-from .compass import Compass, freshness
+from .compass import FRESH_BACK, FRESH_LINES, Compass, freshness, newness
 from .goal import draft_goal, goal_messages, parse_goal
 from .outcome import WORDS, Ledger, assemble_messages, fallback_outcome, finish_outcome, task_view
 from .memory import PastTables, here
@@ -26,7 +26,8 @@ from .safety import CARE, CARE_EN, MASK, STOPPED, find, flag_note, screen, user_
 # Measured on OpenRouter 2026-12 (data/*.jsonl usage events): a speech line about $0.0026, a JEV judgment about
 # $0.0005. Used only when a call reports no price (cancelled, failed, or a provider without prices), and
 # replaced by the running average of reported prices as soon as there is one.
-COST_DEFAULTS = {"speech": 0.0026, "decision": 0.0005, "result": 0.01, "next_topics": 0.005, "goal": 0.002, "memory": 0.003}
+COST_DEFAULTS = {"speech": 0.0026, "decision": 0.0005, "result": 0.01, "next_topics": 0.005, "goal": 0.002, "memory": 0.003,
+                 "meaning": 0.000002}
 # Phase 3: how many times a stuck table is moved on (once per six lines) before it may go quiet on its own.
 # Wild gets one more try: one worn-out idea is not the whole table running dry.
 QUIET_TRIES = {"wild": 3, "balanced": 2, "deep": 2}
@@ -144,6 +145,7 @@ class Session:
         self.care, self.care_until = None, 0  # gentler friends after the user said they are hurting
         self.safety_flags = []  # categories of hidden lines the next speaker has not been told about yet
         self.side_tasks = set()
+        self.meanings, self.meaning_task = {}, None  # line id -> what it means (meaning.py), for the temperature
         directory = Path(settings.data_dir)
         directory.mkdir(parents=True, exist_ok=True)
         self.log_path = directory / f"{self.id}.jsonl"
@@ -329,8 +331,28 @@ class Session:
         if not (plans and self.decision_source == "jev" and self.settings.natural_end and self.settings.thinking_engine
                 and self.settings.compass):
             return
-        score = self.compass.heat.observe(plans, freshness(self.ledger().lines, self.goal or self.topic))
-        self.emit("table_heat", score=round(score, 2), **self.compass.heat.export())
+        lines = self.ledger().lines
+        words = freshness(lines, self.goal or self.topic)
+        meaning = newness(lines, self.meanings) if self.meanings else None
+        score = self.compass.heat.observe(plans, words if meaning is None or words is None else min(words, meaning))
+        parts = {k: round(v, 2) for k, v in (("words", words), ("meaning", meaning)) if v is not None}
+        self.emit("table_heat", score=round(score, 2), **parts, **self.compass.heat.export())
+
+    def read_meanings(self):
+        """Ask what the newest friend lines mean, beside JEV's call (semantic_heat). Never awaited for long."""
+        reader = getattr(self.provider, "meaning", None)
+        if (reader is None or not (self.settings.natural_end and self.settings.thinking_engine and self.settings.compass)
+                or (self.meaning_task and not self.meaning_task.done()) or self.hard_budget_reason()):
+            return
+        lines = [l for l in self.ledger().lines if l["speaker"] != "user"][-(FRESH_LINES + FRESH_BACK):]
+        self.meanings = {l["id"]: self.meanings[l["id"]] for l in lines if l["id"] in self.meanings}
+        if missing := [l for l in lines if l["id"] not in self.meanings]:
+            self.meaning_task = self.later(self.keep_meanings(reader, missing))
+
+    async def keep_meanings(self, reader, lines):
+        vectors = await reader.read(self, [l["text"] for l in lines])
+        if vectors:
+            self.meanings.update(zip((l["id"] for l in lines), vectors))
 
     def conclude(self, cause):
         """End this round the way YES AND's Sage closes a session: the table stops talking, a summary of what it
@@ -843,8 +865,11 @@ class Session:
             for agent in self.agents:
                 if agent is not self.active_agent:
                     self.state(agent, State.THINKING, "agent_thinking")
+            self.read_meanings()
             try:
                 plans = await self.provider.decide_all(self)
+                if self.meaning_task and not self.meaning_task.done():
+                    await asyncio.wait({self.meaning_task}, timeout=.6)  # late: this round reads the words alone
             except BudgetExceeded as error:
                 self.emit("budget_exhausted", reason=error.reason)
                 for agent in self.agents:

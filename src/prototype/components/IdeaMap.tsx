@@ -130,9 +130,14 @@ export function IdeaMap({ engineId, messageCount, me, activeId, onJump }: {
     if (!el || !placed.length) return;
     const xs = placed.map(n => n.x), ys = placed.map(n => n.y);
     const w = Math.max(...xs) - Math.min(...xs) + ROOT_W + 60, h = Math.max(...ys) - Math.min(...ys) + 120;
-    // Never shrink text below readable size: a map too big for the panel opens on the topic and is panned.
+    // Never shrink text below readable size: a map too big for the panel opens around the topic and is panned.
+    // Around it, not centred on it: a map that only grows to one side would leave the other half of the panel empty.
     const whole = Math.min(el.clientWidth / w, el.clientHeight / h), k = Math.min(1, Math.max(MIN_FIT, whole));
-    const cx = whole >= MIN_FIT ? (Math.max(...xs) + Math.min(...xs)) / 2 : 0, cy = whole >= MIN_FIT ? (Math.max(...ys) + Math.min(...ys)) / 2 : 0;
+    const middle = (at: number[], edge: number, room: number) => {
+      const low = Math.min(...at) - edge + room / 2, high = Math.max(...at) + edge - room / 2;
+      return low >= high ? (low + high) / 2 : Math.min(high, Math.max(low, 0));
+    };
+    const cx = middle(xs, ROOT_W / 2 + 18, el.clientWidth / k), cy = middle(ys, 60, el.clientHeight / k);
     setView({ k, x: el.clientWidth / 2 - cx * k, y: el.clientHeight / 2 - cy * k });
     touched.current = false;
   };

@@ -155,11 +155,12 @@ def test_finish_sentence_switch_is_read_by_the_speech_cap(tmp_path):
 
 def test_rule_fallback_shares_the_opening_too(tmp_path):
     """Without JEV every friend has the same last_spoke and the roster order (민트) opened every table."""
-    openers = Counter()
+    openers, selector = Counter(), None
     for i in range(60):
         s = table(tmp_path / str(i), turn_balance=True)
         s.messages.append(Message("user", "나", "주제", id="u"))
-        plans = JevSelector(s.settings).fallback(s)
+        selector = selector or JevSelector(s.settings)  # one for all: opening its web client takes over a second on some PCs
+        plans = selector.fallback(s)
         openers[next(k for k, p in plans.items() if p.thought)] += 1
     assert set(openers) == {"naru", "sol", "mio"} and max(openers.values()) <= 30
 

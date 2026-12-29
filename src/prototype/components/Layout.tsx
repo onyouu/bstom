@@ -514,7 +514,7 @@ export function RightPanel({
               ) : (
                 <div className="empty-small"><Lightbulb size={32} /><p>{tr('마음에 드는 말 옆의 전구를 누르면 여기에 모여요.','Tap the bulb next to a line you like to keep it here.')}</p></div>
               )}
-              <a className="text-link" href="#ideas" aria-label={tr('아이디어 보관함','Idea box')} title={tr('아이디어 보관함','Idea box')}><BookOpen size={19} /></a>
+              <a className="text-link idea-box-link" href="#ideas"><Lightbulb size={15} aria-hidden="true" />{tr('아이디어 보관함 열기','Open the idea box')}</a>
             </>
           )}
           {tab === "Notes" && <NotesTab key={session.id} session={session} ideas={ideas} me={name} onNote={onNote} notify={notify} />}

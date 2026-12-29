@@ -542,7 +542,11 @@ def make_provider(settings, gate):
     speech = {"gemini": GeminiLLM, "compatible": CompatibleLLM, "ollama": OllamaLLM, "openrouter": OpenRouterLLM}[settings.llm_provider](speech_settings, gate)
     if settings.decision_provider == "jev":
         from .jev import HybridLLM, JevSelector
-        return HybridLLM(speech, JevSelector(settings))
+        meaning = None
+        if settings.semantic_heat and settings.openrouter_api_key:
+            from .meaning import MeaningReader
+            meaning = MeaningReader(settings)
+        return HybridLLM(speech, JevSelector(settings), meaning)
     return speech
 
 
