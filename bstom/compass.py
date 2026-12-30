@@ -8,6 +8,10 @@ coordinating, turns it into the next speaker's move. It adds no line, calls no m
 only decides what the next line should do, and the friend still says it in their own words.
 
 What it coordinates, most urgent first:
+0. decide   - the user asked the friends to choose from what is already there: each friend names a pick once, one
+              line closes on the pick with more backing, and the round ends. No new branch, no last call. (Trial
+              2026-12-30: asked to "pick one name", all three agreed within four lines, then a widen step told them
+              to open another branch and ten more lines undid the choice.)
 1. mediate  - a friend pushed back on what the user wants (their latest line, or an idea they picked): the
               next line looks for a way that keeps the user's wish and answers the concern.
 2. settle   - friends split on one idea (one more backs it, someone objects): the next line names what the
@@ -95,6 +99,8 @@ HEAT_COLD = .4    # cold whatever the peak (a stretch that never warmed up)
 # Fewer new ideas than this in a stretch that went cold: nothing to gather or sum up, so the round skips gathering
 # and asks the user for one more condition or direction instead (YES AND's Sage asks for more rounds).
 THIN_IDEAS = 2
+# Friend lines of picks after the user asked for a decision (every friend once, or this many) before the closing line.
+DECIDE_LINES = 4
 # Lines spent gathering before the table concludes this round.
 GATHER_LINES = 2
 # Friend lines in a row that miss the goal before the table is bridged back. Deep has none: its anchor already
@@ -126,7 +132,8 @@ STAGES = {"open": "펼치기: 아직 생각이 적어 새 가지를 여는 중",
           "develop": "키우기: 나온 생각을 잇고 다듬는 중",
           "gather": "모으기: 목표에 가장 맞는 안으로 좁히는 중",
           "handed": "마무리: 정리해서 사용자에게 넘김"}
-STEPS = {"mediate": "사용자의 바람과 친구의 반론을 잇기",
+STEPS = {"decide": "사용자가 부탁한 대로 하나로 정하기",
+         "mediate": "사용자의 바람과 친구의 반론을 잇기",
          "settle": "갈린 의견의 판가름 기준 찾기",
          "bridge": "목표로 돌아오는 다리 놓기",
          "widen": "한 갈래에 빠진 이야기를 목표로 넓히기",
@@ -252,12 +259,14 @@ class Compass:
         self.call_now = False # nobody asked to speak: the next line is the last call, whatever the temperature
         self.widened = 0      # widen steps in this stretch
         self.spread = 0       # spread steps in this stretch
+        self.decided = False  # the closing line of a decision was given to a friend
 
     def new_stretch(self, turn=0):
         """The user spoke or asked for more: the last call and gathering start over. The temperature runs on (Heat);
         the minimum length still counts from here, so a new direction always gets its lines."""
         self.gathered, self.handed, self.start_turn = 0, None, turn
         self.called, self.call_now, self.widened, self.spread = None, False, 0, 0
+        self.decided = False
 
     def can_call(self):
         return self.called is None
@@ -308,6 +317,11 @@ class Compass:
         out = {"stage": stage, "label": STAGES[stage], "thin": thin}
         if stage == "handed":
             return out
+        if (last_user and start == last_user["turn"] and getattr(board, "frame", {}).get("last_kind") == "decide"
+                and any(l["speaker"] != "user" and l["turn"] < start for l in lines)):
+            out.update(stage="gather", label=STAGES["gather"] + " / 이번에 필요한 일: " + STEPS["decide"], thin=False)
+            out.update(self._decide(stretch, names) or ({"kind": "conclude"} if handoff else {}))
+            return out
         target = " ".join(x for x in (goal, last_user["text"][:200] if last_user else "") if x)
         step = (self._mediate(lines, board, last_user, names, count)
                 or self._settle(lines, board, names, goal, count)
@@ -320,6 +334,23 @@ class Compass:
             out.update(step)
             out["label"] += " / 이번에 필요한 일: " + STEPS[step["kind"]]
         return out
+
+    def _decide(self, stretch, names):
+        """The user asked for a choice: pick, second or counter with something already said, close. None when done."""
+        if self.decided:
+            return None
+        step = {"kind": "decide", "move": "decide"}
+        if not stretch:
+            return {**step, "hint": "사용자가 지금까지 나온 것 중에서 정해 달라고 했어. 사용자가 말한 조건에 가장 맞는 안 하나를 이름을 대고 골라. "
+                                    "이유는 하나만. 딱 맞는 게 없으면 그중 하나를 조금 고쳐도 되지만 새로 여러 개를 늘어놓지는 마."}
+        if len({l["speaker"] for l in stretch}) < len(names) and len(stretch) < DECIDE_LINES:
+            first = stretch[0]
+            return {**step, "hint": f"사용자가 하나로 정해 달라고 했고 {_name(names, first['speaker'])}가 {quoted(short(first['text'], 60))}라고 골랐어. "
+                                    "동의하면 동의한다고 말하고 실제로 쓸 때 챙길 것 하나만 보태. 동의하지 않으면 이미 나온 안 중 다른 하나를 "
+                                    "이유와 함께 골라. 새 안은 꺼내지 마."}
+        return {**step, "close": True,
+                "hint": "모두 한 번씩 골랐어. 지금까지 더 많은 친구가 민 안 하나로 정하고, 사용자에게 그걸로 하자고 이름을 대며 분명히 말해. "
+                        "다른 후보를 다시 견주거나 새 안을 꺼내지 마."}
 
     def _mediate(self, lines, board, last_user, names, count):
         if self._cooling("mediate", count):
@@ -469,6 +500,8 @@ class Compass:
         self.used[kind] = count
         if step.get("key"):
             self.keys.add(step["key"])
+        if step.get("close"):
+            self.decided = True
         if kind == "gather":
             self.gathered += 1
         elif kind == "last_call":

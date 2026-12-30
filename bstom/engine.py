@@ -317,6 +317,8 @@ class Session:
         last = next((m for m in reversed(self.messages) if m.text), None)
         if last is None or last.speaker == "user":
             return None
+        if (self.compass_reading() or {}).get("kind") == "decide":
+            return "last_call"  # the user asked for a choice: the few lines it takes are said even by unsure friends
         self.unsure_rounds += 1
         if self.unsure_rounds >= 2:
             return "confidence"

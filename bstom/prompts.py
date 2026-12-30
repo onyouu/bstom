@@ -165,7 +165,7 @@ def thinking_hints(view):
         hints.append("사용자가 빼 달라고 한 것: " + ", ".join(user["exclude"]) + ".")
     if user.get("latest") == "opinion":
         hints.append("사용자의 마지막 말은 의견이야. 네 기준으로 판단해서 동의하면 이유를, 다르면 이유를 들어 솔직하게 말해.")
-    elif user.get("latest") == "direction" and user.get("directions"):
+    elif user.get("latest") in ("direction", "decide") and user.get("directions"):
         hints.append("사용자가 요청한 방향(따라야 함): " + user["directions"][-1][:120])
     if user.get("adopted"):
         hints.append("사용자가 마음에 들어 한 생각: " + " / ".join(user["adopted"][-2:]) + ". 버리지 말고 발전시켜도 돼.")
@@ -219,7 +219,7 @@ def turn_instructions(agent, view, focused):
         replying_to_user = bool(recent) and recent[-1].get("speaker") == "user"
         lines = [f"길이: {shape['length']} 설명을 덧붙이지 말고 친구 채팅처럼."]
         if replying_to_user:  # a user's question gets answered, not twisted; an idea gets judged, not rubber-stamped
-            lines.append(f"방식: {USER_REPLY_HINT}")
+            lines.append(f"방식: {shape['move_hint'] if shape.get('compass') == 'decide' else USER_REPLY_HINT}")
         else:
             hint = shape["move_hint"]
             if view.get("goal_card") and shape.get("move") == "branch":

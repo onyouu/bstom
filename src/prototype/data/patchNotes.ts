@@ -5,6 +5,15 @@ export type PatchNote = {id:string; date:string; title:[string,string]; items:[s
 
 export const PATCH_NOTES:PatchNote[] = [
   {
+    id:'2026-12-30a',
+    date:'2026-12-30',
+    title:['골라 달라고 하면 하나로 정해요','Ask them to pick and they will'],
+    items:[
+      ['"하나만 골라 줘"라고 하면 친구들이 한 번씩 고르고 하나로 정한 뒤 이야기를 마쳐요. 정한 뒤에 다른 후보로 다시 흔들리지 않아요.',
+       'Say "pick one" and each friend chooses, then they settle on one and wrap up. They no longer drift back to other options.'],
+    ],
+  },
+  {
     id:'2026-12-29b',
     date:'2026-12-29',
     title:['대화가 늘어지지 않아요','Talks no longer drag on'],

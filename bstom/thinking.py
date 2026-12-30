@@ -55,10 +55,15 @@ _ASK = re.compile(r"\?|뭐야|뭘까|어떻게|왜|할까|있을까|어때|인�
 _ONLY = re.compile(r"([가-힣A-Za-z0-9]{1,10})만\s*[가-힣\s]{0,10}?(?:거야|건가|건지|냐|니|나요|는\s*거지)\s*\?")
 _OTHER = re.compile(r"다른\s*(?:거|것|방법|전략|아이디어|쪽|방향|방안|안)|새로운\s*(?:거|것|방법|방향)|something else|other (?:ways|ideas|options)", re.I)
 _ADOPT = re.compile(r"그걸로\s*하자|그거\s*좋다|그거\s*좋아|채택|그걸로\s*가|이걸로\s*하자|마음에\s*들어|좋네\s*그거|\blet's (?:go with|do) (?:that|this|it)\b|\bgo(?:ing)? with (?:that|this)\b|\bI (?:love|like) (?:that|this)(?: one| idea)?\b", re.I)
+# "Pick one of these": the user wants a decision, not more ideas. ("하나만 더" and "pick up" ask for something else.)
+_CHOOSE = re.compile(r"골라\s*(?:줘|주|봐)|하나만(?!\s*더)|하나로\s*(?:정|골|추려)|정해\s*(?:줘|주|보자)|정하자|결정해|선택해|추려\s*(?:줘|주)|"
+                     r"뭐가\s*(?:제일|가장)\s*(?:나|좋)|\b(?:pick(?! up)|choose|decide|settle) (?:just |only |on )?(?:one|a|the|between|for)\b|"
+                     r"\bwhich (?:one|is (?:the )?best)\b|\bjust one\b(?! more)|\bnarrow (?:it|this|them|these) down\b", re.I)
 _HOLD = re.compile(r"보류|나중에|일단\s*빼|접어\s*두|미뤄|\b(?:park|shelve|save) (?:that|this|it)\b|\bnot (?:right )?now\b", re.I)
 
 USER_INTENTS = {
     "redirect": "지금까지와 다른 방향을 찾으라는 요청(불만·질문 형태 포함, 'X만 하는 거야?', 'X 말고')",
+    "decide": "이미 나온 것들 중에서 고르거나 하나로 정해 달라는 요청(새로 더 찾아 달라는 말은 아님)",
     "direction": "따라야 할 지시·조건·요청",
     "opinion": "의견·취향(친구는 동의도 반대도 가능)",
     "question": "친구들에게 묻는 질문",
@@ -272,7 +277,8 @@ class IdeaBoard:
             frame["held"] = (frame["held"] + [self.node(last_friend["idea"])["label"]])[-4:]
         if _DETAIL.search(text):
             frame["asked_detail"] = True  # the user cares about a small detail: polishing it is the point, not a drift
-        frame["last_kind"] = ("redirect" if redirect else "direction" if directive else "question" if asking
+        decide = last_friend and _CHOOSE.search(text)  # only when there is something to choose from
+        frame["last_kind"] = ("redirect" if redirect else "decide" if decide else "direction" if directive else "question" if asking
                               else "opinion" if opinion else "info")
         frame["redirect"] = self._away(excluded) if redirect else None
 
@@ -300,7 +306,10 @@ class IdeaBoard:
             frame["redirect"] = self._away(frame["exclude"][-2:] if frame["last_kind"] == "redirect" else ())
         elif intent != "redirect" and frame["last_kind"] == "redirect" and not frame["exclude"]:
             frame["redirect"] = None
-        frame["last_kind"] = intent
+        if intent == "decide" and not self.friend_lines():
+            intent = "direction"  # nothing to choose from yet: the friends have to find it first
+        if intent != "direction" or frame["last_kind"] != "decide":  # "direction" covers any request, so it does not undo it
+            frame["last_kind"] = intent
 
     # ---- reading ----------------------------------------------------------------------------------------
 

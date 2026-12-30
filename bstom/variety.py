@@ -229,12 +229,12 @@ def turn_shape(recent, recent_shapes, recent_moves, message_count, rng=random, d
     combining, ideas already worn out). A stuck flow is answered by the mode's redirect, once; a redirect that did
     not work is not repeated every turn (redirected_lately), the table is then allowed to rest instead.
     compass: the invisible hand's step for this turn (compass.py), or None. Mediating between the user and a
-    friend comes before everything (it is about the user's line); its other steps come after following the
+    friend, and deciding when the user asked for it, come before everything (they are about the user's line); its other steps come after following the
     user and a redirect, and before the ledger's own steer.
     """
     table = table or {}
     mode = DRIFT.get(drift, DRIFT["balanced"])
-    mediating = bool(compass) and compass.get("kind") == "mediate"
+    mediating = bool(compass) and compass.get("kind") in ("mediate", "decide")
     following = not mediating and any(m.get("speaker") == "user" for m in recent) and 1 <= since_user <= FOLLOW_USER
     redirect = (REDIRECT.get(flow, {}).get(drift) if not mediating and not following and flow != "progressing"
                 and not redirected_lately else None)
@@ -258,7 +258,7 @@ def turn_shape(recent, recent_shapes, recent_moves, message_count, rng=random, d
     # Length follows the move, not a blanket cap: a reaction is short; a combination, cause or revision needs room.
     if name in ("react", "ask"):
         shape = "quip" if name == "react" else "short"
-    elif name in ("combine", "why", "hypothesis", "revise", "challenge", "mediate", "settle", "bridge", "widen", "spread", "last_call", "gather") and shape == "quip":
+    elif name in ("combine", "why", "hypothesis", "revise", "challenge", "mediate", "decide", "settle", "bridge", "widen", "spread", "last_call", "gather") and shape == "quip":
         shape = "short"
     # Pulling back toward the user's question is dynamic: deep stays on the core question every turn; balanced
     # comes back once the table has run a while or stopped moving; wild only when it drifts without new value.
