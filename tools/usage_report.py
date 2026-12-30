@@ -142,6 +142,23 @@ def feedback_count(data, start, end):
     return count
 
 
+def agent_reviews(data, start, end):
+    """How the owners of AI assistants answered, as counts only."""
+    seen = {"useful": 0, "partly": 0, "not_useful": 0, None: 0}
+    try:
+        lines = Path(data, "agent_reviews.jsonl").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return seen
+    for line in lines:
+        try:
+            row = json.loads(line)
+            if start <= row["at"] < end and row.get("owner") in seen:
+                seen[row.get("owner")] += 1
+        except (ValueError, KeyError, TypeError):
+            continue
+    return seen
+
+
 def openrouter(key):
     if not key:
         return None
@@ -193,6 +210,7 @@ def main():
     people = visitor_stats(data, start, end, today["visitors"])
     credits = credit_stats(data, args.day, people["developers"])
     notes = feedback_count(data, start, end)
+    reviews = agent_reviews(data, start, end)
     key = openrouter(env.get("OPENROUTER_API_KEY", ""))
     state = health(data)
 
@@ -231,7 +249,8 @@ def main():
         f"- 대화한 방문자: {people['talkers']}명 (처음 온 사람 {people['talkers'] - people['returning']}, 다시 온 사람 {people['returning']})",
         f"- 새로 기억된 브라우저: {people['new']}개 / 지금까지 전체 {people['total']}개",
         f"- 테이블: {today['tables']}개{change(today['tables'], before['tables'])}, 그중 방문자 {today['visitor_tables']}개",
-        f"- AI 손님(다른 사람의 AI 비서): 테이블 {today['agent_tables']}개, {money(today['agent_cost'])}",
+        f"- AI 손님(다른 사람의 AI 비서): 테이블 {today['agent_tables']}개, {money(today['agent_cost'])}, 후기 {sum(reviews.values())}개"
+        f" (도움 됨 {reviews['useful']}, 조금 {reviews['partly']}, 안 됨 {reviews['not_useful']})",
         f"- 크레딧: {credits['wallets']}명이 {credits['used']:,} 사용, 하루치({credits['grant']})를 다 쓴 사람 {credits['ran_out']}명",
         f"- 새 의견(피드백): {notes}건",
         "",

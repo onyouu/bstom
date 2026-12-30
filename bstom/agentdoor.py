@@ -5,11 +5,11 @@ HTTP without cookies. It never counts as a visitor: it has its own spending cap,
 own label ("agent") in the records, so a crowd of assistants can neither use up the visitors' budget nor blur how
 many people came back. Its tables remember nobody else's talks, and nobody else's tables remember them.
 
+When a table is over, the owner's reaction and the assistant's own opinion can come back as one review
+(data/agent_reviews.jsonl). The two are kept apart: assistants tend to be polite, owners are the ones who know.
+
 Closed until it gets a budget: AGENT_SPEND_CAP_USD, or a limit set in developer mode.
 """
-import hmac
-import secrets
-
 from .spendcap import SpendCap
 
 MAX_SAYS = 12        # lines an assistant may add to one table
@@ -30,24 +30,6 @@ class DoorCap(SpendCap):
 
     def view(self):
         return {**super().view(), "reached": self.reached()}
-
-
-class AgentTables:
-    """Which table belongs to which key. In memory only: after a restart an assistant opens a new table."""
-
-    def __init__(self):
-        self.keys, self.says = {}, {}
-
-    def add(self, table):
-        self.keys[table], self.says[table] = secrets.token_urlsafe(24), 0
-        return self.keys[table]
-
-    def opens(self, table, key):
-        return table in self.keys and hmac.compare_digest(self.keys[table].encode(), (key or "").encode())
-
-    def forget_closed(self, open_tables):
-        for table in [t for t in self.keys if t not in open_tables]:
-            del self.keys[table], self.says[table]
 
 
 def state_of(session):

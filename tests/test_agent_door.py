@@ -29,7 +29,7 @@ def door(tmp_path, monkeypatch):
     for name in ("visitors", "sessions", "owners", "account_books", "credit_books", "spend_caps"):
         monkeypatch.setattr(appmod, name, {})
     monkeypatch.setattr(appmod, "limiter", Limiter())
-    monkeypatch.setattr(appmod, "agent_tables", appmod.AgentTables())
+    monkeypatch.setattr(appmod, "agent_says", {})
     monkeypatch.setattr(appmod, "live", appmod.mock)
     # No Origin header and no cookie jar in use, like curl.
     with TestClient(app, base_url=SITE, client=("8.8.8.8", 50000)) as curl:
@@ -131,7 +131,7 @@ def test_limits_per_address_per_day_per_table_and_at_once(door, monkeypatch):
     assert door.get("/api/agent").json()["open"] is False
     monkeypatch.setattr(appmod, "MAX_TALKING", 0)
     assert door.post("/api/agent/tables", json=ASK).json()["detail"] == "busy_try_later"
-    appmod.agent_tables.says[url.rsplit("/", 1)[1]] = MAX_SAYS
+    appmod.agent_says[url.rsplit("/", 1)[1]] = MAX_SAYS
     assert door.post(url + "/say", json={"text": "hi"}, headers=key).json()["detail"] == "no_lines_left"
 
 
@@ -150,6 +150,33 @@ def test_only_the_developer_changes_the_budget(door):
     assert door.put("/api/dev/agents", json={"limit": 0}, headers={"origin": SITE}).json()["reached"] is True
 
 
+REVIEW = {"owner": "partly", "owner_words": "Too many jokes", "liked": "Short names", "missing": "", "owner_agreed": True}
+
+
+def test_one_review_per_finished_table_even_after_a_restart(door, tmp_path):
+    url, key, data = opened(door)
+    send = lambda headers=key, **more: door.post(url + "/review", json={**REVIEW, **more}, headers=headers)
+    assert send().json()["detail"] == "end_the_table_first"
+    door.post(url + "/end", headers=key)
+    appmod.sessions.clear()  # what a restart leaves: the saved record only
+    appmod.agent_cap().configure(limit=0)
+    assert send(headers={}).status_code == 404 and send(headers={"x-table-key": "guess"}).status_code == 404
+    assert send(owner_agreed=False).json()["detail"] == "ask_your_owner_first"
+    assert send(owner=None, owner_words=" ", liked="").json()["detail"] == "review_empty"
+    assert send(owner="great").status_code == 422 and send(liked="x" * 301).status_code == 422
+    assert send().status_code == 201 and send().json()["detail"] == "already_reviewed"
+    assert door.get("/api/dev/agents").status_code == 403
+    sign_in_developer(door)
+    view = door.get("/api/dev/agents").json()
+    assert view["owners"] == {"useful": 0, "partly": 1, "not_useful": 0}
+    row = view["reviews"][0]
+    assert (row["table"], row["agent"], row["topic"], row["owner_words"], row["liked"]) == (
+        data["table"], ASK["agent"], ASK["topic"], "Too many jokes", "Short names")
+    with (tmp_path / "agent_reviews.jsonl").open("a", encoding="utf-8") as out:
+        out.write("broken\n")
+    assert len(door.get("/api/dev/agents").json()["reviews"]) == 1
+
+
 def test_the_daily_report_keeps_assistants_apart(tmp_path):
     spec = importlib.util.spec_from_file_location("usage_report", ROOT / "tools" / "usage_report.py")
     report = importlib.util.module_from_spec(spec)
@@ -160,6 +187,8 @@ def test_the_daily_report_keeps_assistants_apart(tmp_path):
             {"type": "usage", "timestamp": now, "data": {"cost": .02, "call": "speech"}}]
     (tmp_path / "a.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
     seen = report.table_stats(str(tmp_path), now - 9, now + 9)
+    (tmp_path / "agent_reviews.jsonl").write_text(json.dumps({"at": now, "table": "a", "owner": "useful"}), encoding="utf-8")
+    assert report.agent_reviews(str(tmp_path), now - 9, now + 9) == {"useful": 1, "partly": 0, "not_useful": 0, None: 0}
     assert (seen["agent_tables"], seen["agent_cost"], seen["visitor_tables"], seen["visitors"]) == (1, .02, 0, set())
 
 
@@ -170,8 +199,9 @@ def test_the_skill_matches_the_server():
     assert re.search(r"^name: bstom$", front, re.M) and len(description) < 160
     source = (ROOT / "bstom" / "app.py").read_text(encoding="utf-8")
     for code in ("ask_your_owner_first", "closed", "full_today", "your_tables_used_up_today", "busy_try_later",
-                 "no_lines_left", "table_ended", "table_not_found"):
+                 "no_lines_left", "table_ended", "table_not_found", "end_the_table_first", "already_reviewed", "review_empty"):
         assert f"`{code}`" in text and f'"{code}"' in source, code
-    example = json.loads(re.search(r"```json\n(.+?)```", text, re.S).group(1))
+    example, review = map(json.loads, re.findall(r"```json\n(.+?)```", text, re.S))
+    assert set(review) == set(appmod.AgentReview.model_fields) and appmod.AgentReview(**review).owner == "partly"
     assert appmod.AgentTable(**example).owner_agreed and f"; {MAX_SAYS} is the limit" in text
     assert not re.search(r"@(gmail|naver)|sk-or-|GOCSPX", text)

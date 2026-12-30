@@ -108,7 +108,7 @@ export function DevPage(){
       <LengthPanel tick={tick}/>
       <UsagePanel usage={usage} now={now} onRefresh={()=>setUsageTick(n=>n+1)}/>
       <CreditPanel tick={tick}/>
-      <AgentPanel tick={tick}/>
+      <AgentPanel tick={tick} onTable={id=>{setPerson(null);setPicked(id);document.querySelector('.dev-grid')?.scrollIntoView({block:'start',behavior:'smooth'});}}/>
       <div className="dev-grid">
         <div className="dev-col">
           <Card className="dev-card">

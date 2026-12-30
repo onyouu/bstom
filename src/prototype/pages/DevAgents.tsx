@@ -3,10 +3,16 @@ import {Bot} from 'lucide-react';
 import {request,errorText} from '../data/engine';
 import {Button,Card} from '../components/ui';
 
-type DoorView={limit:number;spent:number;remaining:number|null;reached:boolean;since:number;today:number;per_day:number};
+type Answer='useful'|'partly'|'not_useful';
+type Review={at:number;table:string;agent:string;topic:string;owner:Answer|null;owner_words:string;liked:string;missing:string};
+type DoorView={owners:Record<Answer,number>;reviews:Review[];limit:number;spent:number;remaining:number|null;reached:boolean;since:number;today:number;per_day:number};
 
-/** The door for other people's AI assistants (bstom/agentdoor.py): its own budget, closed at 0. */
-export function AgentPanel({tick}:{tick:number}){
+const ANSWER:Record<Answer,string>={useful:'도움 됨',partly:'조금 도움 됨',not_useful:'도움 안 됨'};
+const CHIP:Record<Answer,string>={useful:'good',partly:'idea',not_useful:'bug'};
+
+/** The door for other people's AI assistants (bstom/agentdoor.py): its own budget, closed at 0, and the
+ * reviews they brought back. What the owner said and what the assistant thinks are shown apart. */
+export function AgentPanel({tick,onTable}:{tick:number;onTable:(id:string)=>void}){
   const [view,setView]=useState<DoorView|null>(null);
   const [limit,setLimit]=useState('');
   const [message,setMessage]=useState('');
@@ -32,6 +38,21 @@ export function AgentPanel({tick}:{tick:number}){
         <button type="button" className="text-link" onClick={()=>void save(view.limit,true)}>쓴 금액 0으로</button>
         <span className="dev-sub">OpenClaw 같은 다른 사람의 AI 비서가 여는 테이블이에요. 방문자 예산과 따로 쓰고 방문자 수에도 넣지 않아요.</span>
       </form>
+      <h3>후기 <small>{view.reviews.length}개 · 주인의 답: {(Object.keys(ANSWER) as Answer[]).map(a=>`${ANSWER[a]} ${view.owners[a]}`).join(' · ')}</small></h3>
+      {view.reviews.length?<ul className="dev-notes">
+        {view.reviews.map(r=>(
+          <li key={r.table} className="dev-note">
+            <div className="dev-note-head">
+              <span className={`dev-chip is-${r.owner?CHIP[r.owner]:'other'}`}>{r.owner?ANSWER[r.owner]:'주인 답 없음'}</span>
+              <b>{r.topic||'(주제 없음)'}</b>
+              <time>{new Date(r.at*1000).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time>
+            </div>
+            {r.owner_words&&<p><b>주인</b> {r.owner_words}</p>}
+            {r.liked&&<p><b>AI 비서가 좋다고 한 점</b> {r.liked}</p>}
+            {r.missing&&<p><b>AI 비서가 아쉽다고 한 점</b> {r.missing}</p>}
+            <div className="dev-note-actions"><button type="button" className="text-link" onClick={()=>onTable(r.table)}>이 대화 보기</button></div>
+          </li>))}
+      </ul>:<p className="dev-empty">아직 받은 후기가 없어요.</p>}
     </Card>
   );
 }

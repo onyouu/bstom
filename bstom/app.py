@@ -24,7 +24,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .accounts import AccountBook, LoginError, PendingLogins, google_person, google_url, space_of
-from .agentdoor import MAX_SAYS, MAX_TALKING, MAX_WAIT, NOTICE, AgentTables, DoorCap, state_of, view_of
+from .agentdoor import MAX_SAYS, MAX_TALKING, MAX_WAIT, NOTICE, DoorCap, state_of, view_of
 from .config import APP_REVISION, Settings
 from .credits import CreditBook, Wallet
 from .spendcap import SpendCap
@@ -1198,7 +1198,7 @@ async def dev_credits(request: Request):
             "per_line": 1, "coupons": book.coupons(), "wallets": wallets, "spend_cap": spend_cap().view()}
 
 
-agent_tables = AgentTables()
+agent_says: dict[str, int] = {}  # assistant table -> lines the assistant added
 
 
 def agent_cap():
@@ -1227,9 +1227,20 @@ class AgentLine(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+def agent_key(table):
+    """Opens one assistant table. Signed, not stored, so a review still gets in after a restart."""
+    return share_sign(f"agent-table:{table}")
+
+
+def check_agent_key(table, request):
+    if not hmac.compare_digest(agent_key(table).encode(), request.headers.get("x-table-key", "").encode()):
+        raise HTTPException(404, "table_not_found")
+
+
 def agent_session(table, request):
     """The assistant's own table. A wrong key and an unknown table look the same."""
-    if not agent_tables.opens(table, request.headers.get("x-table-key")) or table not in sessions:
+    check_agent_key(table, request)
+    if table not in sessions:
         raise HTTPException(404, "table_not_found")
     return sessions[table]
 
@@ -1265,8 +1276,9 @@ async def agent_open(body: AgentTable, request: Request):
     if not topic or not name:
         raise HTTPException(422, "topic_and_agent_required")
     async with session_creation_lock:
-        agent_tables.forget_closed(sessions)
-        if sum(state_of(sessions[t]) in ("talking", "summing_up") for t in agent_tables.keys) >= MAX_TALKING:
+        for gone in [t for t in agent_says if t not in sessions]:
+            del agent_says[gone]
+        if sum(s.source == "agent" and state_of(s) in ("talking", "summing_up") for s in sessions.values()) >= MAX_TALKING:
             raise HTTPException(429, "busy_try_later")
         if limiter.full("agent_table", "all", settings.agent_tables_per_day, 24 * 3600):
             raise HTTPException(429, "full_today")
@@ -1279,10 +1291,9 @@ async def agent_open(body: AgentTable, request: Request):
                           drift=body.drift, speed="fast", language=body.language)
         session.source, session.user_name, session.spend_cap = "agent", name, agent_cap()
         sessions[session.id], owners[session.id] = session, "agent"
-        key = agent_tables.add(session.id)
         await session.start(wait_for_user=True)
         await session.user_message(body.message.strip() or topic)
-    return {"key": key, "notice": NOTICE, **view_of(session)}
+    return {"key": agent_key(session.id), "notice": NOTICE, **view_of(session)}
 
 
 @app.get("/api/agent/tables/{table}")
@@ -1299,13 +1310,13 @@ async def agent_say(table: str, body: AgentLine, request: Request):
         raise HTTPException(409, "table_ended")
     if agent_cap().reached():
         raise HTTPException(503, "closed")
-    if agent_tables.says[table] >= MAX_SAYS:
+    if agent_says.get(table, 0) >= MAX_SAYS:
         raise HTTPException(409, "no_lines_left")
-    agent_tables.says[table] += 1
+    agent_says[table] = agent_says.get(table, 0) + 1
     if session.status == "paused":
         await session.resume("viewer_returned")
     await session.user_message(body.text.strip())
-    return {"ok": True, "lines_left": MAX_SAYS - agent_tables.says[table]}
+    return {"ok": True, "lines_left": MAX_SAYS - agent_says[table]}
 
 
 @app.post("/api/agent/tables/{table}/end")
@@ -1315,13 +1326,67 @@ async def agent_end(table: str, request: Request, after: int = Query(0, ge=0)):
     return await agent_answer(session, after, MAX_WAIT)
 
 
+OWNER_ANSWERS = ("useful", "partly", "not_useful")
+
+
+class AgentReview(BaseModel):
+    owner: Literal["useful", "partly", "not_useful"] | None = None  # the owner's own answer; None = did not say
+    owner_words: str = Field(default="", max_length=500)            # what the owner said, as they said it
+    liked: str = Field(default="", max_length=300)                  # the assistant's opinion
+    missing: str = Field(default="", max_length=300)                # the assistant's opinion
+    owner_agreed: bool = False
+
+
+def agent_reviews():
+    path, rows = Path(settings.data_dir) / "agent_reviews.jsonl", []
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines()[-5000:]:
+            try:
+                row = json.loads(line)
+                rows.append({"owner": None, "owner_words": "", "liked": "", "missing": "", "agent": "", "topic": "",
+                             "table": row["table"], "at": float(row["at"]), **row})
+            except (ValueError, KeyError, TypeError):
+                continue
+    return rows
+
+
+@app.post("/api/agent/tables/{table}/review", status_code=201)
+async def agent_review(table: str, body: AgentReview, request: Request):
+    """One review per finished table. It costs nothing, so it is welcome while the door is closed too."""
+    check_agent_key(table, request)
+    said = {key: getattr(body, key).strip() for key in ("owner_words", "liked", "missing")}
+    if not body.owner_agreed:
+        raise HTTPException(403, "ask_your_owner_first")
+    if not body.owner and not any(said.values()):
+        raise HTTPException(422, "review_empty")
+    if table in sessions:
+        if sessions[table].status != "ended":
+            raise HTTPException(409, "end_the_table_first")
+        saved = sessions[table].snapshot()
+    else:  # the owner may answer hours later
+        try:
+            saved = json.loads((Path(settings.data_dir) / f"{table}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise HTTPException(404, "table_not_found")
+    if any(row["table"] == table for row in agent_reviews()):
+        raise HTTPException(409, "already_reviewed")
+    row = {"at": time.time(), "table": table, "agent": saved.get("user_name", ""), "topic": saved.get("topic", ""),
+           "owner": body.owner, **said}
+    with (Path(settings.data_dir) / "agent_reviews.jsonl").open("a", encoding="utf-8") as out:
+        out.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return {"ok": True}
+
+
 class AgentDoorConfig(BaseModel):
     limit: float = Field(ge=0, le=100000)
     reset: bool = False
 
 
 def agent_door_view():
-    return {**agent_cap().view(), "today": agent_tables_today(), "per_day": settings.agent_tables_per_day}
+    rows = agent_reviews()
+    return {**agent_cap().view(), "today": agent_tables_today(), "per_day": settings.agent_tables_per_day,
+            "owners": {answer: sum(row["owner"] == answer for row in rows) for answer in OWNER_ANSWERS},
+            "reviews": rows[::-1][:100]}
 
 
 @app.get("/api/dev/agents")
