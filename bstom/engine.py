@@ -98,7 +98,8 @@ class Session:
         self.last_viewer = time.monotonic()
         self.auto_paused = False  # paused because nobody was watching, not by the user
         self.user_typing_until = 0.0  # monotonic time the user's "typing" signal lapses
-        # Who opened the table: "local" (this PC) or "share" with the visitor's random cookie id (no name).
+        # Who opened the table: "local" (this PC), "share" with the visitor's random cookie id (no name), or "agent"
+        # (somebody's AI assistant, agentdoor.py).
         self.source, self.visitor = "local", None
         self.user_name = ""  # the name the visitor set in their profile, for the developer view
         # Earlier tables with the same person that fit what they last said (memory.py; no model call).
@@ -1502,7 +1503,8 @@ class Session:
         before the friends answer."""
         try:
             if self.past is None:  # read once per table, off the event loop
-                owner = self.visitor if self.source == "share" and self.visitor else "local"
+                owner = ("agent" if self.source == "agent" else  # matches no record: an assistant remembers nothing
+                         self.visitor if self.source == "share" and self.visitor else "local")
                 self.past = await asyncio.to_thread(PastTables.load, self.settings.data_dir, owner, self.id)
             self.recalled, self.memory_cue = self.past.recall(text)
             if node := here(self.messages[:-1], self.topic, text):

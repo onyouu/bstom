@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -24,6 +24,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .accounts import AccountBook, LoginError, PendingLogins, google_person, google_url, space_of
+from .agentdoor import MAX_SAYS, MAX_TALKING, MAX_WAIT, NOTICE, AgentTables, DoorCap, state_of, view_of
 from .config import APP_REVISION, Settings
 from .credits import CreditBook, Wallet
 from .spendcap import SpendCap
@@ -270,6 +271,12 @@ async def origin_guard(request: Request, call_next):
         return response
     if request.method not in ("GET", "HEAD", "OPTIONS") and not same_origin(request.headers.get("origin"), request.headers.get("host")):
         return JSONResponse({"detail": "origin_denied"}, status_code=403)
+    if request.url.path == "/api/agent" or request.url.path.startswith("/api/agent/"):
+        # Other people's AI assistants: no cookie, no visit counted; each table has its own key.
+        request.state.visitor = None
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
     request.state.visitor = visitor_of(request)
     resign = request.state.visitor not in (None, "local") and cookie_visitor(request)[1]
     newcomer = None
@@ -1189,6 +1196,145 @@ async def dev_credits(request: Request):
     return {"enabled": settings.credits_enabled, "grant": book.grant_size, "cycle": book.cycle,
             "local_free": not settings.credits_local,
             "per_line": 1, "coupons": book.coupons(), "wallets": wallets, "spend_cap": spend_cap().view()}
+
+
+agent_tables = AgentTables()
+
+
+def agent_cap():
+    """What all assistant tables together may spend (data/meta/agent_cap.json), read once per data directory."""
+    path = str(Path(settings.data_dir) / "meta" / "agent_cap.json")
+    cap = spend_caps.get(path)
+    if cap is None:
+        cap = spend_caps[path] = DoorCap(path, settings.agent_spend_cap_usd, "total")
+    return cap
+
+
+def agent_tables_today():
+    return len(limiter.recent("agent_table", "all", 24 * 3600))
+
+
+class AgentTable(BaseModel):
+    topic: str = Field(min_length=1, max_length=500)
+    message: str = Field(default="", max_length=2000)   # the first line; the topic itself when empty
+    agent: str = Field(min_length=1, max_length=40)     # what the assistant calls itself, for the operator
+    language: Literal["ko", "en"] = "en"
+    drift: Literal["deep", "balanced", "wild"] = "balanced"
+    owner_agreed: bool = False
+
+
+class AgentLine(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+def agent_session(table, request):
+    """The assistant's own table. A wrong key and an unknown table look the same."""
+    if not agent_tables.opens(table, request.headers.get("x-table-key")) or table not in sessions:
+        raise HTTPException(404, "table_not_found")
+    return sessions[table]
+
+
+async def agent_answer(session, after, wait):
+    """Waits until the friends have finished talking (or `wait` is over), then gives every new line at once."""
+    until = time.monotonic() + wait
+    while True:
+        session.last_viewer = time.monotonic()  # an assistant that is reading keeps the table going
+        if session.status == "paused" and session.auto_paused:
+            await session.resume("viewer_returned")
+        if time.monotonic() >= until or state_of(session) not in ("talking", "summing_up"):
+            return view_of(session, after)
+        await asyncio.sleep(.4)
+
+
+@app.get("/api/agent")
+async def agent_door():
+    """Whether assistants are welcome right now, and what their owner should know first."""
+    left = max(0, settings.agent_tables_per_day - agent_tables_today())
+    return {"open": not agent_cap().reached() and left > 0, "tables_left_today": left, "notice": NOTICE,
+            "privacy": "/privacy", "friends": ["Mint", "Violet", "Pink"], "lines_per_table": MAX_SAYS,
+            "longest_wait_seconds": MAX_WAIT}
+
+
+@app.post("/api/agent/tables", status_code=201)
+async def agent_open(body: AgentTable, request: Request):
+    if agent_cap().reached():
+        raise HTTPException(503, "closed")
+    if not body.owner_agreed:
+        raise HTTPException(403, "ask_your_owner_first")
+    topic, name = body.topic.strip(), " ".join(body.agent.split())
+    if not topic or not name:
+        raise HTTPException(422, "topic_and_agent_required")
+    async with session_creation_lock:
+        agent_tables.forget_closed(sessions)
+        if sum(state_of(sessions[t]) in ("talking", "summing_up") for t in agent_tables.keys) >= MAX_TALKING:
+            raise HTTPException(429, "busy_try_later")
+        if limiter.full("agent_table", "all", settings.agent_tables_per_day, 24 * 3600):
+            raise HTTPException(429, "full_today")
+        if not limiter.allow("agent_address", address_of(request), settings.agent_tables_per_address, 24 * 3600):
+            raise HTTPException(429, "your_tables_used_up_today")
+        limiter.allow("agent_table", "all", settings.agent_tables_per_day, 24 * 3600)
+        await make_room()
+        mode = "compatible" if settings.live_available else "mock"
+        session = Session(topic, live if mode == "compatible" else mock, settings, mode, conversation_style="focused",
+                          drift=body.drift, speed="fast", language=body.language)
+        session.source, session.user_name, session.spend_cap = "agent", name, agent_cap()
+        sessions[session.id], owners[session.id] = session, "agent"
+        key = agent_tables.add(session.id)
+        await session.start(wait_for_user=True)
+        await session.user_message(body.message.strip() or topic)
+    return {"key": key, "notice": NOTICE, **view_of(session)}
+
+
+@app.get("/api/agent/tables/{table}")
+async def agent_read(table: str, request: Request, after: int = Query(0, ge=0), wait: int = Query(0, ge=0, le=MAX_WAIT)):
+    return await agent_answer(agent_session(table, request), after, wait)
+
+
+@app.post("/api/agent/tables/{table}/say")
+async def agent_say(table: str, body: AgentLine, request: Request):
+    session = agent_session(table, request)
+    if not body.text.strip():
+        raise HTTPException(422, "text_required")
+    if session.status == "ended":
+        raise HTTPException(409, "table_ended")
+    if agent_cap().reached():
+        raise HTTPException(503, "closed")
+    if agent_tables.says[table] >= MAX_SAYS:
+        raise HTTPException(409, "no_lines_left")
+    agent_tables.says[table] += 1
+    if session.status == "paused":
+        await session.resume("viewer_returned")
+    await session.user_message(body.text.strip())
+    return {"ok": True, "lines_left": MAX_SAYS - agent_tables.says[table]}
+
+
+@app.post("/api/agent/tables/{table}/end")
+async def agent_end(table: str, request: Request, after: int = Query(0, ge=0)):
+    session = agent_session(table, request)
+    await session.end()
+    return await agent_answer(session, after, MAX_WAIT)
+
+
+class AgentDoorConfig(BaseModel):
+    limit: float = Field(ge=0, le=100000)
+    reset: bool = False
+
+
+def agent_door_view():
+    return {**agent_cap().view(), "today": agent_tables_today(), "per_day": settings.agent_tables_per_day}
+
+
+@app.get("/api/dev/agents")
+async def dev_agents(request: Request):
+    require_developer(request)
+    return agent_door_view()
+
+
+@app.put("/api/dev/agents")
+async def dev_agents_config(body: AgentDoorConfig, request: Request):
+    require_developer(request)
+    agent_cap().configure(limit=body.limit, reset=body.reset)
+    return agent_door_view()
 
 
 class SpendCapConfig(BaseModel):

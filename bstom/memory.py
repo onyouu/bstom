@@ -176,7 +176,10 @@ def here(messages, topic, text):
 
 
 def owner_of(record):
-    """'local' for tables opened on this PC, otherwise the share visitor's cookie id."""
+    """'local' for tables opened on this PC, otherwise the share visitor's cookie id. A table opened by somebody's AI
+    assistant belongs to nobody: it is never remembered at another table."""
+    if record.get("source") == "agent":
+        return None
     return record.get("visitor") if record.get("source") == "share" and record.get("visitor") else "local"
 
 

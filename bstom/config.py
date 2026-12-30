@@ -148,6 +148,11 @@ class Settings(BaseSettings):
     spend_cap_usd: float = Field(0, ge=0, le=100000)
     spend_cap_cycle: Literal["total", "day", "month"] = "total"
     credits_local: bool = False
+    # The door for other people's AI assistants (bstom/agentdoor.py). 0 = closed. Like the cap above, only the first
+    # default: data/meta/agent_cap.json and developer mode change it.
+    agent_spend_cap_usd: float = Field(0, ge=0, le=100000)
+    agent_tables_per_day: int = Field(20, ge=1, le=10000)       # all assistants together
+    agent_tables_per_address: int = Field(4, ge=1, le=10000)    # a day, from one address
     # Brakes against abuse, per network address (bstom/guard.py; memory only, private networks not counted; 0 = off).
     guard_requests_per_minute: int = Field(600, ge=0, le=100000)   # all /api calls and live connections
     guard_tables_per_hour: int = Field(40, ge=0, le=100000)        # tables with a real model

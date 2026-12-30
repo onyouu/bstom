@@ -57,7 +57,8 @@ def table_stats(data, start, end, developers=frozenset()):
     """Cost, calls, friend lines and tables inside [start, end), from every table's event log (trash included).
 
     Visitor tables and visitors leave out the developer's own browsers; cost and lines count everything."""
-    out = {"cost": 0.0, "calls": 0, "lines": 0, "tables": 0, "visitor_tables": 0, "visitors": set(), "by_call": {}}
+    out = {"cost": 0.0, "calls": 0, "lines": 0, "tables": 0, "visitor_tables": 0, "visitors": set(), "by_call": {},
+           "agent_tables": 0, "agent_cost": 0.0}
     logs = glob.glob(os.path.join(data, "*.jsonl")) + glob.glob(os.path.join(data, "trash", "*.jsonl"))
     for log in logs:
         if os.path.basename(log) == "feedback.jsonl" or os.path.getmtime(log) < start:
@@ -66,6 +67,7 @@ def table_stats(data, start, end, developers=frozenset()):
         who = record.get("visitor") if record.get("source") == "share" else None
         if who in developers:
             who = None
+        agent = record.get("source") == "agent"  # opened by somebody's AI assistant: never a visitor
         try:
             handle = open(log, encoding="utf-8")
         except OSError:
@@ -84,6 +86,7 @@ def table_stats(data, start, end, developers=frozenset()):
                     info = event.get("data") or {}
                     cost = float(info.get("cost") or 0)
                     out["cost"] += cost
+                    out["agent_cost"] += cost if agent else 0
                     out["calls"] += 1
                     call = str(info.get("call") or "other")
                     out["by_call"][call] = out["by_call"].get(call, 0.0) + cost
@@ -91,6 +94,7 @@ def table_stats(data, start, end, developers=frozenset()):
                     out["lines"] += 1
                 elif kind == "session_started":
                     out["tables"] += 1
+                    out["agent_tables"] += agent
                     if who:
                         out["visitor_tables"] += 1
                 if who and kind in ("session_started", "user_spoke"):
@@ -227,6 +231,7 @@ def main():
         f"- 대화한 방문자: {people['talkers']}명 (처음 온 사람 {people['talkers'] - people['returning']}, 다시 온 사람 {people['returning']})",
         f"- 새로 기억된 브라우저: {people['new']}개 / 지금까지 전체 {people['total']}개",
         f"- 테이블: {today['tables']}개{change(today['tables'], before['tables'])}, 그중 방문자 {today['visitor_tables']}개",
+        f"- AI 손님(다른 사람의 AI 비서): 테이블 {today['agent_tables']}개, {money(today['agent_cost'])}",
         f"- 크레딧: {credits['wallets']}명이 {credits['used']:,} 사용, 하루치({credits['grant']})를 다 쓴 사람 {credits['ran_out']}명",
         f"- 새 의견(피드백): {notes}건",
         "",

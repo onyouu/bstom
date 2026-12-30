@@ -4,6 +4,7 @@ import {request,EngineError} from '../data/engine';
 import {Button,Card} from '../components/ui';
 import {PageHeading} from './Pages';
 import {CreditPanel} from './DevCredits';
+import {AgentPanel} from './DevAgents';
 import {DevTimeline} from './DevTimeline';
 
 type Visitor={id:string;name:string;ip:string;device:string;first_seen:number;last_seen:number;online:boolean;visits:number;days:number;developer?:boolean;account?:boolean;consent?:{version:string;at:number}};
@@ -27,7 +28,7 @@ function ago(now:number,then:number){
   return new Date(then*1000).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 }
 const who=(t:{user_name?:string;visitor?:string|null;source?:string})=>
-  t.user_name||(t.visitor?`방문자 ${t.visitor.slice(0,4)}`:t.source==='share'?'방문자':'이 PC');
+  t.source==='agent'?`AI 손님 ${t.user_name||''}`.trim():t.user_name||(t.visitor?`방문자 ${t.visitor.slice(0,4)}`:t.source==='share'?'방문자':'이 PC');
 
 export function DevPage(){
   const [view,setView]=useState<Overview|null>(null);
@@ -107,6 +108,7 @@ export function DevPage(){
       <LengthPanel tick={tick}/>
       <UsagePanel usage={usage} now={now} onRefresh={()=>setUsageTick(n=>n+1)}/>
       <CreditPanel tick={tick}/>
+      <AgentPanel tick={tick}/>
       <div className="dev-grid">
         <div className="dev-col">
           <Card className="dev-card">
