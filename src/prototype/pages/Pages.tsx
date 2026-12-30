@@ -117,8 +117,8 @@ export function TopicPage({
           `Each line a friend says uses ${credits.per_line ?? 1} credit. Your own lines are free. ${(credits.remaining ?? 0).toLocaleString()} credits left`)}
       </p>}
       {credits?.enabled && credits.service_full && <p className="credit-hint">
-        {tr('오늘 준비한 AI 대화가 모두 소진됐어요. 친구들이 쉬는 중이라 지금은 새 대화를 시작할 수 없어요.',
-          'Today\'s AI conversation budget is used up. The friends are resting, so a new chat cannot start right now.')}
+        {tr('준비한 AI 대화 예산을 다 써서 친구들이 쉬고 있어요. 예산이 채워지면 다시 시작할 수 있어요.',
+          'The AI budget for this site is used up, so the friends are resting. New chats can start once it is refilled.')}
       </p>}
     </div>
   );

@@ -8,6 +8,7 @@ import re
 import secrets
 import time
 from contextlib import asynccontextmanager
+from html import escape
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
@@ -326,9 +327,40 @@ async def privacy():
     return FileResponse(STATIC / "privacy.html", headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/")
-async def index():
-    return FileResponse(STATIC / "index.html")
+# The page's name and introduction, as a link preview (Reddit, KakaoTalk, search) and the browser tab show them.
+SHARE_CARD = "/static/assets/pastel/branding/share-card.jpg"  # 1200 x 630
+INTRO = {
+    "ko": ("BSTOM · 생각이 자라는 원탁",
+           "성격이 다른 AI 친구 셋과 원탁에 둘러앉아 생각을 키워요. 주제를 하나 꺼내면 친구들이 이야기를 나누고, "
+           "끝나면 정리까지 해 줘요. 가입 없이 바로 시작할 수 있어요.", "ko_KR", "BSTOM 로고와 네 친구"),
+    "en": ("BSTOM · A round table where ideas grow",
+           "Brainstorm with three AI friends who each see things their own way. Bring a topic, listen in or join the "
+           "talk, and leave with a summary. No sign-up needed.", "en_US", "The BSTOM logo with its four friends"),
+}
+
+
+def intro_language(request):
+    """Korean for browsers that ask for it first and for KakaoTalk's previews; English for everyone else, since most
+    preview readers name no language."""
+    first = request.headers.get("accept-language", "").strip().lower()
+    return "ko" if first.startswith("ko") or "kakaotalk" in request.headers.get("user-agent", "").lower() else "en"
+
+
+@app.api_route("/", methods=["GET", "HEAD"])  # some preview readers ask with HEAD first
+async def index(request: Request):
+    language = intro_language(request)
+    title, about, locale, alt = INTRO[language]
+    # Previews need full addresses. TrustedHostMiddleware has already checked the host name; escape() covers the port.
+    site = f"{'https' if is_https(request) else 'http'}://{request.headers.get('host', '')}"
+    tags = "".join(f'<meta {kind}="{name}" content="{escape(value)}">' for kind, name, value in (
+        ("name", "description", about), ("property", "og:type", "website"), ("property", "og:site_name", "BSTOM"),
+        ("property", "og:title", title), ("property", "og:description", about), ("property", "og:locale", locale),
+        ("property", "og:url", site + "/"), ("property", "og:image", site + SHARE_CARD),
+        ("property", "og:image:width", "1200"), ("property", "og:image:height", "630"),
+        ("property", "og:image:alt", alt), ("name", "twitter:card", "summary_large_image")))
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    page = re.sub(r'<meta name="description"[^>]*><title>[^<]*</title>', lambda _: f"{tags}<title>{escape(title)}</title>", page)
+    return HTMLResponse(page.replace('<html lang="ko">', f'<html lang="{language}">'), headers={"Vary": "Accept-Language"})
 
 
 SHARE_PAGE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
