@@ -14,7 +14,7 @@ from .dialogue import dialogue_context, response_target
 from .prompts import in_language, participation_kinds
 from .characters import LANGUAGES, make_agents
 from .variety import DRIFT, STALE, drift_fit, has_sentence_end, legacy_turn_shape, tidy_cut, turn_shape
-from .thinking import IdeaBoard
+from .thinking import IdeaBoard, asked_part
 from .consolidate import agent_notes, apply_model_notes, brief, consolidate, model_messages, new_memory
 from .compass import FRESH_BACK, FRESH_LINES, Compass, freshness, newness
 from .goal import draft_goal, goal_messages, parse_goal
@@ -69,6 +69,7 @@ class Session:
         self.goal = goal.strip()
         self.goal_source = "given" if self.goal else ""
         self.goal_task = None
+        self.focus_id = None  # the user's line that turned the table to a new question; the topic before that
         self.messages = []
         self.retained_message_ids = []
         self.events = deque(maxlen=2000)
@@ -175,7 +176,7 @@ class Session:
         return {"id": self.id, "topic": self.topic, "mode": self.mode, "status": self.status,
                 "theme": self.theme,
                 "conversation_style": self.conversation_style, "goal": self.goal, "goal_source": self.goal_source,
-                "drift": self.drift, "speed": self.speed, "language": self.language,
+                "focus_id": self.focus_id, "drift": self.drift, "speed": self.speed, "language": self.language,
                 "source": self.source, "visitor": self.visitor, "user_name": self.user_name,
                 "retained_message_ids": list(self.retained_message_ids),
                 "provider_wait": self.provider.gate.wait_status() if hasattr(self.provider, "gate") else None,
@@ -273,17 +274,30 @@ class Session:
         before = self.current_flow()
         if flow:
             self.jev_flow = flow
-        board.apply_intent(intent)
+        if board.apply_intent(intent):
+            line = self.ledger().lines[board.frame["last_turn"] - 1]
+            self.focus_id = line["id"]
+            self.emit("focus_changed", text=self.aim()[0])
         now = self.current_flow()
         if now != before:
             self.emit("thinking_flow", flow=now, by_rules=board.flow(), by_jev=flow)
+
+    def aim(self):
+        """What the table is on now, and the turn it began at: the user's newest question when they moved on to
+        another one, else the goal card or the topic (turn None). Local, no model call."""
+        if self.focus_id and not self.settings.goal_card:  # a goal card is already rewritten from the user's lines
+            line = next((l for l in self.ledger().lines if l["id"] == self.focus_id), None)
+            if line:
+                return asked_part(line["text"]), line["turn"]
+        return self.goal or self.topic, None
 
     def compass_reading(self):
         """The invisible hand's reading of the table (compass.py): its stage and, when something needs
         coordinating, the next line's move. Local, no model call; None when it is switched off."""
         if not (self.settings.thinking_engine and self.settings.compass):
             return None
-        return self.compass.read(drift=self.drift, goal=self.goal or self.topic, lines=self.ledger().lines,
+        goal, since = self.aim()
+        return self.compass.read(drift=self.drift, goal=goal, since=since, lines=self.ledger().lines,
                                  board=self.thinking(), count=len(self.messages),
                                  names={a.id: a.name for a in self.agents}, handoff=self.settings.compass_handoff)
 
@@ -336,7 +350,7 @@ class Session:
                 and self.settings.compass):
             return
         lines = self.ledger().lines
-        words = freshness(lines, self.goal or self.topic)
+        words = freshness(lines, self.aim()[0])
         meaning = newness(lines, self.meanings) if self.meanings else None
         score = self.compass.heat.observe(plans, words if meaning is None or words is None else min(words, meaning))
         parts = {k: round(v, 2) for k, v in (("words", words), ("meaning", meaning)) if v is not None}
@@ -1705,6 +1719,7 @@ class Session:
                             if isinstance(m, dict) and "speaker" in m and "name" in m]
         session.retained_message_ids = [str(i) for i in record.get("retained_message_ids") or []]
         session.goal_source = str(record.get("goal_source") or session.goal_source)
+        session.focus_id = record.get("focus_id")
         memory = record.get("memory")
         if isinstance(memory, dict) and memory.get("version") is not None:
             session.memory_state = memory

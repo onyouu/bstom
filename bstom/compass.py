@@ -44,7 +44,9 @@ the same ideas still ends) and, without JEV (rules fallback, mock), the old fixe
 
 The depth picked when the table opens (deep / balanced / wild) sets how many ideas count as enough, how long
 the table roams before gathering and how far it may wander before it is bridged back. The goal is the
-table's goal card when there is one, else the topic, plus the user's latest line.
+table's goal card when there is one, else the topic, plus the user's latest line. When the user moves on to another
+question (JEV's intent new_topic), that question is the goal from then on. (Live table 2026-12-31: after "and what
+do we have for dessert" every step still named the first topic, the main dish, and pulled the friends back to it.)
 """
 import re
 
@@ -299,11 +301,12 @@ class Compass:
 
     # ---- reading --------------------------------------------------------------------------------------
 
-    def read(self, *, drift, goal, lines, board, count, names, handoff=True):
+    def read(self, *, drift, goal, lines, board, count, names, handoff=True, since=None):
         """Where the table is and, if something needs coordinating, the next line's move.
 
         lines: ledger lines (turn, speaker, text, links_to, relation). board: the idea board, synced.
-        count: messages so far (for cooldowns). Returns {"stage", "label"} plus kind/move/hint/key when the
+        count: messages so far (for cooldowns). since: the turn the goal was asked at, when it is a question the
+        user moved on to rather than the topic. Returns {"stage", "label"} plus kind/move/hint/key when the
         next line should coordinate something."""
         drift = drift if drift in OPEN_IDEAS else "balanced"
         last_user = next((l for l in reversed(lines) if l["speaker"] == "user"), None)
@@ -343,8 +346,12 @@ class Compass:
                 out["label"] = STAGES["gather"] + " / 이번에 필요한 일: " + STEPS["recheck"]
             return out
         target = " ".join(x for x in (goal, last_user["text"][:200] if last_user else "") if x)
+        if since:
+            # Answers rarely repeat the question's words ("dessert?" - "ice cream"): the first ones say what it is about.
+            answers = [l["text"] for l in lines if l["turn"] > since and l["speaker"] != "user"][:FRAME_LINES]
+            target = " ".join([target, *answers])
         step = (self._mediate(lines, board, last_user, names, count)
-                or self._settle(lines, board, names, goal, count)
+                or self._settle(lines, board, names, goal, count, since)
                 or self._bridge(lines, stretch, target, goal, drift, count)
                 or (self._widen(stretch, target, goal, drift, count) if stage != "gather" else None)
                 or (self._spread(stretch, board, goal, drift, count, names) if stage == "develop" else None)
@@ -417,13 +424,13 @@ class Compass:
                                  "그 반론을 풀어 안을 살리는 쪽으로 조율해. 정말 안 되는 이유가 있으면 대신 고칠 점을 분명히.")}
         return None
 
-    def _settle(self, lines, board, names, goal, count):
+    def _settle(self, lines, board, names, goal, count, since=None):
         if self._cooling("settle", count) or not lines:
             return None
         now = lines[-1]["turn"]
         for node in reversed(board.nodes):
-            if now - node["last"] > 4:
-                continue
+            if now - node["last"] > 4 or (since and node["last"] < since):
+                continue  # not talked about lately, or a split from before the user moved on
             backers = [s for s in node["supporters"] if s not in node["objectors"]]
             if not node["objectors"] or len(backers) < 2:
                 continue

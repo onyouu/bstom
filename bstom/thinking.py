@@ -66,7 +66,9 @@ USER_INTENTS = {
     "decide": "이미 나온 것들 중에서 고르거나 하나로 정해 달라는 요청(새로 더 찾아 달라는 말은 아님)",
     "direction": "따라야 할 지시·조건·요청",
     "opinion": "의견·취향(친구는 동의도 반대도 가능)",
-    "question": "친구들에게 묻는 질문",
+    "new_topic": "정하거나 찾을 대상이 지금까지와 다른 것으로 바뀜. 지금까지 이야기하던 문제를 떠난 새 질문·부탁은 물론, 같은 상황에서 "
+                 "이어지는 말이라도 이제 다른 것을 묻거나 부탁하면 이것이다(같은 대상의 다른 안을 바라면 redirect)",
+    "question": "지금까지 이야기하던 바로 그 대상이나 이미 나온 안에 대해 방법·비용·이유 등을 더 묻는 질문",
     "info": "상황·정보 제공",
     "chat": "가벼운 말",
     "none": "최근 발언이 사용자 말이 아님",
@@ -115,6 +117,13 @@ def _closeness(own, parts):
 def short(text, limit=40):
     text = re.split(r"(?<=[.!?。])\s+|\n", (text or "").strip())[0]
     return text if len(text) <= limit else text[:limit].rstrip() + "…"
+
+
+def asked_part(text):
+    """The user's line from the sentence that asks on: "잘 먹었다! 후식은 뭐 먹지?" is about the dessert."""
+    parts = re.split(r"(?<=[.!?。])\s+|\n", (text or "").strip())
+    start = next((i for i, part in enumerate(parts) if _ASK.search(part) or _DIRECT.search(part)), len(parts) - 1)
+    return " ".join(part for part in parts[start:] if part)
 
 
 class IdeaBoard:
@@ -297,11 +306,17 @@ class IdeaBoard:
 
     def apply_intent(self, intent):
         """JEV's reading of the user's latest line, which wins over the word rules (it reads '영상만?' as a
-        request to look elsewhere without a word list). Applied once per user line."""
+        request to look elsewhere without a word list). Applied once per user line. True when the line turned the
+        table to a new question (new_topic after the friends have talked)."""
         frame = self.frame
         if intent not in USER_INTENTS or intent == "none" or not frame["last_turn"] or frame.get("intent_for") == frame["last_turn"]:
-            return
+            return False
         frame["intent_for"] = frame["last_turn"]
+        if intent == "new_topic":
+            frame["redirect"] = None  # nothing to move away from: the table just goes on to the new question
+            # A new question asked as "pick one" has nothing on the table to pick from yet.
+            frame["last_kind"] = "direction" if frame["last_kind"] in ("direction", "decide", "redirect") else "question"
+            return bool(self.friend_lines())
         if intent == "redirect" and not frame.get("redirect"):
             frame["redirect"] = self._away(frame["exclude"][-2:] if frame["last_kind"] == "redirect" else ())
         elif intent != "redirect" and frame["last_kind"] == "redirect" and not frame["exclude"]:
@@ -310,6 +325,7 @@ class IdeaBoard:
             intent = "direction"  # nothing to choose from yet: the friends have to find it first
         if intent != "direction" or frame["last_kind"] != "decide":  # "direction" covers any request, so it does not undo it
             frame["last_kind"] = intent
+        return False
 
     # ---- reading ----------------------------------------------------------------------------------------
 
