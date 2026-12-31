@@ -30,6 +30,7 @@ def door(tmp_path, monkeypatch):
         monkeypatch.setattr(appmod, name, {})
     monkeypatch.setattr(appmod, "limiter", Limiter())
     monkeypatch.setattr(appmod, "agent_says", {})
+    monkeypatch.setattr(appmod, "shared_tables", 0)
     monkeypatch.setattr(appmod, "live", appmod.mock)
     # No Origin header and no cookie jar in use, like curl.
     with TestClient(app, base_url=SITE, client=("8.8.8.8", 50000)) as curl:
