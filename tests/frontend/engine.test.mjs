@@ -304,6 +304,16 @@ test('the flow has no catch-up cards, likes or ask picker; the start screen has 
   assert.ok(!start.includes('대화 길이'));
 });
 
+test('the start screen offers ready topics that open a table in one click, and none while one is opening',()=>{
+  const picked=[],props={topic:'',setTopic:()=>{},onNext:()=>{},selected:['mint'],onSelected:()=>{},onStarter:title=>picked.push(title)};
+  const starters=html=>html.match(/<div class="starters".*?<\/div>/s)?.[0]||'';
+  const ready=starters(renderToStaticMarkup(React.createElement(TopicPage,props)));
+  assert.equal((ready.match(/<button/g)||[]).length,4);
+  assert.ok(ready.includes('삼겹살과 최고의 조합')&&!ready.includes('disabled'));
+  assert.equal((starters(renderToStaticMarkup(React.createElement(TopicPage,{...props,busy:true}))).match(/disabled/g)||[]).length,4);
+  assert.equal(starters(renderToStaticMarkup(React.createElement(TopicPage,{...props,onStarter:undefined}))),'');
+});
+
 test('the wrap-up shows proposals, disputed points, next steps and kept ideas when a table ends',()=>{
   const {WrapUp}=load('src/prototype/components/WrapUp.tsx');
   const messages=[{id:'u',speaker:'user',text:'잔반 줄이기'},{id:'m1',speaker:'mint',text:'식판 눈금'},{id:'m2',speaker:'purple',text:'세척하면 떨어져'}];

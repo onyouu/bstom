@@ -595,6 +595,7 @@ function App() {
                   onDrift={setDrift}
                   credits={credits}
                   onNotice={()=>setNotice(true)}
+                  onStarter={title=>void start(title)}
                 />
               )}
               {route === "agents" && (

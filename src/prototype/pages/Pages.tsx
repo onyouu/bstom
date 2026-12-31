@@ -58,6 +58,14 @@ export function PageHeading({
   );
 }
 let introShown = false;
+/** Topics to start with in one click, for someone who does not know yet what to type. They go to the table as the
+ *  person's own words, like any other topic. */
+const STARTERS:[string,string][]=[
+  ['삼겹살과 최고의 조합','Best pizza combo'],
+  ['돈 안 드는 깜짝 생일 파티','Free surprise party'],
+  ['학교 축제 부스 아이디어','School fair booth'],
+  ['무인도에 챙길 세 가지','Desert island picks'],
+];
 export function TopicPage({
   topic,
   setTopic,
@@ -71,6 +79,7 @@ export function TopicPage({
   projectSlot,
   credits,
   onNotice,
+  onStarter,
 }: {
   topic: string;
   setTopic: (s: string) => void;
@@ -87,6 +96,8 @@ export function TopicPage({
   credits?:Credits;
   /** Opens the full notice; its one-line version stays under the form, since nothing else tells a new visitor. */
   onNotice?:()=>void;
+  /** Opens a table on one of the ready topics at once. */
+  onStarter?:(topic:string)=>void;
 }) {
   const full=selected.length>=MAX_FRIENDS;
   const [intro]=useState(()=>!introShown);
@@ -114,6 +125,10 @@ export function TopicPage({
           {projectSlot}
         </div>
       </InputField>
+      {onStarter && <div className="starters" role="group" aria-labelledby="starters-label">
+        <p id="starters-label">{tr('눌러서 바로 시작해도 돼요','Or start with one of these')}</p>
+        {STARTERS.map(text=>{const title=tr(...text);return <button type="button" key={text[0]} disabled={busy||!selected.length} onClick={()=>onStarter(title)}>{title}</button>;})}
+      </div>}
       {credits?.enabled && <p className="credit-hint">
         <Coins size={14} aria-hidden="true" />
         {tr(`친구가 한 마디 할 때마다 ${credits.per_line ?? 1} 크레딧을 써요. 내 말은 무료예요. 지금 ${(credits.remaining ?? 0).toLocaleString()} 크레딧 남음`,
