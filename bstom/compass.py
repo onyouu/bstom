@@ -57,6 +57,12 @@ from .thinking import short, terms
 _PUSHBACK = re.compile(r"별로|안\s*돼|안\s*될|어렵|힘들|무리|반대(?!로)|글쎄|아닌\s*것\s*같|걱정|위험|문제는|문제야|"
                        r"won't work|not sure|I doubt|risky|the problem is", re.I)
 
+# "One more look" while the table is choosing: a line (or a sentence in it) that opens with "잠깐" / "wait" and names
+# what the picks skipped. Words that only say it went too fast name nothing.
+_HOLD = re.compile(r"(?:^|[.!?…~]\s+)\W*((?:잠깐만?|잠시만|wait|hold on)\s*[,.!…~:—–-].*)", re.I | re.S)
+_MOOD = re.compile(r"잠깐만?|잠시만|너무|빨리|빨라\w*|빠른\w*|성급\w*|정한\w*|정하\w*|결정\w*|같아\w*|"
+                   r"\b(?:wait|hold on|too|fast|quick(?:ly)?|soon|we|agreed|decided|deciding|picked|this|that|feels?)\b", re.I)
+
 # Distinct new ideas a stretch needs before it is past opening (deep digs into few, wild wants many).
 OPEN_IDEAS = {"deep": 2, "balanced": 3, "wild": 5}
 # Without JEV scores (rules fallback, mock): friend lines since the user last spoke (or pressed continue) before
@@ -101,6 +107,8 @@ HEAT_COLD = .4    # cold whatever the peak (a stretch that never warmed up)
 THIN_IDEAS = 2
 # Friend lines of picks after the user asked for a decision (every friend once, or this many) before the closing line.
 DECIDE_LINES = 4
+# Words a "one more look" call needs beyond the mood ones before it counts as naming something.
+GAP_WORDS = 2
 # Lines spent gathering before the table concludes this round.
 GATHER_LINES = 2
 # Friend lines in a row that miss the goal before the table is bridged back. Deep has none: its anchor already
@@ -133,6 +141,7 @@ STAGES = {"open": "펼치기: 아직 생각이 적어 새 가지를 여는 중",
           "gather": "모으기: 목표에 가장 맞는 안으로 좁히는 중",
           "handed": "마무리: 정리해서 사용자에게 넘김"}
 STEPS = {"decide": "사용자가 부탁한 대로 하나로 정하기",
+         "recheck": "정하기 전에 빠뜨린 것 하나 보기",
          "mediate": "사용자의 바람과 친구의 반론을 잇기",
          "settle": "갈린 의견의 판가름 기준 찾기",
          "bridge": "목표로 돌아오는 다리 놓기",
@@ -206,6 +215,15 @@ def newness(lines, vectors):
     if not gaps:
         return None
     return max(0., min(1., (sum(gaps) / len(gaps) - NEW_LOW) / (NEW_HIGH - NEW_LOW)))
+
+
+def skipped(text):
+    """What a "one more look" line says the picks skipped, from "잠깐" / "wait" on; None when it calls for no second
+    look or names nothing (only that it went too fast). Local."""
+    found = _HOLD.search(text or "")
+    if not found or len(terms(_MOOD.sub(" ", found[1]))) < GAP_WORDS:
+        return None
+    return found[1].strip()
 
 
 class Heat:
@@ -321,6 +339,8 @@ class Compass:
                 and any(l["speaker"] != "user" and l["turn"] < start for l in lines)):
             out.update(stage="gather", label=STAGES["gather"] + " / 이번에 필요한 일: " + STEPS["decide"], thin=False)
             out.update(self._decide(stretch, names) or ({"kind": "conclude"} if handoff else {}))
+            if out.get("recheck"):
+                out["label"] = STAGES["gather"] + " / 이번에 필요한 일: " + STEPS["recheck"]
             return out
         target = " ".join(x for x in (goal, last_user["text"][:200] if last_user else "") if x)
         step = (self._mediate(lines, board, last_user, names, count)
@@ -336,10 +356,20 @@ class Compass:
         return out
 
     def _decide(self, stretch, names):
-        """The user asked for a choice: pick, second or counter with something already said, close. None when done."""
+        """The user asked for a choice: pick, second or counter with something already said, close. None when done.
+
+        One more look, once per choice: a friend after the first pick may stop the table by naming what the picks
+        skipped. The next friend answers it, and the closing line has to deal with it."""
         if self.decided:
             return None
         step = {"kind": "decide", "move": "decide"}
+        held = next(((i, l, gap) for i, l in enumerate(stretch) if i and (gap := skipped(l["text"]))), None)
+        answered = held and any(l["speaker"] != held[1]["speaker"] for l in stretch[held[0] + 1:])
+        if held and not answered and len(stretch) <= DECIDE_LINES:
+            return {**step, "recheck": True, "reply_to": held[1].get("id"),
+                    "hint": f"정하기 전에 {_name(names, held[1]['speaker'])}가 빠뜨린 걸 짚었어: {quoted(short(held[2], 80))}. "
+                            "지금 고르려는 안이 거기서 괜찮은지 먼저 구체적으로 답해. 괜찮거나 조금 고쳐서 풀리면 그 안으로 가고, 안 풀리면 "
+                            "이미 나온 안 중 풀리는 걸로 바꿔 골라. 새 안이나 다른 걱정은 꺼내지 마."}
         if not stretch:
             return {**step, "hint": "사용자가 지금까지 나온 것 중에서 정해 달라고 했어. 사용자가 말한 조건에 가장 맞는 안 하나를 이름을 대고 골라. "
                                     "이유는 하나만. 딱 맞는 게 없으면 그중 하나를 조금 고쳐도 되지만 새로 여러 개를 늘어놓지는 마."}
@@ -347,10 +377,14 @@ class Compass:
             first = stretch[0]
             return {**step, "hint": f"사용자가 하나로 정해 달라고 했고 {_name(names, first['speaker'])}가 {quoted(short(first['text'], 60))}라고 골랐어. "
                                     "동의하면 동의한다고 말하고 실제로 쓸 때 챙길 것 하나만 보태. 동의하지 않으면 이미 나온 안 중 다른 하나를 "
-                                    "이유와 함께 골라. 새 안은 꺼내지 마."}
+                                    "이유와 함께 골라. 새 안은 꺼내지 마."
+                                    + ("" if held else " 단, 사용자가 말한 조건이나 실제로 쓸 때 문제가 될 만한 것 중 아무도 안 본 게 정말 있으면 "
+                                       "'잠깐,'(영어로는 'Wait,')으로 시작해 그게 무엇인지 콕 집어 말해. 그냥 너무 빨리 정했다는 말은 하지 말고, "
+                                       "없으면 억지로 만들지 마.")}
         return {**step, "close": True,
                 "hint": "모두 한 번씩 골랐어. 지금까지 더 많은 친구가 민 안 하나로 정하고, 사용자에게 그걸로 하자고 이름을 대며 분명히 말해. "
-                        "다른 후보를 다시 견주거나 새 안을 꺼내지 마."}
+                        + (f"그 안이 앞에서 나온 {quoted(short(held[2], 60))}에는 어떻게 답이 되는지도 짧게 넣어. " if held else "")
+                        + "네가 앞에서 다른 안을 골랐으면 왜 바꿨는지 한마디 해. 다른 후보를 다시 견주거나 새 안을 꺼내지 마."}
 
     def _mediate(self, lines, board, last_user, names, count):
         if self._cooling("mediate", count):

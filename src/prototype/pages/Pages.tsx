@@ -70,6 +70,7 @@ export function TopicPage({
   onDrift,
   projectSlot,
   credits,
+  onNotice,
 }: {
   topic: string;
   setTopic: (s: string) => void;
@@ -84,6 +85,8 @@ export function TopicPage({
   projectSlot?:ReactNode;
   /** Shown under the form so the cost of a table is known before it starts. */
   credits?:Credits;
+  /** Opens the full notice; its one-line version stays under the form, since nothing else tells a new visitor. */
+  onNotice?:()=>void;
 }) {
   const full=selected.length>=MAX_FRIENDS;
   const [intro]=useState(()=>!introShown);
@@ -119,6 +122,10 @@ export function TopicPage({
       {credits?.enabled && credits.service_full && <p className="credit-hint">
         {tr('준비한 AI 대화 예산을 다 써서 친구들이 쉬고 있어요. 예산이 채워지면 다시 시작할 수 있어요.',
           'The AI budget for this site is used up, so the friends are resting. New chats can start once it is refilled.')}
+      </p>}
+      {onNotice && <p className="credit-hint notice-line">
+        <span>{tr('대화는 서버에 저장되고 운영자가 볼 수 있어요. 개인정보는 적지 마세요.','Chats are stored and the operator can read them. Please leave out personal details.')}</span>
+        <button type="button" className="text-link" onClick={onNotice}>{tr('자세히','Details')}</button>
       </p>}
     </div>
   );

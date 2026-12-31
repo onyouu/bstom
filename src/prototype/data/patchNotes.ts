@@ -5,6 +5,17 @@ export type PatchNote = {id:string; date:string; title:[string,string]; items:[s
 
 export const PATCH_NOTES:PatchNote[] = [
   {
+    id:'2026-12-31a',
+    date:'2026-12-31',
+    title:['들어오면 바로 시작해요','Start right away'],
+    items:[
+      ['처음 들어올 때 뜨던 안내 창을 없앴어요. 안내는 주제 입력창 아래 "자세히"에서 볼 수 있어요.',
+       'The notice that opened on a first visit is gone. You can read it under the topic box, at "Details".'],
+      ['하나를 골라 달라고 하면, 정하기 전에 친구가 "잠깐," 하고 빠뜨린 점을 짚을 때가 있어요.',
+       'When you ask them to pick one, a friend may say "Wait," and point out something missed before they settle.'],
+    ],
+  },
+  {
     id:'2026-12-30a',
     date:'2026-12-30',
     title:['골라 달라고 하면 하나로 정해요','Ask them to pick and they will'],
@@ -165,9 +176,14 @@ export const PATCH_NOTES:PatchNote[] = [
 const KEY='bstom.patch';
 export const LATEST_PATCH=PATCH_NOTES[0]?.id||'';
 
-/** Whether this browser has not yet seen the latest notes. */
+/** Whether to show the latest notes. A browser here for the first time has nothing to compare with, so it is only
+ *  marked as up to date. ('bstom.notice' was left by the entry notice that stood here until 2026-12-31.) */
 export function patchUnseen(){
-  try{return !!LATEST_PATCH&&localStorage.getItem(KEY)!==LATEST_PATCH;}catch{return false;}
+  try{
+    const seen=localStorage.getItem(KEY);
+    if(seen===null&&localStorage.getItem('bstom.notice')===null){rememberPatch();return false;}
+    return !!LATEST_PATCH&&seen!==LATEST_PATCH;
+  }catch{return false;}
 }
 export function rememberPatch(){
   try{localStorage.setItem(KEY,LATEST_PATCH);}catch{}

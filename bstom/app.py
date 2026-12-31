@@ -725,21 +725,6 @@ async def history(session_id: str, request: Request):
     return saved
 
 
-class Consent(BaseModel):
-    version: str = Field(min_length=1, max_length=40)
-
-
-@app.post("/api/consent")
-async def consent(body: Consent, request: Request):
-    """The visitor agreed to the entry notice; kept next to this phone's or PC's visit counts."""
-    who = visitor(request)
-    if who in visitors:
-        visitors[who]["consent"] = {"version": body.version, "at": time.time()}
-        visitors[who]["real"] = True
-        save_visitors()
-    return {"ok": True}
-
-
 # ---------------------------------------------------------------- optional sign-in (bstom/accounts.py)
 
 GUEST_COOKIE = "bstom_guest"   # the guest this browser was, when its tables stayed out of the account
@@ -951,7 +936,6 @@ def visit_stats(people, now):
     return {"visitors": len(outside), "returning": returning,
             "return_rate": round(returning / len(outside), 3) if outside else 0,
             "multi_day": sum(p.get("days", 1) >= 2 for p in outside),
-            "consented": sum(bool(p.get("consent")) for p in outside),
             "today": sum(p.get("last_day") == today for p in outside),
             "week": sum(p["last_seen"] >= week_ago for p in outside),
             "visits": sum(p.get("visits", 1) for p in outside)}

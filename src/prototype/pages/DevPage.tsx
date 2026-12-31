@@ -7,8 +7,8 @@ import {CreditPanel} from './DevCredits';
 import {AgentPanel} from './DevAgents';
 import {DevTimeline} from './DevTimeline';
 
-type Visitor={id:string;name:string;ip:string;device:string;first_seen:number;last_seen:number;online:boolean;visits:number;days:number;developer?:boolean;account?:boolean;consent?:{version:string;at:number}};
-type Stats={visitors:number;consented:number;returning:number;return_rate:number;multi_day:number;today:number;week:number;visits:number};
+type Visitor={id:string;name:string;ip:string;device:string;first_seen:number;last_seen:number;online:boolean;visits:number;days:number;developer?:boolean;account?:boolean};
+type Stats={visitors:number;returning:number;return_rate:number;multi_day:number;today:number;week:number;visits:number};
 type Table={id:string;topic:string;mode:string;status:string;source:string;visitor:string|null;user_name:string;
   messages:number;user_lines:number;watching:number;visible?:number;calls?:number;cost?:number|null;unused_cost?:number|null;pause_reason?:string|null;phase?:string|null;quiet_reason?:string|null;created:number;updated_at:number};
 type Overview={now:number;visitors:Visitor[];tables:Table[];stats?:Stats;share:{open:boolean;tables:number;max_tables:number}};
@@ -97,7 +97,6 @@ export function DevPage(){
       </div>
       {view?.stats&&<div className="stats-grid dev-stats dev-return" aria-label="재방문 통계 (내 방문 제외)">
         <Card><strong>{view.stats.visitors}</strong><span>기억된 기기 (나 제외)</span></Card>
-        <Card><strong>{view.stats.consented}</strong><span>안내에 동의한 기기</span></Card>
         <Card><strong>{view.stats.returning}</strong><span>다시 온 기기</span></Card>
         <Card><strong>{Math.round(view.stats.return_rate*100)}%</strong><span>재방문율</span></Card>
         <Card><strong>{view.stats.multi_day}</strong><span>이틀 이상 온 기기</span></Card>
@@ -122,7 +121,7 @@ export function DevPage(){
                     <span className={`dev-dot${v.online?' on':''}`} aria-label={v.online?'접속 중':'자리 비움'}/>
                     <span className="dev-main">
                       <strong>{v.name||`이름 없음 · ${v.id.slice(0,4)}`}{v.developer&&<small className="dev-me"> 나</small>}</strong>
-                      <span><Smartphone size={13}/> {v.device} <Globe size={13}/> {v.ip||'-'} · 방문 {v.visits}번 · {v.days}일{v.consent?' · 안내 동의':' · 동의 전'}{v.account?' · 로그인':''}</span>
+                      <span><Smartphone size={13}/> {v.device} <Globe size={13}/> {v.ip||'-'} · 방문 {v.visits}번 · {v.days}일{v.account?' · 로그인':''}</span>
                     </span>
                     <span className="dev-meta">{ago(now,v.last_seen)}</span>
                   </button>

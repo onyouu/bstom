@@ -60,7 +60,7 @@ import {StartProgress,preloadSceneArt} from './components/Progress';
 import {DevPage} from './pages/DevPage';
 import {WelcomeDialog,welcomeUnseen,rememberWelcome} from './components/Welcome';
 import {DEV_KEEP,keepForDev} from './components/DevInsight';
-import {NoticeDialog,noticeAgreed,rememberNotice} from './components/Notice';
+import {NoticeDialog} from './components/Notice';
 import {WrapUp} from './components/WrapUp';
 import {Concluded,markTalking} from './components/Concluded';
 import {PatchNotesDialog} from './components/PatchNotes';
@@ -129,10 +129,10 @@ function App() {
     [toast, setToast] = useState(startToast),
     [account, setAccount] = useState<Account>(),
     [signIn, setSignIn] = useState(false),
-    [notice, setNotice] = useState<'first'|'again'|null>(()=>noticeAgreed()?null:'first'),
-    // What changed: opens once after an update for anyone who has agreed to the notice before (new visitors skip it).
+    [notice, setNotice] = useState(false),
     [welcome, setWelcome] = useState(welcomeUnseen),
-    [patch, setPatch] = useState(()=>{try{return patchUnseen()&&localStorage.getItem('bstom.notice')!==null;}catch{return false;}}),
+    // What changed: opens once after an update for anyone who has been here before (new visitors skip it).
+    [patch, setPatch] = useState(patchUnseen),
     [storageError, setStorageError] = useState(false),
     [modal, setModal] = useState<"project" | "topic" | null>(null),
     [topicDraft, setTopicDraft] = useState(''),
@@ -594,6 +594,7 @@ function App() {
                   drift={drift}
                   onDrift={setDrift}
                   credits={credits}
+                  onNotice={()=>setNotice(true)}
                 />
               )}
               {route === "agents" && (
@@ -642,7 +643,7 @@ function App() {
                   onMotion={(reduceMotion) =>
                     setStore((old) => ({ ...old, reduceMotion }))
                   }
-                  onNotice={() => setNotice('again')}
+                  onNotice={() => setNotice(true)}
                   onPatchNotes={() => setPatch(true)}
                   credits={credits}
                   onCredits={setCredits}
@@ -684,11 +685,11 @@ function App() {
         <FriendsOverlay initial={friends.initial} onClose={()=>setFriends(null)}
           {...(!hasTable&&showTopic?{selected,onSelected:setSelected}:{})} />
       )}
-      {notice==='first'&&<NoticeDialog onAgree={()=>{rememberNotice();if(!patch)rememberPatch();setNotice(null);}}/>}
-      {patch&&notice===null&&<PatchNotesDialog onClose={()=>{rememberPatch();setPatch(false);}}/>}
-      {welcome&&notice===null&&!patch&&!signIn&&credits?.welcome&&<WelcomeDialog offer={credits.welcome} onCredits={setCredits} notify={notify} onClose={()=>{rememberWelcome();setWelcome(false);}}/>}
-      {notice==='again'&&<NoticeDialog onClose={()=>setNotice(null)}/>}
-      {signIn&&account&&notice===null&&<SignInDialog account={account} onClose={()=>setSignIn(false)} notify={notify}/>}
+      {patch&&!notice&&<PatchNotesDialog onClose={()=>{rememberPatch();setPatch(false);}}/>}
+      {/* The gift waits until someone has had a table and is back at the start, so no window meets a first visit. */}
+      {welcome&&!notice&&!patch&&!signIn&&showTopic&&store.sessions.some(s=>!!s.engine)&&credits?.welcome&&<WelcomeDialog offer={credits.welcome} onCredits={setCredits} notify={notify} onClose={()=>{rememberWelcome();setWelcome(false);}}/>}
+      {notice&&<NoticeDialog onClose={()=>setNotice(false)}/>}
+      {signIn&&account&&!notice&&<SignInDialog account={account} onClose={()=>setSignIn(false)} notify={notify}/>}
       {newBuild && (
         <div className="update-bar" role="status">
           <span>{tr('새 버전이 나왔어요. 새로고침하면 바뀐 점을 보여 드려요','A new version is out. Refresh to see what changed')}</span>

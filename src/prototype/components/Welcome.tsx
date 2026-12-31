@@ -20,7 +20,8 @@ export async function takeWelcome(offer:Offer,onCredits:(c:Credits)=>void,notify
   }catch(error){notify(errorText(error));return false;}
 }
 
-/** The gift for a browser's first visit, once, right after the notice. Later it waits in the profile's credit card. */
+/** The gift for a new browser, once, on the start screen after its first table (main.tsx). Later it waits in the
+ *  profile's credit card. */
 export function WelcomeDialog({offer,onCredits,notify,onClose}:{offer:Offer;onCredits:(c:Credits)=>void;notify:(v:string)=>void;onClose:()=>void}){
   const ref=useRef<HTMLDialogElement>(null);
   const [busy,setBusy]=useState(false);

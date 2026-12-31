@@ -108,21 +108,6 @@ def test_a_returning_device_finds_its_saved_tables_and_only_its_own(server):
         assert phone.get("/api/sessions").json() == []
 
 
-def test_agreeing_to_the_notice_is_kept_with_the_device(server):
-    with browser() as phone, browser() as dev:
-        phone.get("/")
-        assert phone.post("/api/consent", json={"version": "2026-12-07"}).json() == {"ok": True}
-        who, seen = next((k, v) for k, v in appmod.visitors.items())
-        assert seen["consent"]["version"] == "2026-12-07" and seen["real"]
-        saved = json.loads((server / "meta" / "visitors.json").read_text(encoding="utf-8"))
-        assert saved[who]["consent"]["version"] == "2026-12-07"
-        dev.get("/"), sign_in_developer(dev)
-        assert dev.get("/api/dev/overview").json()["stats"]["consented"] == 1
-    # This PC itself has nothing to record.
-    with TestClient(app) as local:
-        assert local.post("/api/consent", json={"version": "x"}).json() == {"ok": True}
-
-
 def test_the_notice_tells_what_happens_to_what_you_type():
     from pathlib import Path
     text = (Path(__file__).resolve().parent.parent / "src" / "prototype" / "components" / "Notice.tsx").read_text(encoding="utf-8")
@@ -130,6 +115,14 @@ def test_the_notice_tells_what_happens_to_what_you_type():
     # visit counts, deleted tables kept on the server, and the advice to leave personal details out.
     for fact in ("서버에 저장", "OpenRouter", "대화 내용과 접속 기기 종류, IP 주소를 볼 수", "IP 주소는 따로 저장하지 않아요",
                  "이메일 주소와 구글 계정 번호를 저장",
-                 "쿠키로 1년", "방문 횟수도 함께 세요", "서버 기록에는 남아 있을 수", "개인정보는 적지 않는 게 안전해요",
-                 "시작하면 위 내용에 동의하는 거예요"):
+                 "쿠키로 1년", "방문 횟수도 함께 세요", "서버 기록에는 남아 있을 수", "개인정보는 적지 않는 게 안전해요"):
         assert fact in text
+
+
+def test_no_window_meets_a_first_visit_and_the_start_screen_says_what_is_kept():
+    from pathlib import Path
+    front = Path(__file__).resolve().parent.parent / "src" / "prototype"
+    main, pages = ((front / name).read_text(encoding="utf-8") for name in ("main.tsx", "pages/Pages.tsx"))
+    assert "[notice, setNotice] = useState(false)" in main  # only ever opened by hand
+    assert "showTopic&&store.sessions.some(s=>!!s.engine)&&credits?.welcome" in main  # the gift comes after a table
+    assert "대화는 서버에 저장되고 운영자가 볼 수 있어요. 개인정보는 적지 마세요." in pages
